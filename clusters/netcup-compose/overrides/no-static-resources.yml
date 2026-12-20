@@ -1,0 +1,5 @@
+# Spring serves no static resources; Caddy and the frontend do (was compose.webjars-recovery.yml).
+services:
+  backend:
+    environment:
+      SPRING_WEB_RESOURCES_ADD_MAPPINGS: "false"

@@ -1,0 +1,34 @@
+# Sites on localhost and smaller memory limits (was compose.local-recovery.yml). The netcup
+# server loads it too, under overrides/netcup.yml; a laptop can use it alone.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+    environment:
+      MODULO_SITE: "http://modulo.localhost"
+      NOESIS_SITE: "http://noesis.localhost"
+      PRAXIS_SITE: "http://praxis.localhost"
+  db:
+    mem_limit: 384m
+  keycloak:
+    mem_limit: 640m
+    environment:
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx384m"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: "http://modulo.localhost:8080"
+  backend:
+    mem_limit: 512m
+    environment:
+      JAVA_OPTS: "-XX:+UseContainerSupport -Xms96m -Xmx320m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom"
+      MODULO_SECURITY_KEYCLOAK_ISSUER_URI: "http://modulo.localhost:8080/auth/realms/modulo"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: "http://modulo.localhost:8080/auth/realms/modulo"
+  frontend:
+    image: modulo-oci-frontend:local-recovery
+    build:
+      args:
+        VITE_API_URL: "http://modulo.localhost:8080/api"
+        VITE_KEYCLOAK_URL: "http://modulo.localhost:8080/auth"
+    environment:
+      MODULO_OIDC_ISSUER: "http://modulo.localhost:8080/auth/realms/modulo"
+  praxis:
+    mem_limit: 192m
