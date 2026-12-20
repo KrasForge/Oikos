@@ -1,0 +1,31 @@
+# Application images come from the suite's own registry or an explicit upstream allowlist.
+# Together with verify-images this keeps unsigned third-party images out; the registry part
+# is checked offline in CI, the signature part at admission.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-image-registries
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: allowed-registries
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: ["praxis", "noesis", "metron", "techne", "laplace", "modulo"]
+      validate:
+        message: "Application images must come from ghcr.io/krasforge/ or the reviewed upstream list in this policy."
+        foreach:
+          - list: "request.object.spec.[containers, initContainers, ephemeralContainers][]"
+            deny:
+              conditions:
+                all:
+                  - key: "{{ element.image }}"
+                    operator: AnyNotIn
+                    value:
+                      - "ghcr.io/krasforge/*"
+                      - "docker.io/library/postgres@*"
+                      - "ghcr.io/cloudnative-pg/postgresql@*"
+                      - "quay.io/keycloak/keycloak@*"

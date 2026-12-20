@@ -1,0 +1,44 @@
+# OIKOS-INV-02: suite images carry a keyless Cosign signature from the repository's GitHub
+# Actions workflow and a CycloneDX SBOM attestation. Checked at admission (needs the
+# registry and Rekor); `make test-kind` proves an unsigned image is refused.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-images
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: cosign-keyless-and-sbom
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: ["praxis", "noesis", "metron", "techne", "laplace", "modulo"]
+      verifyImages:
+        - imageReferences: ["ghcr.io/krasforge/*"]
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subjectRegExp: "^https://github\\.com/KrasForge/[A-Za-z0-9_.-]+/\\.github/workflows/.+@refs/(heads/main|tags/v.+)$"
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          attestations:
+            - type: https://cyclonedx.org/bom
+              attestors:
+                - entries:
+                    - keyless:
+                        issuer: https://token.actions.githubusercontent.com
+                        subjectRegExp: "^https://github\\.com/KrasForge/[A-Za-z0-9_.-]+/\\.github/workflows/.+@refs/(heads/main|tags/v.+)$"
+                        rekor:
+                          url: https://rekor.sigstore.dev
+              conditions:
+                - all:
+                    - key: "{{ components || `[]` | length(@) }}"
+                      operator: GreaterThan
+                      value: 0

@@ -1,0 +1,24 @@
+# OIKOS-INV-03: Bubblewrap sandboxes (Techne, Praxis workers) nest user namespaces, which is
+# only safe inside a pod that itself runs in a user namespace.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-user-namespaces
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: sandboxes-use-user-namespaces
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: ["techne", "praxis"]
+              selector:
+                matchLabels:
+                  oikos.io/sandbox: bwrap
+      validate:
+        message: "Pods that run Bubblewrap sandboxes need hostUsers: false (OIKOS-INV-03)."
+        pattern:
+          spec:
+            hostUsers: false

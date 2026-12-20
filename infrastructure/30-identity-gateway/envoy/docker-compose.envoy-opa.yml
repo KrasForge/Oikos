@@ -1,13 +1,14 @@
-version: '3.8'
-
+# Local edge prototype: Envoy (JWT verification) + OPA ext_authz in front of a Modulo backend.
+# Run from this directory with MODULO_CONTEXT pointing at a Modulo checkout; tests/edge/e2e.sh
+# runs the same Envoy config and policy against stubs.
 services:
   envoy:
-    image: envoyproxy/envoy:v1.28-latest
+    image: envoyproxy/envoy:v1.37-latest@sha256:7765ad61185fca9c9a770c9e2cad640d085d708ae9c22f3741345e88331472a4
     ports:
       - "8080:8080"
       - "9901:9901"  # Admin interface
     volumes:
-      - ./infra/envoy/envoy.yaml:/etc/envoy/envoy.yaml
+      - ./envoy.yaml:/etc/envoy/envoy.yaml
     depends_on:
       - opa
       - backend
@@ -15,23 +16,24 @@ services:
       - modulo-network
 
   opa:
-    image: openpolicyagent/opa:latest-envoy
+    image: openpolicyagent/opa:1.23.3-envoy@sha256:cd0dbfddce4186590b5e405b7ae72b736d2182322be43989f1c715334cbd7db0
     ports:
       - "8181:8181"  # REST API
       - "9191:9191"  # gRPC for Envoy
     volumes:
-      - ./infra/opa:/policies
+      - ../../../policies/opa/modulo-edge:/policies:ro
     command: 
       - "run"
       - "--server"
       - "--config-file=/policies/config.yaml"
+      - "--ignore=*_test.rego"
       - "/policies"
     networks:
       - modulo-network
 
   backend:
     build:
-      context: ./backend
+      context: ${MODULO_CONTEXT:-../../../../Modulo}/backend
       dockerfile: Dockerfile
     environment:
       # No profile: in-memory H2. Bearer tokens are checked against this issuer,

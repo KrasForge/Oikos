@@ -2,106 +2,67 @@ package envoy.authz
 
 import rego.v1
 
+# Edge authorization for Modulo behind Envoy. Envoy's jwt_authn filter verifies the bearer
+# token (signature against the identity provider's JWKS, issuer, audience, expiry) and
+# passes the verified payload as filter metadata. This policy never decodes the
+# Authorization header itself: a token Envoy did not verify carries no claims here.
+
 default allow := false
 
-# Allow health check endpoints without authentication
-allow if {
-	input.attributes.request.http.path in ["/actuator/health", "/health", "/ready"]
-}
+public_paths := {"/actuator/health", "/health", "/ready"}
 
-# Main authorization logic
-allow if {
-	# Extract JWT from Authorization header
-	token := extract_jwt_token
+allow if input.attributes.request.http.path in public_paths
 
-	# Verify JWT is valid (simplified - in production should verify signature)
-	claims := decode_jwt_claims(token)
+allow if has_required_permission(claims)
 
-	# Check if user has required permissions
-	has_required_permission(claims)
-}
+# The verified JWT payload, present only when jwt_authn accepted the token.
+claims := input.attributes.metadataContext.filterMetadata["envoy.filters.http.jwt_authn"].verified_jwt
 
-# Extract JWT token from Authorization header
-extract_jwt_token := token if {
-	auth_header := input.attributes.request.http.headers.authorization
-	startswith(auth_header, "Bearer ")
-	token := substring(auth_header, 7, -1)
-}
+roles := {r | some r in claims.realm_access.roles}
 
-# Decode JWT claims (simplified - production should verify signature with JWKS)
-decode_jwt_claims(token) := claims if {
-	# Split token into parts
-	parts := split(token, ".")
-	count(parts) == 3
+has_required_permission(c) if "admin" in roles
 
-	# Decode payload (base64url decode)
-	payload := base64url.decode(parts[1])
-	claims := json.unmarshal(payload)
-}
-
-# Check if user has required permission based on request path and method
-has_required_permission(claims) if {
-	# Admin users can access everything
-	"admin" in claims.realm_access.roles
-}
-
-has_required_permission(claims) if {
-	# Editor users can access most endpoints
-	"editor" in claims.realm_access.roles
+has_required_permission(c) if {
+	"editor" in roles
 	not restricted_admin_path
 }
 
-has_required_permission(claims) if {
-	# Regular users can access basic endpoints
-	"user" in claims.realm_access.roles
+has_required_permission(c) if {
+	"user" in roles
 	allowed_user_path
 }
 
-# Define restricted admin paths
-restricted_admin_path if {
-	input.attributes.request.http.path == "/api/admin"
-}
+path := input.attributes.request.http.path
 
-restricted_admin_path if {
-	regex.match("^/api/admin/.*", input.attributes.request.http.path)
-}
+restricted_admin_path if path == "/api/admin"
 
-# Define allowed paths for regular users
-allowed_user_path if {
-	input.attributes.request.http.path == "/api/me"
-}
+restricted_admin_path if startswith(path, "/api/admin/")
+
+allowed_user_path if path == "/api/me"
 
 allowed_user_path if {
-	regex.match("^/api/notes.*", input.attributes.request.http.path)
-	input.attributes.request.http.method in ["GET", "POST"]
+	regex.match(`^/api/notes(/.*)?$`, path)
+	input.attributes.request.http.method in {"GET", "POST"}
 }
 
-# Response structure for denying requests
-response := {
+problem(status, title, detail) := {
 	"allowed": false,
+	"http_status": status,
 	"headers": {"content-type": "application/problem+json"},
-	"body": json.marshal({
-		"type": "https://example.com/probs/unauthorized",
-		"title": "Unauthorized",
-		"status": 401,
-		"detail": "Authentication token is missing or invalid",
-		"instance": input.attributes.request.http.path,
-	}),
-} if {
-	not extract_jwt_token
+	"body": json.marshal({"title": title, "status": status, "detail": detail, "instance": path}),
 }
 
-response := {
-	"allowed": false,
-	"headers": {"content-type": "application/problem+json"},
-	"body": json.marshal({
-		"type": "https://example.com/probs/forbidden",
-		"title": "Forbidden",
-		"status": 403,
-		"detail": "Insufficient permissions for this resource",
-		"instance": input.attributes.request.http.path,
-	}),
-} if {
-	extract_jwt_token
+response := problem(401, "Unauthorized", "Authentication token is missing or invalid") if {
 	not allow
+	not claims
 }
+
+response := problem(403, "Forbidden", "Insufficient permissions for this resource") if {
+	not allow
+	claims
+}
+
+# What the opa-envoy plugin returns to Envoy (config.yaml: query data.envoy.authz.decision).
+decision := {"allowed": true} if allow
+
+decision := response if not allow

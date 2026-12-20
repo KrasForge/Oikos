@@ -1,0 +1,29 @@
+# OIKOS-INV-02: every application container is pinned by digest. Mutable tags (:latest,
+# :v1) can change under a running cluster; a digest cannot.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-image-digest
+  annotations:
+    policies.kyverno.io/title: Require image digests
+    policies.kyverno.io/category: Supply chain
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: containers-use-digests
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: ["praxis", "noesis", "metron", "techne", "laplace", "modulo"]
+      validate:
+        message: "Images in application namespaces must be pinned by @sha256 digest (OIKOS-INV-02)."
+        pattern:
+          spec:
+            =(initContainers):
+              - image: "*@sha256:*"
+            =(ephemeralContainers):
+              - image: "*@sha256:*"
+            containers:
+              - image: "*@sha256:*"

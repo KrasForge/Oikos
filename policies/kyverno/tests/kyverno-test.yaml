@@ -1,0 +1,33 @@
+# `kyverno test policies/kyverno/tests`: offline. verify-images needs a registry and Rekor and
+# is exercised by `make test-kind` instead.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: oikos-admission
+policies:
+  - ../policies/require-image-digest.yaml
+  - ../policies/restrict-image-registries.yaml
+  - ../policies/disallow-privileged.yaml
+  - ../policies/enforce-rwo-single-writer.yaml
+  - ../policies/require-user-namespaces.yaml
+resources:
+  - good.yaml
+  - bwrap-good.yaml
+  - bwrap-bad.yaml
+  - ../../../tests/sabotage/latest-tag.yaml
+  - ../../../tests/sabotage/unsigned-image.yaml
+  - ../../../tests/sabotage/privileged.yaml
+  - ../../../tests/sabotage/dual-replica-rwo.yaml
+results:
+  - {policy: require-image-digest, rule: autogen-containers-use-digests, kind: Deployment, resources: [good-single-writer], result: pass}
+  - {policy: restrict-image-registries, rule: autogen-allowed-registries, kind: Deployment, resources: [good-single-writer], result: pass}
+  - {policy: disallow-privileged, rule: autogen-no-privileged-containers, kind: Deployment, resources: [good-single-writer], result: pass}
+  - {policy: enforce-rwo-single-writer, rule: one-replica, kind: Deployment, resources: [good-single-writer], result: pass}
+  - {policy: enforce-rwo-single-writer, rule: recreate-strategy, kind: Deployment, resources: [good-single-writer], result: pass}
+  - {policy: require-image-digest, rule: autogen-containers-use-digests, kind: Deployment, resources: [sabotage-latest-tag], result: fail}
+  - {policy: restrict-image-registries, rule: autogen-allowed-registries, kind: Deployment, resources: [sabotage-unsigned-image], result: fail}
+  - {policy: disallow-privileged, rule: autogen-no-privileged-containers, kind: Deployment, resources: [sabotage-privileged], result: fail}
+  - {policy: enforce-rwo-single-writer, rule: one-replica, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail}
+  - {policy: enforce-rwo-single-writer, rule: recreate-strategy, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail}
+  - {policy: require-user-namespaces, rule: sandboxes-use-user-namespaces, kind: Pod, resources: [bwrap-good], result: pass}
+  - {policy: require-user-namespaces, rule: sandboxes-use-user-namespaces, kind: Pod, resources: [bwrap-bad], result: fail}

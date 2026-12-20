@@ -1,0 +1,38 @@
+# OIKOS-INV-04: embedded single-writer stores (DuckDB, SQLite WAL) never get two writers.
+# Workloads labelled oikos.io/single-writer=true run one replica, and Deployments use
+# Recreate so a rollout stops the old pod before the new one opens the files.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: enforce-rwo-single-writer
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: one-replica
+      match:
+        any:
+          - resources:
+              kinds: [Deployment, StatefulSet]
+              selector:
+                matchLabels:
+                  oikos.io/single-writer: "true"
+      validate:
+        message: "Single-writer workloads run exactly one replica (OIKOS-INV-04)."
+        pattern:
+          spec:
+            replicas: 1
+    - name: recreate-strategy
+      match:
+        any:
+          - resources:
+              kinds: [Deployment]
+              selector:
+                matchLabels:
+                  oikos.io/single-writer: "true"
+      validate:
+        message: "Single-writer Deployments use the Recreate strategy (OIKOS-INV-04)."
+        pattern:
+          spec:
+            strategy:
+              type: Recreate

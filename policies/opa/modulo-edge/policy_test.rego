@@ -2,83 +2,63 @@ package envoy.authz
 
 import rego.v1
 
-# Test health endpoints are always allowed
-test_health_endpoint_allowed if {
-	allow with input as {"attributes": {"request": {"http": {
-		"path": "/actuator/health",
-		"method": "GET",
-	}}}}
+req(path, method) := {"attributes": {"request": {"http": {"path": path, "method": method}}}}
+
+verified(path, method, rs) := object.union(req(path, method), {"attributes": {"metadataContext": {"filterMetadata": {"envoy.filters.http.jwt_authn": {"verified_jwt": {"sub": "u1", "realm_access": {"roles": rs}}}}}}})
+
+# A bearer header alone (unverified, possibly forged) grants nothing.
+forged(path) := object.union(req(path, "GET"), {"attributes": {"request": {"http": {"headers": {"authorization": "Bearer eyJhbGciOiJub25lIn0.eyJyZWFsbV9hY2Nlc3MiOnsicm9sZXMiOlsiYWRtaW4iXX19."}}}}})
+
+test_public_paths_allowed if {
+	every p in ["/actuator/health", "/health", "/ready"] {
+		allow with input as req(p, "GET")
+	}
 }
 
-test_ready_endpoint_allowed if {
-	allow with input as {"attributes": {"request": {"http": {
-		"path": "/ready",
-		"method": "GET",
-	}}}}
+test_unauthenticated_denied_with_401 if {
+	not allow with input as req("/api/me", "GET")
+	response.http_status == 401 with input as req("/api/me", "GET")
 }
 
-# Test unauthenticated requests are denied
-test_unauthenticated_request_denied if {
-	not allow with input as {"attributes": {"request": {"http": {
-		"path": "/api/me",
-		"method": "GET",
-	}}}}
+test_forged_admin_token_denied if {
+	not allow with input as forged("/api/admin/users")
+	response.http_status == 401 with input as forged("/api/admin/users")
 }
 
-# Test JWT extraction
-test_jwt_extraction if {
-	token := extract_jwt_token with input as {"attributes": {"request": {"http": {"headers": {"authorization": "Bearer test-token-123"}}}}}
-	token == "test-token-123"
+test_admin_everything if {
+	allow with input as verified("/api/admin/users", "DELETE", ["admin"])
 }
 
-# Test restricted admin path detection
-test_admin_path_detection if {
-	restricted_admin_path with input as {"attributes": {"request": {"http": {"path": "/api/admin/users"}}}}
+test_editor_not_admin_paths if {
+	allow with input as verified("/api/notes/1", "PUT", ["editor"])
+	not allow with input as verified("/api/admin", "GET", ["editor"])
+	not allow with input as verified("/api/admin/users", "GET", ["editor"])
+	response.http_status == 403 with input as verified("/api/admin", "GET", ["editor"])
 }
 
-test_admin_root_path_detection if {
-	restricted_admin_path with input as {"attributes": {"request": {"http": {"path": "/api/admin"}}}}
+test_user_paths if {
+	allow with input as verified("/api/me", "GET", ["user"])
+	allow with input as verified("/api/notes", "GET", ["user"])
+	allow with input as verified("/api/notes/7", "POST", ["user"])
+	not allow with input as verified("/api/notes/7", "DELETE", ["user"])
+	not allow with input as verified("/api/notesextra", "GET", ["user"])
+	not allow with input as verified("/api/settings", "GET", ["user"])
 }
 
-# Test allowed user paths
-test_me_endpoint_user_path if {
-	allowed_user_path with input as {"attributes": {"request": {"http": {"path": "/api/me"}}}}
+test_no_roles_denied_with_403 if {
+	not allow with input as verified("/api/me", "GET", [])
+	response.http_status == 403 with input as verified("/api/me", "GET", [])
 }
 
-test_notes_get_user_path if {
-	allowed_user_path with input as {"attributes": {"request": {"http": {
-		"path": "/api/notes",
-		"method": "GET",
-	}}}}
+test_response_body_is_problem_json if {
+	r := response with input as req("/api/me", "GET")
+	r.headers["content-type"] == "application/problem+json"
+	json.unmarshal(r.body).instance == "/api/me"
 }
 
-test_notes_post_user_path if {
-	allowed_user_path with input as {"attributes": {"request": {"http": {
-		"path": "/api/notes",
-		"method": "POST",
-	}}}}
-}
-
-# Test notes path with invalid method is not allowed for users
-test_notes_put_not_user_path if {
-	not allowed_user_path with input as {"attributes": {"request": {"http": {
-		"path": "/api/notes",
-		"method": "PUT",
-	}}}}
-}
-
-# Test response structure for missing token
-test_unauthorized_response_structure if {
-	resp := response with input as {"attributes": {"request": {"http": {
-		"path": "/api/me",
-		"method": "GET",
-	}}}}
-
-	resp.allowed == false
-	resp.headers["content-type"] == "application/problem+json"
-
-	# Validate the response body is valid JSON
-	body := json.unmarshal(resp.body)
-	body.status == 401
-	body.title == "Unauthorized"
+test_decision_object if {
+	decision == {"allowed": true} with input as req("/health", "GET")
+	d := decision with input as req("/api/me", "GET")
+	d.allowed == false
+	d.http_status == 401
 }

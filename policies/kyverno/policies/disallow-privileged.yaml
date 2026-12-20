@@ -1,0 +1,40 @@
+# OIKOS-INV-03: application pods never run privileged, never escalate, never share the host.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-privileged
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: no-privileged-containers
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: ["praxis", "noesis", "metron", "techne", "laplace", "modulo"]
+      validate:
+        message: "privileged and allowPrivilegeEscalation are not allowed in application namespaces (OIKOS-INV-03)."
+        pattern:
+          spec:
+            =(initContainers):
+              - =(securityContext):
+                  =(privileged): "false"
+                  =(allowPrivilegeEscalation): "false"
+            containers:
+              - =(securityContext):
+                  =(privileged): "false"
+                  =(allowPrivilegeEscalation): "false"
+    - name: no-host-namespaces
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: ["praxis", "noesis", "metron", "techne", "laplace", "modulo"]
+      validate:
+        message: "hostNetwork, hostPID and hostIPC are not allowed in application namespaces."
+        pattern:
+          spec:
+            =(hostNetwork): "false"
+            =(hostPID): "false"
+            =(hostIPC): "false"

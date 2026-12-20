@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sabotage-unsigned-image
+  namespace: noesis
+  labels: {app: sabotage-unsigned-image}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sabotage-unsigned-image}}
+  template:
+    metadata:
+      labels: {app: sabotage-unsigned-image}
+    spec:
+      containers:
+        - name: app
+          image: docker.io/someone/tool@sha256:4a1c6f4f6e9d2b8c7a5e3f1d0b9c8a7e6f5d4c3b2a1908f7e6d5c4b3a2918070
+          securityContext: {allowPrivilegeEscalation: false}

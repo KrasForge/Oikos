@@ -17,6 +17,31 @@ static_resources:
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
           http_filters:
+          # Verifies bearer tokens (signature via the realm's JWKS, issuer, expiry) and puts the
+          # verified payload in filter metadata for OPA. A request without a token passes on to
+          # OPA (public paths, 401 problem response); an invalid token is rejected here.
+          - name: envoy.filters.http.jwt_authn
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+              providers:
+                idp:
+                  issuer: http://localhost:8080/auth/realms/modulo
+                  forward: true
+                  payload_in_metadata: verified_jwt
+                  remote_jwks:
+                    http_uri:
+                      uri: http://keycloak:8080/auth/realms/modulo/protocol/openid-connect/certs
+                      cluster: idp_jwks
+                      timeout: 5s
+                    cache_duration: 300s
+              rules:
+              - match:
+                  prefix: "/"
+                requires:
+                  requires_any:
+                    requirements:
+                    - provider_name: idp
+                    - allow_missing: {}
           - name: envoy.filters.http.ext_authz
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
@@ -29,7 +54,7 @@ static_resources:
                 max_request_bytes: 8192
                 allow_partial_message: true
               metadata_context_namespaces:
-              - envoy.common
+              - envoy.filters.http.jwt_authn
               status_on_error:
                 code: 403
           - name: envoy.filters.http.router
@@ -61,6 +86,20 @@ static_resources:
             address:
               socket_address:
                 address: backend
+                port_value: 8080
+
+  - name: idp_jwks
+    connect_timeout: 5s
+    type: LOGICAL_DNS
+    dns_lookup_family: V4_ONLY
+    load_assignment:
+      cluster_name: idp_jwks
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address:
+                address: keycloak
                 port_value: 8080
 
   - name: opa_service
