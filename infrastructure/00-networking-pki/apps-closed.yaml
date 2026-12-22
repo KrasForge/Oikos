@@ -6,6 +6,9 @@ apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
   name: apps-closed
+  annotations:
+    # Its CRD comes with Cilium. Were it missing, the rest of this wave must not wait for it.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   endpointSelector:
     matchLabels:

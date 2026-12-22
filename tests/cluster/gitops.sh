@@ -22,7 +22,8 @@ kubectl -n argocd label secret keycloak-clients app.kubernetes.io/part-of=argocd
 # shellcheck disable=SC2016 # $patch is kustomize's
 application() { printf 'apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: %s, namespace: argocd}\n$patch: delete\n' "$1"; }
 export revision
-wave0=$(jq -nc --arg a "$(application cilium)" --arg b "$(application tailscale-operator)" --arg c "$(application external-dns)" '{patches: [{patch: $a}, {patch: $b}, {patch: $c}]}')
+wave0=$(jq -nc --arg a "$(application cilium)" --arg b "$(application tailscale-operator)" --arg c "$(application external-dns)" \
+  --arg d $'apiVersion: cilium.io/v2\nkind: CiliumClusterwideNetworkPolicy\nmetadata: {name: apps-closed}\n$patch: delete\n' '{patches: [{patch: $a}, {patch: $b}, {patch: $c}, {patch: $d}]}') # no Cilium here
 wave1=$(jq -nc --arg a "$(application kyverno)" --arg b "$(application kyverno-policies)" --arg c "$(application trivy-operator)" \
   --arg d $'apiVersion: external-secrets.io/v1\nkind: ClusterSecretStore\nmetadata: {name: openbao}\n$patch: delete\n' '{patches: [{patch: $a}, {patch: $b}, {patch: $c}, {patch: $d}]}')
 names=$(yq 'select(.kind == "Application") | .metadata.name' clusters/prod/argocd-root/{platform,apps}.yaml | grep -v '^---$')
