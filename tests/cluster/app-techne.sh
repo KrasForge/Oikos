@@ -66,6 +66,9 @@ eventually "KEDA starts two workers for them" 180 workers_are 2
 eventually "the first process is verified and completed" 180 state_is "$a" completed
 eventually "the second too" 60 state_is "$b" completed
 expect "nothing waits any more" 0 "$(monitor praxis_dispatch_queue_pending)"
+# Two processes, two turns each, 90 cached tokens per turn: usage from a worker must not break the scrape.
+expect "the workers' prompt cache usage is counted" 360 "$(monitor praxis_usage_cache_read_input_tokens_total)"
+expect "no event was unreadable for the metrics" "" "$(monitor praxis_metrics_events_skipped_total)"
 
 # A worker that is told to stop while it works.
 c=$(submit 'sleep 45; echo c > result.txt')

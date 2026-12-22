@@ -14,7 +14,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             argv = json.loads(next(m["content"] for m in messages if m["role"] == "user"))["inputs"]["argv"]
             delta = {"tool_calls": [{"index": 0, "id": "1", "type": "function", "function": {
                 "name": "workspace_exec", "arguments": json.dumps({"argv": argv, "timeout_s": 300})}}]}
-        usage = {"prompt_tokens": 1, "completion_tokens": 1}
+        usage = {"prompt_tokens": 100, "completion_tokens": 1, "prompt_tokens_details": {"cached_tokens": 90}}
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.end_headers()
