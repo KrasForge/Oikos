@@ -66,8 +66,10 @@ pod techne worker techne-worker; pod techne other something-else; pod elsewhere 
 kubectl -n techne wait pod/worker pod/other --for=condition=Ready --timeout=120s
 kubectl -n elsewhere wait pod/stranger --for=condition=Ready --timeout=120s
 
-# shellcheck disable=SC2016
-address=$(kubectl -n laplace exec laplace-0 -c machine -- awk '$3 == "batch_limit" {print "0x" $1}' /opt/laplace/build/heisenbug.sym)
+# batch_limit lies behind the 64 slots of the ring in `g`; the planted bug writes one slot too far.
+# shellcheck disable=SC2016 # expands in the pod
+g=$(kubectl -n laplace exec laplace-0 -c machine -- awk '$3 == "g" {print $1}' /opt/laplace/build/heisenbug.sym)
+address=$(printf '0x%x' $((0x$g + 64 * 4)))
 answer=$(kubectl -n techne exec worker -- env TOKEN="$token" python /call/laplace_debug.py "$address" 2>&1) || true
 echo "$answer"
 if grep -q '^without a grant: capability_not_granted' <<<"$answer" && grep -q '^hit: .*last write at' <<<"$answer"; then ok "a Techne worker ran watch_last_write over MCP"; else bad "watch_last_write"; fi

@@ -154,6 +154,12 @@ spec:
   template:
     metadata:
       labels: *id001
+      annotations:
+        # Alloy scrapes the plain listener: /metrics?fmt=prometheus.
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8000'
+        prometheus.io/path: /metrics
+        prometheus.io/param_fmt: prometheus
     spec:
       securityContext:
         runAsNonRoot: true

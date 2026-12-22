@@ -74,6 +74,17 @@ done
 log=$(kubectl -n noesis logs deployment/noesis -c noesis)
 if grep -iE 'could not set lock|different configuration|conflict on' <<<"$log"; then bad "the server log has DuckDB conflicts"; else ok "no lock error in the server log"; fi
 
+# As Alloy does it: address, path and parameter from the pod's annotations, more often than anonymous callers may.
+mapfile -t target < <(kubectl -n noesis get pod -l app=noesis -o json \
+  | jq -r '.items[0] | .status.podIP, (.metadata.annotations | .["prometheus.io/port"], .["prometheus.io/path"], .["prometheus.io/param_fmt"])')
+scraped=$(kubectl -n modulo exec client -- python -c "
+import httpx, sys
+ip, port, path, fmt = sys.argv[1:]
+answers = [httpx.get(f'http://{ip}:{port}{path}', params={'fmt': fmt}, timeout=20) for _ in range(90)]
+print(sorted({a.status_code for a in answers}), '# TYPE ' in answers[-1].text)
+" "${target[@]}")
+expect "Alloy's scrape works 90 times in a row" "[200] True" "$scraped"
+
 messages=$(kubectl -n modulo exec client -- python /call/nats_read.py NOESIS_WATCHES)
 echo "$messages" | cut -c1-300
 if [[ $(wc -l <<<"$messages") == 1 && $messages == "noesis.watches.changed "* && $messages == *doc-1* ]]; then ok "the watch event is in the NATS stream, once"; else bad "the watch event in NATS"; fi

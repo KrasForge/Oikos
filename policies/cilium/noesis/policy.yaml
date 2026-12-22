@@ -24,10 +24,12 @@ spec:
     - ports:
       - port: '8443'
         protocol: TCP
-  # Modulo's daily brief has no client certificate support yet.
+  # Without TLS: Modulo's daily brief, which has no client certificate support yet, and metrics.
   - fromEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: modulo
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
     toPorts:
     - ports:
       - port: '8000'

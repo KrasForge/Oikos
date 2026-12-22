@@ -26,5 +26,5 @@ manifest = json.loads(s3.get_object(Bucket=bucket, Key="demo/current_manifest.js
 with tempfile.NamedTemporaryFile(suffix=".parquet") as file:
     s3.download_fileobj(bucket, key, file)
     file.flush()
-    rows = duckdb.sql(f"SELECT count(*), sum(amount) FROM read_parquet('{file.name}')").fetchone()
+    rows = duckdb.sql(f"SELECT count(*), sum(amount) FROM read_parquet('{file.name}')").fetchall()[0]
 print(json.dumps({"events": len(found), "rows": rows[0], "sum": rows[1], "announced": found[-1]["snapshot_id"], "current": manifest["current"]}))
