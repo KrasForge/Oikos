@@ -22,6 +22,7 @@ on:
     outputs:
       digest: {description: Digest of the published image; empty on pull requests, value: '${{ jobs.publish.outputs.digest }}'}
 permissions: {}
+defaults: {run: {shell: bash}}
 jobs:
   build:
     name: Build ${{ inputs.image }}
@@ -51,6 +52,11 @@ jobs:
         name: Test
         if: inputs.test != ''
         run: ${{ inputs.test }}
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # TEMPORARY
+        with: {syft-version: v1.58.0}
+      - run: |
+          syft scan "docker:$IMAGE" -q -o cyclonedx-json | jq -c . > /tmp/sbom.json
+          echo "TEMPORARY sbom bytes $(wc -c < /tmp/sbom.json) types $(jq -c '[.components[].type] | group_by(.) | map({(.[0]): length}) | add' /tmp/sbom.json) image $(docker image inspect -f '{{.Size}}' "$IMAGE")"
   publish:
     name: Publish ${{ inputs.image }}
     if: >-

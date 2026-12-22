@@ -5,9 +5,6 @@ on:
     paths: [.github/workflows/macos.yml]
 permissions: {contents: read}
 jobs:
-  claims:
-    permissions: {id-token: write}
-    uses: ./.github/workflows/tmp-claims.yml
   check:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -21,11 +18,9 @@ jobs:
           python3 - <<'PY'
           p = 'clusters/netcup-compose/tests/test_operations.py'
           s = open(p).read()
-          old = "for name, code in [('docker', MOCK_DOCKER), ('restic', MOCK_RESTIC)]:"
+          old = "class BackupTests(unittest.TestCase):"
           assert s.count(old) == 1
-          s = s.replace(old, "for name, code in [('docker', MOCK_DOCKER), ('restic', MOCK_RESTIC)] + FLOCK:")
-          s = s.replace("MOCK_RESTIC = r'''", "# macOS has no flock; the scripts run on Linux servers only.\nFLOCK = [] if shutil.which('flock') else [('flock', '')]\nMOCK_RESTIC = r'''", 1)
-          s = s.replace("from pathlib import Path\n", "from pathlib import Path\nimport shutil\n", 1)
+          s = s.replace(old, "@unittest.skipUnless(sys.platform == 'linux', 'backup.sh and release.sh run on Linux servers (flock, bash 4)')\n" + old)
           open(p, 'w').write(s)
           PY
       - run: make -k check

@@ -7,7 +7,7 @@ security=infrastructure/10-security-policy
 
 echo "--- nothing in plaintext"
 if scripts/check-secrets.sh; then ok "no plaintext Secret object in the repository"; else bad "plaintext Secret object"; fi
-git clone -q . "$work/clone" && cp .pre-commit-config.yaml "$work/clone/"
+git clone -q . "$work/clone" 2>/dev/null && cp .pre-commit-config.yaml "$work/clone/"
 commit() { # FILE, content on stdin: 0 when the pre-commit hook lets the commit through
   (cd "$work/clone"; mkdir -p "$(dirname "$1")"; cat > "$1"; git add -A
     if git -c user.name=t -c user.email=t@example.invalid commit -qm t >"$work/commit.log" 2>&1; then exit 0; fi
@@ -44,6 +44,8 @@ else bad "the hook refuses the encrypted file"; cat "$work/commit.log"; fi
 
 echo "--- OpenBao, TLS from the internal CA"
 start_kind secrets
+# cert-manager is configured for the Gateway API and does not start without its types.
+kubectl apply --server-side -k 'https://github.com/kubernetes-sigs/gateway-api//config/crd?ref=v1.7.1' >/dev/null
 install cert-manager
 install trust-manager & a=$!; install external-secrets & b=$!
 wait "$a"; wait "$b"
