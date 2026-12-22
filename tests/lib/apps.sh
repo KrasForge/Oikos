@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash disable=SC2154
+# Shared by tests/cluster/app-*.sh: runs the applications' real manifests in kind, with images built
+# from the applications' own source. Source it after cluster.sh.
+source "$root/tests/images/refs.sh"
+
+build_image() { # name, repository, ref: builds tests/images/NAME.Dockerfile over that commit
+  docker build --quiet -t "oikos.test/$1:ci" -f - "https://github.com/KrasForge/$2.git#$3" < "tests/images/$1.Dockerfile" >/dev/null
+  kind load docker-image "oikos.test/$1:ci" --name "$cluster" >/dev/null 2>&1
+  echo "built $1 from $2 ${3:0:8}"
+}
+
+platform() { # certificates, trust bundle, External Secrets and the storage class, as in production
+  kubectl apply --server-side -k 'https://github.com/kubernetes-sigs/gateway-api//config/crd?ref=v1.7.1' >/dev/null
+  install cert-manager
+  install trust-manager & local a=$!
+  install external-secrets & local b=$!
+  wait "$a"; wait "$b"
+  # The offline root normally comes from the bootstrap file. pki.yaml does the rest.
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=oikos-root-test \
+    -addext keyUsage=critical,keyCertSign,cRLSign -keyout "$work/root.key" -out "$work/root.crt" 2>/dev/null
+  kubectl -n cert-manager create secret tls oikos-root-ca --cert="$work/root.crt" --key="$work/root.key" >/dev/null
+  yq 'select(.metadata.name != "letsencrypt")' infrastructure/00-networking-pki/pki.yaml | kubectl apply -f - >/dev/null
+  kubectl wait clusterissuer/oikos-internal --for=condition=Ready --timeout=120s >/dev/null
+  # Same class name as production, on kind's local volumes.
+  kubectl get storageclass standard -o json | jq '.metadata = {name: "local-nvme"}' | kubectl apply -f - >/dev/null
+}
+
+# OpenBao is replaced by External Secrets' fake provider under the same store name, so the
+# applications' ExternalSecrets are used unchanged. $work/bao/PATH holds one JSON object per secret.
+bao_put() { # path, json object
+  mkdir -p "$work/bao/$(dirname "$1")"; echo "$2" > "$work/bao/$1"
+}
+bao_apply() {
+  (cd "$work/bao" && find . -type f -printf '%P\n' | while read -r f; do jq -c --arg k "$f" '{key: $k, value: tojson}' "$f"; done) \
+    | jq -s '{apiVersion: "external-secrets.io/v1", kind: "ClusterSecretStore", metadata: {name: "openbao"}, spec: {provider: {fake: {data: .}}}}' \
+    | kubectl apply -f - >/dev/null
+}
+
+deploy() { # app: its kustomization with the test images, without what other tests prove (network, volume backups)
+  kustomize build "apps/$1" | sed -E 's#ghcr\.io/krasforge/([a-z-]+)@sha256:0{64}#oikos.test/\1:ci#' \
+    | yq 'select(.kind != "CiliumNetworkPolicy" and .kind != "ReplicationSource" and (.metadata.name | test("-restic$") | not))' > "$work/$1.yaml"
+  yq 'select(.kind == "Namespace")' "$work/$1.yaml" | kubectl apply -f - >/dev/null
+  kubectl apply -f "$work/$1.yaml" >/dev/null
+}
+
+client_namespace() { # name: a labelled namespace with a client certificate in the secret "client"
+  kubectl create namespace "$1" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl label namespace "$1" oikos.io/mesh=mtls --overwrite >/dev/null
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: client, namespace: $1}
+spec:
+  secretName: client
+  duration: 24h
+  commonName: $1-client
+  dnsNames: [client.$1.svc]
+  usages: [client auth]
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {kind: ClusterIssuer, name: oikos-internal}
+YAML
+  kubectl -n "$1" wait certificate/client --for=condition=Ready --timeout=120s >/dev/null
+}
+
+expect() { # label, wanted, got
+  if [[ $3 == "$2" ]]; then ok "$1"; else bad "$1: wanted '$2', got '$3'"; fi
+}
+
+eventually() { # label, seconds, command...: until it succeeds
+  local label=$1 end=$((SECONDS + $2)); shift 2
+  until "$@" >/dev/null 2>&1; do
+    if ((SECONDS >= end)); then bad "$label (not after $2 s)"; return 1; fi
+    sleep 2
+  done
+  ok "$label"
+}
+
+diagnose() { # namespaces...: what a failed run needs to be understood
+  local ns
+  for ns in "$@"; do
+    echo "--- $ns"
+    kubectl -n "$ns" get pods,externalsecrets,certificates 2>/dev/null || true
+    kubectl -n "$ns" get events --sort-by=.lastTimestamp | tail -15 || true
+    kubectl -n "$ns" get pods -o name | while read -r pod; do echo "--- $pod"; kubectl -n "$ns" logs "$pod" --all-containers --tail=40 || true; done
+  done
+}

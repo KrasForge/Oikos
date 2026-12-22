@@ -19,16 +19,21 @@ spec:
         k8s:io.kubernetes.pod.namespace: modulo
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: metron
+    # KEDA and Prometheus read GET /metrics.
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: keda
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
     toPorts:
     - ports:
-      - port: '8000'
+      - port: '8443'
         protocol: TCP
   - fromEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: tailscale
     toPorts:
     - ports:
-      - port: '8000'
+      - port: '8443'
         protocol: TCP
   - fromEndpoints:
     - {}
@@ -52,6 +57,14 @@ spec:
       - port: '4317'
         protocol: TCP
       - port: '4318'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: techne
+        k8s:app: techne-worker
+    toPorts:
+    - ports:
+      - port: '8710'
         protocol: TCP
   - toEndpoints:
     - matchLabels:
