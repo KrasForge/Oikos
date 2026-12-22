@@ -6,6 +6,17 @@ source "$(dirname "$0")/../lib/talos.sh"
 start_talos
 
 yq 'select(.kind == "Namespace")' apps/techne/techne.yaml | kubectl apply -f -
+# Applications are closed from the start (apps-closed). These pods fetch a package, and only where
+# the pod itself has a network does "no network inside the sandbox" say something about bwrap.
+kubectl apply -f - <<'EOF'
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: test-open, namespace: techne}
+spec:
+  endpointSelector: {}
+  egress:
+  - toEntities: [all]
+EOF
 bwrap_pod() { # name seccompProfile [procMount]: an unprivileged pod, as Techne's worker is defined
   kubectl apply -f - <<EOF
 apiVersion: v1
@@ -50,6 +61,7 @@ namespaces='for n in user mnt pid net ipc uts; do echo $n $(readlink /proc/self/
 in_worker bwrap "$namespaces" > "$work/pod.ns"
 if in_worker bwrap "/tools/usr/bin/bwrap --ro-bind / / --unshare-all -- sh -c '$namespaces'" > "$work/bwrap.ns" && [[ $(wc -l < "$work/bwrap.ns") == 6 ]] \
   && ! grep -Fxqf "$work/pod.ns" "$work/bwrap.ns"; then ok "bwrap --unshare-all runs with six namespaces of its own"; else bad "bwrap --unshare-all"; cat "$work/pod.ns" "$work/bwrap.ns"; fi
+if out=$(in_worker bwrap "wget -T 10 -qO /dev/null http://1.1.1.1"); then ok "the pod around the sandbox has network"; else bad "the pod has no network, so the next check proves nothing: $out"; fi
 if out=$(in_worker bwrap "/tools/usr/bin/bwrap --ro-bind / / --unshare-all -- wget -T 3 -qO- http://1.1.1.1"); then bad "the sandbox has network"; else ok "no network inside the sandbox: $out"; fi
 if out=$(in_worker runtime-default "/tools/usr/bin/bwrap --ro-bind / / --unshare-all -- true"); then bad "bwrap works without our profile, so the profile proves nothing"; else ok "the default seccomp profile refuses it: $out"; fi
 # The flags Praxis' executor really passes. They mount a new /proc, which the kernel allows only

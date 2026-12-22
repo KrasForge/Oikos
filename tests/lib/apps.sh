@@ -94,9 +94,10 @@ install_cilium() { # the chart, version and values of production; only the API s
   local app
   app=$(yq 'select(.metadata.name == "cilium")' infrastructure/00-networking-pki/applications.yaml)
   yq '.spec.source.helm.valuesObject' <<<"$app" > "$work/cilium.values.yaml"
+  (until kubectl apply -f infrastructure/00-networking-pki/apps-closed.yaml 2>/dev/null; do sleep 1; done) & closing=$!
   helm install cilium cilium --repo https://helm.cilium.io --version "$(yq .spec.source.targetRevision <<<"$app")" -n kube-system \
     -f "$work/cilium.values.yaml" --set k8sServiceHost="$cluster-control-plane" --set k8sServicePort=6443 --wait --timeout 6m >/dev/null
-  kubectl apply -f infrastructure/00-networking-pki/apps-closed.yaml
+  wait "$closing"
   kubectl wait node --all --for=condition=Ready --timeout=120s >/dev/null
   echo "installed cilium"
 }

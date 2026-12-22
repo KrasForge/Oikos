@@ -27,6 +27,10 @@ start_kind() { # NAME [kind config file]; KEEP=1 leaves the cluster running
 ok() { echo "ok   $*"; }
 bad() { echo "FAIL $*"; fail=1; }
 finish() { exit "$fail"; }
+state_of() { # namespace: why an installation did not end
+  kubectl -n "$1" get pods -o wide || true
+  kubectl -n "$1" get events --field-selector type=Warning --sort-by=.lastTimestamp | tail -20 | cut -c1-300 || true
+}
 
 # Installs a chart exactly as Argo CD would: same version and values from infrastructure/.
 install() { # application-name: the same chart, version and values Argo CD would use
@@ -36,7 +40,7 @@ install() { # application-name: the same chart, version and values Argo CD would
   yq '.spec.source.helm.valuesObject // {}' "$work/$app.yaml" > "$work/$app.values.yaml"
   helm install "$app" "$(yq .spec.source.chart "$work/$app.yaml")" --repo "$(yq .spec.source.repoURL "$work/$app.yaml")" \
     --version "$(yq .spec.source.targetRevision "$work/$app.yaml")" --namespace "$(yq .spec.destination.namespace "$work/$app.yaml")" \
-    --create-namespace -f "$work/$app.values.yaml" --wait --timeout 6m >/dev/null 2>"$work/$app.log" || { cat "$work/$app.log"; return 1; }
+    --create-namespace -f "$work/$app.values.yaml" --wait --timeout 6m >/dev/null 2>"$work/$app.log" || { cat "$work/$app.log"; state_of "$(yq .spec.destination.namespace "$work/$app.yaml")"; return 1; }
   echo "installed $app"
 }
 refused() { # label, policy that must refuse it, kubectl arguments

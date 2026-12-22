@@ -27,7 +27,7 @@ start_kind dast
 { yq 'select(.metadata.name == "argocd" and .kind == "Application")' clusters/prod/argocd-root/platform.yaml > "$work/argocd.yaml"
   yq '.spec.source.helm.valuesObject' "$work/argocd.yaml" > "$work/argocd.values.yaml"
   helm install argocd argo-cd --repo "$(yq .spec.source.repoURL "$work/argocd.yaml")" --version "$(yq .spec.source.targetRevision "$work/argocd.yaml")" \
-    --namespace argocd --create-namespace -f "$work/argocd.values.yaml" --wait --timeout 8m >/dev/null; echo "installed argocd"; } & b=$!
+    --namespace argocd --create-namespace -f "$work/argocd.values.yaml" --wait --timeout 8m >/dev/null || { state_of argocd; exit 1; }; echo "installed argocd"; } & b=$!
 wait "$a"; wait "$b"
 kubectl apply -f clusters/prod/argocd-root/projects.yaml
 if ! yq 'select(.metadata.name == "apps") | .spec.destinations[].namespace' clusters/prod/argocd-root/projects.yaml | grep -qx release-gates; then
