@@ -5,7 +5,7 @@ RUN := mise exec --
 .PHONY: help check lint test-policy validate-schemas validate-nodes validate-charts test-compose test-edge test-kind
 
 help: ## List the targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
+	@grep -E '^[a-z%-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
 
 check: lint test-policy validate-schemas validate-nodes validate-charts test-compose ## Everything that needs no cluster (use -j)
 
@@ -40,4 +40,7 @@ test-edge: ## Envoy and OPA end to end with forged and valid tokens
 	$(RUN) tests/edge/e2e.sh
 
 test-kind: ## Admission policies on a real API server
-	$(RUN) scripts/test-kind.sh
+	$(RUN) tests/cluster/admission.sh
+
+test-cluster-%: ## One script from tests/cluster/, for example test-cluster-admission
+	$(RUN) tests/cluster/$*.sh

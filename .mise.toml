@@ -1,12 +1,12 @@
 # Pinned CLI toolchain for Oikos (OIKOS-001). `mise install` fetches exactly these.
 [tools]
-kubectl = "1.34.1"
+kubectl = "1.36.8"
 helm = "3.19.0"
 kustomize = "5.7.1"
 kubeconform = "0.7.0"
 opa = "1.23.3"
 kyverno = "1.20.0"
-kind = "0.30.0"
+kind = "0.33.0"
 talosctl = "1.13.14"
 opentofu = "1.10.6"
 sops = "3.11.0"

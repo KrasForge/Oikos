@@ -9,13 +9,15 @@ Infrastructure for the KrasForge suite: [Modulo](https://github.com/KrasForge/Mo
 |---|---|
 | [`clusters/netcup-compose`](clusters/netcup-compose/README.md) | Docker Compose on one server. The live deployment, moved here from Modulo; the server itself has not been switched to this checkout yet. |
 | [`clusters/pi-compose`](clusters/pi-compose/README.md) | The Raspberry Pi variant. |
-| `clusters/prod`, `infrastructure`, `apps` | The Kubernetes platform: Talos, Cilium, Argo CD. **Validated, never deployed.** Needs at least 16 cores and 64 GB of memory. |
+| `clusters/prod`, `infrastructure`, `apps` | The Kubernetes platform: Talos, Cilium, Argo CD. **Proven in CI, never deployed.** Needs at least 16 cores and 64 GB of memory. |
+
+Needs [mise](https://mise.jdx.dev), Python 3 with PyYAML, and Node.
 
 ```sh
 mise install
 make -j check    # no cluster needed
 make test-edge   # Docker: Envoy and OPA against forged and valid tokens
-make test-kind   # a throwaway cluster: admission policies, a real database pod
+make test-cluster-admission   # any script from tests/cluster/, in a throwaway cluster (4 GB)
 ```
 
 - `policies/` admission (Kyverno), edge authorization (OPA), network (Cilium)

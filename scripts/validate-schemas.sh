@@ -6,8 +6,10 @@ cd "$(dirname "$0")/.."
 export cache=${KUBECONFORM_CACHE:-.cache/schemas}
 mkdir -p "$cache"
 check() {
-  local out
-  if out=$(set -o pipefail; kustomize build "$1" | kubeconform -strict -summary -cache "$cache" -kubernetes-version 1.34.1 \
+  # A cache of its own, and one worker: kubeconform reads files that another is still writing ("EOF").
+  local out own=$cache/${1//\//_}
+  mkdir -p "$own"
+  if out=$(set -o pipefail; kustomize build "$1" | kubeconform -strict -summary -cache "$own" -n 1 -kubernetes-version 1.36.8 \
     -skip CustomResourceDefinition \
     -schema-location default \
     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' 2>&1); then
@@ -18,6 +20,6 @@ check() {
 }
 export -f check
 # shellcheck disable=SC2016 # $1 expands in the child shell
-for dir in clusters/prod/argocd-root infrastructure/[0-9]* apps/*; do
+for dir in clusters/prod/argocd-root infrastructure/[0-9]* infrastructure/[0-9]*/* apps/*; do
   [[ -f $dir/kustomization.yaml ]] && printf '%s\0' "$dir"
 done | xargs -0 -P 6 -I{} bash -c 'check "$1"' _ {}
