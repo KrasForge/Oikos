@@ -162,6 +162,7 @@ kubectl -n garage exec s3 -- rclone delete s:volsync-restic/modulo/snapshots
 damaged missing-snapshot "volume modulo-uploads has no snapshot"
 
 echo "--- a snapshot of a damaged database"
+snapshot modulo modulo-uploads again
 clear_alert
 kubectl -n praxis exec praxis-0 -- python -c '
 import sqlite3
@@ -179,5 +180,5 @@ kubectl -n garage exec s3 -- sh -euc '
   rclone lsf -R --files-only s:volsync-restic/praxis/data | while read -r pack; do
     head -c 4096 /dev/urandom | rclone rcat "s:volsync-restic/praxis/data/$pack"
   done'
-damaged damaged-object "volume praxis-data was not restored"
+damaged damaged-object "ciphertext verification failed"
 finish
