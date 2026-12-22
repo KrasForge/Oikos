@@ -1,0 +1,4 @@
+eu_ecb_rates: published, 5120 rows, 3 set aside
+us_bls_cpi: unchanged, 912 rows, 0 set aside
+wb_gdp was not published: 7.0% of the rows break the contract, 1.0% are allowed: not_null:value (70)
+3 assets, 2 published, 0 problems

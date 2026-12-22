@@ -1,0 +1,33 @@
+# Names and labels as Modulo exports them on :8081/actuator/prometheus (Spring Boot 3.5, Micrometer;
+# WorkflowOperationsService). The stub multiplies counters by its age, so that rates are not zero.
+# TYPE http_server_requests_seconds histogram
+http_server_requests_seconds_bucket{application="modulo-backend",error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/notes",version="1.0.0",le="0.05"} 5
+http_server_requests_seconds_bucket{application="modulo-backend",error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/notes",version="1.0.0",le="0.178956969"} 9
+http_server_requests_seconds_bucket{application="modulo-backend",error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/notes",version="1.0.0",le="+Inf"} 10
+http_server_requests_seconds_count{application="modulo-backend",error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/notes",version="1.0.0"} 10
+http_server_requests_seconds_sum{application="modulo-backend",error="none",exception="none",method="GET",outcome="SUCCESS",status="200",uri="/api/notes",version="1.0.0"} 0.7
+http_server_requests_seconds_bucket{application="modulo-backend",error="none",exception="none",method="POST",outcome="SERVER_ERROR",status="500",uri="/api/notes",version="1.0.0",le="0.05"} 1
+http_server_requests_seconds_bucket{application="modulo-backend",error="none",exception="none",method="POST",outcome="SERVER_ERROR",status="500",uri="/api/notes",version="1.0.0",le="0.447392426"} 2
+http_server_requests_seconds_bucket{application="modulo-backend",error="none",exception="none",method="POST",outcome="SERVER_ERROR",status="500",uri="/api/notes",version="1.0.0",le="+Inf"} 2
+http_server_requests_seconds_count{application="modulo-backend",error="none",exception="none",method="POST",outcome="SERVER_ERROR",status="500",uri="/api/notes",version="1.0.0"} 2
+http_server_requests_seconds_sum{application="modulo-backend",error="none",exception="none",method="POST",outcome="SERVER_ERROR",status="500",uri="/api/notes",version="1.0.0"} 0.5
+# TYPE jvm_memory_used_bytes gauge
+jvm_memory_used_bytes{application="modulo-backend",area="heap",id="G1 Old Gen",version="1.0.0"} 4.1e+08
+# TYPE jvm_memory_max_bytes gauge
+jvm_memory_max_bytes{application="modulo-backend",area="heap",id="G1 Old Gen",version="1.0.0"} 1.28e+09
+# TYPE hikaricp_connections_active gauge
+hikaricp_connections_active{application="modulo-backend",pool="HikariPool-1",version="1.0.0"} 3
+# TYPE hikaricp_connections_pending gauge
+hikaricp_connections_pending{application="modulo-backend",pool="HikariPool-1",version="1.0.0"} 0
+# TYPE modulo_workflow_runs gauge
+modulo_workflow_runs{application="modulo-backend",state="SUCCEEDED",version="1.0.0"} 120
+modulo_workflow_runs{application="modulo-backend",state="DEAD_LETTER",version="1.0.0"} 1
+# TYPE modulo_workflow_run_rate gauge
+modulo_workflow_run_rate{application="modulo-backend",state="SUCCEEDED",version="1.0.0"} 0.05
+modulo_workflow_run_rate{application="modulo-backend",state="FAILED",version="1.0.0"} 0.02
+# TYPE modulo_workflow_run_latency_seconds gauge
+modulo_workflow_run_latency_seconds{application="modulo-backend",quantile="0.95",version="1.0.0"} 4.2
+# TYPE modulo_workflow_queue_depth gauge
+modulo_workflow_queue_depth{application="modulo-backend",version="1.0.0"} 7
+# TYPE modulo_workflow_schedule_lag_seconds gauge
+modulo_workflow_schedule_lag_seconds{application="modulo-backend",version="1.0.0"} 2
