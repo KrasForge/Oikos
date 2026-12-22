@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "principal_id": "modulo",
+  "scopes": ["knowledge:subscriptions:deliver", "namespace:*:read"],
+  "max_per_tick": 50,
+  "destinations": [
+    {"kind": "queue", "ref": "suite", "url_env": "NOESIS_NATS_URL", "subject": "noesis.watches.changed", "stream": "NOESIS"}
+  ]
+}

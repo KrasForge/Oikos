@@ -4,10 +4,11 @@
 # from the applications' own source. Source it after cluster.sh.
 source "$root/tests/images/refs.sh"
 
-build_image() { # name, repository, ref: builds tests/images/NAME.Dockerfile over that commit
-  docker build --quiet -t "oikos.test/$1:ci" -f - "https://github.com/KrasForge/$2.git#$3" < "tests/images/$1.Dockerfile" >/dev/null
-  kind load docker-image "oikos.test/$1:ci" --name "$cluster" >/dev/null 2>&1
-  echo "built $1 from $2 ${3:0:8}"
+build_image() { # name, repository, ref, [docker build arguments]: tests/images/NAME.Dockerfile over that commit
+  local name=$1 repository=$2 ref=$3; shift 3
+  docker build --quiet -t "oikos.test/$name:ci" "$@" -f - "https://github.com/KrasForge/$repository.git#$ref" < "tests/images/$name.Dockerfile" >/dev/null
+  kind load docker-image "oikos.test/$name:ci" --name "$cluster" >/dev/null 2>&1
+  echo "built $name from $repository ${ref:0:8}"
 }
 
 platform() { # certificates, trust bundle, External Secrets and the storage class, as in production
