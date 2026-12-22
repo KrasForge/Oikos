@@ -82,8 +82,9 @@ find apps infrastructure -name '*.yaml' -not -path '*/templates/*' -print0 | xar
 yq -o=json -I0 "$work/external-secrets.all.yaml" | jq -s 'map(select(. != null))' > "$work/all.json"
 # What some of them need beside OpenBao: ConfigMaps their templates read, and key generators.
 templates=$(jq -c '[.[].spec.target.template.templateFrom // [] | .[].configMap.name | select(.)] | unique' "$work/all.json")
-find apps infrastructure -name '*.yaml' -not -path '*/templates/*' -print0 | templates=$templates xargs -0 yq '
-  select((.kind == "ConfigMap" and ([.metadata.name] - env(templates) | length == 0))
+for dir in apps/* infrastructure/[0-9]*; do
+  if [[ -f $dir/kustomization.yaml ]]; then kustomize build "$dir"; echo ---; fi
+done | templates=$templates yq 'select((.kind == "ConfigMap" and ([.metadata.name] - env(templates) | length == 0))
   or .apiVersion == "generators.external-secrets.io/v1alpha1")' > "$work/support.yaml"
 [[ $(jq length "$work/all.json") -gt 0 ]] || { bad "no ExternalSecret found"; finish; }
 # One random value per key and property they ask for.
