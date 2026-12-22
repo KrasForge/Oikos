@@ -1,0 +1,14 @@
+# As Noesis answers GET /metrics?fmt=prometheus (src/api/routes/metrics_routes.py).
+# HELP neuronews_cpu_percent cpu_percent (%)
+# TYPE neuronews_cpu_percent gauge
+neuronews_cpu_percent 12.5
+# TYPE neuronews_disk_free_gb gauge
+neuronews_disk_free_gb 61.2
+# TYPE neuronews_disk_percent gauge
+neuronews_disk_percent 38.1
+# TYPE neuronews_disk_used_gb gauge
+neuronews_disk_used_gb 38.8
+# TYPE neuronews_memory_percent gauge
+neuronews_memory_percent 55
+# TYPE neuronews_memory_rss_mb gauge
+neuronews_memory_rss_mb{process="python",pid="1"} 2100.4

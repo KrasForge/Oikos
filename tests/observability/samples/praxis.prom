@@ -1,0 +1,41 @@
+# As praxis.observability.metrics.Metrics.render() writes the catalog of Praxis docs/metrics.md.
+# TYPE praxis_processes_created_total counter
+praxis_processes_created_total{executor="remote"} 4
+# TYPE praxis_processes_current gauge
+praxis_processes_current{state="completed"} 40
+praxis_processes_current{state="pending"} 2
+praxis_processes_current{state="running"} 1
+# TYPE praxis_attempts_total counter
+praxis_attempts_total{executor="remote"} 5
+# TYPE praxis_retries_total counter
+praxis_retries_total{executor="remote"} 1
+# TYPE praxis_failures_total counter
+praxis_failures_total{failure_class="contract"} 1
+praxis_failures_total{failure_class="transport"} 1
+# TYPE praxis_executor_outcomes_total counter
+praxis_executor_outcomes_total{executor="remote",outcome="cancelled"} 1
+praxis_executor_outcomes_total{executor="remote",outcome="completed"} 4
+# TYPE praxis_queue_depth gauge
+praxis_queue_depth 2
+# TYPE praxis_queue_wait_seconds summary
+praxis_queue_wait_seconds_sum{executor="remote"} 12
+praxis_queue_wait_seconds_count{executor="remote"} 5
+# TYPE praxis_execution_seconds summary
+praxis_execution_seconds_sum{executor="remote"} 300
+praxis_execution_seconds_count{executor="remote"} 5
+# TYPE praxis_dispatch_queue_pending gauge
+praxis_dispatch_queue_pending 2
+# TYPE praxis_dispatch_running gauge
+praxis_dispatch_running 1
+# TYPE praxis_effects_total counter
+praxis_effects_total{effect_kind="git_commit",effect_status="applied"} 2
+# TYPE praxis_usage_cache_creation_input_tokens_total counter
+praxis_usage_cache_creation_input_tokens_total 4000
+# TYPE praxis_usage_cache_read_input_tokens_total counter
+praxis_usage_cache_read_input_tokens_total 76000
+# TYPE praxis_usage_cost_microusd_total counter
+praxis_usage_cost_microusd_total 21000
+# TYPE praxis_usage_tokens_total counter
+praxis_usage_tokens_total 90000
+# TYPE praxis_usage_tool_calls_total counter
+praxis_usage_tool_calls_total 30

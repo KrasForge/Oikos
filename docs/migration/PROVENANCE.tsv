@@ -55,7 +55,7 @@ Modulo	20abd7fc	infra/keycloak/chart/README.md	infrastructure/30-identity-gatewa
 Modulo	20abd7fc	infra/keycloak/chart/templates/configmap.yaml	infrastructure/30-identity-gateway/keycloak/chart/templates/configmap.yaml
 Modulo	20abd7fc	infra/keycloak/chart/values.dev.yaml	infrastructure/30-identity-gateway/keycloak/chart/values.dev.yaml
 Modulo	20abd7fc	infra/keycloak/realm/modulo-realm.json	infrastructure/30-identity-gateway/keycloak/realm/modulo-realm.json
-Modulo	20abd7fc	infra/otel/otel-config.yaml	infrastructure/60-observability-dr/otel/otel-config.yaml
+Modulo	20abd7fc	infra/otel/otel-config.yaml	legacy/modulo-monitoring/otel/otel-config.yaml
 Modulo	20abd7fc	infra/personal/README.md	hosts/personal/README.md
 Modulo	20abd7fc	infra/personal/ansible.cfg	hosts/personal/ansible.cfg
 Modulo	20abd7fc	infra/personal/group_vars/all.yml	hosts/personal/group_vars/all.yml
@@ -82,14 +82,14 @@ Modulo	20abd7fc	infra/personal/roles/remote_development/handlers/main.yml	hosts/
 Modulo	20abd7fc	infra/personal/roles/remote_development/tasks/main.yml	hosts/personal/roles/remote_development/tasks/main.yml
 Modulo	20abd7fc	infra/personal/uv.lock	hosts/personal/uv.lock
 Modulo	20abd7fc	monitoring/alerts/authorization-audit-alerts.yaml	infrastructure/60-observability-dr/monitoring/alerts/authorization-audit-alerts.yaml
-Modulo	20abd7fc	monitoring/grafana/dashboards-available/README.md	infrastructure/60-observability-dr/monitoring/grafana/dashboards-available/README.md
-Modulo	20abd7fc	monitoring/grafana/dashboards-available/authorization-audit.json	infrastructure/60-observability-dr/monitoring/grafana/dashboards-available/authorization-audit.json
-Modulo	20abd7fc	monitoring/grafana/dashboards-available/workflow-executions.json	infrastructure/60-observability-dr/monitoring/grafana/dashboards-available/workflow-executions.json
-Modulo	20abd7fc	monitoring/grafana/dashboards/.gitkeep	infrastructure/60-observability-dr/monitoring/grafana/dashboards/.gitkeep
-Modulo	20abd7fc	monitoring/grafana/provisioning/dashboards/dashboards.yaml	infrastructure/60-observability-dr/monitoring/grafana/provisioning/dashboards/dashboards.yaml
-Modulo	20abd7fc	monitoring/grafana/provisioning/datasources/datasources.yaml	infrastructure/60-observability-dr/monitoring/grafana/provisioning/datasources/datasources.yaml
-Modulo	20abd7fc	monitoring/loki/loki-config.yaml	infrastructure/60-observability-dr/monitoring/loki/loki-config.yaml
-Modulo	20abd7fc	monitoring/prometheus/prometheus.yml	infrastructure/60-observability-dr/monitoring/prometheus/prometheus.yml
+Modulo	20abd7fc	monitoring/grafana/dashboards-available/README.md	legacy/modulo-monitoring/grafana/dashboards-available/README.md
+Modulo	20abd7fc	monitoring/grafana/dashboards-available/authorization-audit.json	legacy/modulo-monitoring/grafana/dashboards-available/authorization-audit.json
+Modulo	20abd7fc	monitoring/grafana/dashboards-available/workflow-executions.json	legacy/modulo-monitoring/grafana/dashboards-available/workflow-executions.json
+Modulo	20abd7fc	monitoring/grafana/dashboards/.gitkeep	removed (was infrastructure/60-observability-dr/monitoring/grafana/dashboards/.gitkeep)
+Modulo	20abd7fc	monitoring/grafana/provisioning/dashboards/dashboards.yaml	legacy/modulo-monitoring/grafana/provisioning/dashboards/dashboards.yaml
+Modulo	20abd7fc	monitoring/grafana/provisioning/datasources/datasources.yaml	legacy/modulo-monitoring/grafana/provisioning/datasources/datasources.yaml
+Modulo	20abd7fc	monitoring/loki/loki-config.yaml	legacy/modulo-monitoring/loki/loki-config.yaml
+Modulo	20abd7fc	monitoring/prometheus/prometheus.yml	legacy/modulo-monitoring/prometheus/prometheus.yml
 Modulo	20abd7fc	monitoring/prometheus/rules/workflow-alerts.yml	infrastructure/60-observability-dr/monitoring/prometheus/rules/workflow-alerts.yml
 Modulo	20abd7fc	monitoring/prometheus/tests/workflow-alerts.test.yml	infrastructure/60-observability-dr/monitoring/prometheus/tests/workflow-alerts.test.yml
 Modulo	20abd7fc	tools/docker_mcp/server.py	legacy/docker-mcp/server.py
