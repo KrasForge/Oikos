@@ -30,6 +30,7 @@ bao_put apis/modulo "$(jq -n --arg j "$(token)" --arg a "mod_$(token)" --arg e "
   '{MODULO_SECURITY_JWT_SECRET: $j, MODULO_SECURITY_API_KEY: $a, MODULO_SECURITY_ENCRYPTION_KEY: $e, MODULO_REMOTE_CREDENTIAL_KEY: $r}')"
 bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
+bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
 bao_apply
 
 echo "--- Tempo and Alloy"

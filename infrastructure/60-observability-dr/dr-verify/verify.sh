@@ -3,7 +3,7 @@
 # checked. Restores Modulo's newest database backup and the newest volume snapshots into the
 # dr-verify namespace, checks the data, publishes oikos_dr_verified_timestamp_seconds and
 # deletes the namespace. Any failure publishes oikos_dr_verify_success 0, which raises an alert
-# at once. Metron joins once it has an image and a running job (apps/metron).
+# at once.
 set -eu
 ns=dr-verify
 metrics=http://victoria-metrics-victoria-metrics-single-server.observability:8428/api/v1/import/prometheus
@@ -56,11 +56,18 @@ restored() { # claim
   echo "volume $1 was not restored" >&2
   return 1
 }
-for claim in praxis-data noesis-data modulo-uploads; do restored "$claim"; done
-for app in praxis noesis; do
+for claim in praxis-data noesis-data metron-state modulo-uploads; do restored "$claim"; done
+for app in praxis noesis metron; do
+  claim=$app-data check='python /check/check_data.py'
+  if [ "$app" = metron ]; then
+    # A database can be whole and name files that are not. Metron compares each file with its
+    # receipt; a lakehouse without a single table is no backup either.
+    claim=metron-state
+    check="$check; ls /restore/*/current_manifest.json; metron --root /restore doctor"
+  fi
   spec=$(kubectl -n "$app" get statefulset,deployment -l "app=$app" \
     -o jsonpath="{.items[0].spec.template.spec.containers[?(@.name==\"$app\")].image} {.items[0].spec.template.spec.securityContext.runAsUser}")
-  sed "s#IMAGE#${spec% *}#; s#UID#${spec#* }#g; s#APP#$app#g" /restore/check-job.yaml | kubectl -n "$ns" apply -f -
+  sed "s#IMAGE#${spec% *}#; s#UID#${spec#* }#g; s#APP#$app#g; s#CLAIM#$claim#; s#CHECK#$check#" /restore/check-job.yaml | kubectl -n "$ns" apply -f -
   tries=360
   until [ "$(kubectl -n "$ns" get job "check-$app" -o jsonpath='{.status.succeeded}')" = 1 ]; do
     tries=$((tries - 1))
@@ -71,7 +78,7 @@ for app in praxis noesis; do
     fi
     sleep 5
   done
-  echo "checked $app"
+  echo "checked $app: $(kubectl -n "$ns" logs "job/check-$app" --tail=1)"
 done
 
 # 2. PostgreSQL: a new CNPG cluster recovered from the backup store. The dump reads every row.

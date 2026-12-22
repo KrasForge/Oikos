@@ -41,7 +41,7 @@ EOF
 }
 kvm_node='oikos.io/kvm: "true"' core_node='oikos.io/role: core'
 pod praxis probe 8443 "$kvm_node"; pod noesis probe 8443 "$kvm_node"
-pod techne probe 8710 "$core_node"; pod metron probe 9999 "$core_node"
+pod techne probe 8710 "$core_node"; pod metron probe 8150 "$core_node"
 pod open probe 8080 "$core_node"
 for ns in praxis noesis techne metron open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
 ip() { kubectl -n "$1" get pod probe -o jsonpath='{.status.podIP}'; }
@@ -83,6 +83,14 @@ allowed "unrestricted namespace to the internet, port 853" open 1.1.1.1:853
 for ns in modulo laplace; do pod $ns probe 9999 "$kvm_node"; kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=120s; done
 for ns in praxis techne noesis metron modulo laplace; do denied "$ns to the internet, port 853" $ns 1.1.1.1:853 --to-ip 1.1.1.1; done
 for ns in noesis techne metron modulo laplace; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
+
+# Metron's MCP servers: only for Techne's workers, and only that port.
+denied "techne to metron:8150 without the workers' label" techne "$(ip metron):8150" --to-namespace metron
+kubectl -n techne label pod probe app=techne-worker >/dev/null
+for _ in {1..15}; do probe techne "$(ip metron):8150" >/dev/null && break; sleep 2; done
+allowed "listed flow (Techne's worker to metron:8150)" techne "$(ip metron):8150"
+denied "Techne's worker to another port of metron" techne "$(ip metron):8151" --to-namespace metron
+for ns in praxis noesis modulo open; do denied "$ns to metron:8150" $ns "$(ip metron):8150" --to-namespace metron; done
 
 denied "laplace to the internet" laplace 1.1.1.1:443 --to-ip 1.1.1.1
 allowed "listed flow (techne to praxis:8443)" techne "$(ip praxis):8443"

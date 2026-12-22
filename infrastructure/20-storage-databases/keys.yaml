@@ -388,6 +388,37 @@ spec:
         property: password
 
 ---
+# What Metron signs its receipts with (apps/metron): 64 hex digits.
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: metron-receipts
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: key
+      remoteRef:
+        remoteKey: infra/oikos/metron-receipts
+        property: key
+
+---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

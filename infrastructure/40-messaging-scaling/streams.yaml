@@ -1,6 +1,8 @@
 # The suite's event streams (OIKOS-013), kept in step with this file by NACK. Applications publish
 # and create their own durable consumers; they do not create streams. Messages stay 30 days or
-# until 5 GiB per stream. Deleting an object here leaves the stream and its messages in place.
+# until 5 GiB per stream. Metron sends an event again until it knows that it arrived, also after an
+# outage, so its streams recognise a repeated message for a day. Deleting an object here leaves the
+# stream and its messages in place.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -42,7 +44,7 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   name: METRON_ASSET
-  description: Metron assets that were built or failed
+  description: Metron tables that have a new snapshot
   subjects:
   - metron.asset.*
   storage: file
@@ -50,7 +52,7 @@ spec:
   discard: old
   maxAge: 720h
   maxBytes: 5368709120
-  duplicateWindow: 2m
+  duplicateWindow: 24h
   replicas: 1
   preventDelete: true
 
@@ -65,7 +67,7 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   name: METRON_CIRCUIT
-  description: Metron circuit breakers that opened or closed
+  description: Metron assets that stopped because a source changed its shape
   subjects:
   - metron.circuit.*
   storage: file
@@ -73,7 +75,7 @@ spec:
   discard: old
   maxAge: 720h
   maxBytes: 5368709120
-  duplicateWindow: 2m
+  duplicateWindow: 24h
   replicas: 1
   preventDelete: true
 

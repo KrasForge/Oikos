@@ -82,7 +82,7 @@ MAY_CONNECT = {
     "modulo": {"modulo", "envoy-gateway-system", "observability", "cnpg-system", "release-gates"},
     "praxis": {"praxis", "techne", "modulo", "tailscale", "keda", "observability"},  # the last two read /metrics
     "noesis": {"noesis", "praxis", "techne", "modulo", "tailscale", "observability"},
-    "metron": {"metron"},
+    "metron": {"metron", "techne"},
     "techne": {"praxis"},
     "laplace": {"techne", "praxis", "tailscale"},
 }
@@ -109,6 +109,7 @@ def network_statements(f, open_):
         ("Modulo's API is reached only through the gateway", z3.And(open_, pod(destination, {"modulo"}), f.port == 8080, z3.Not(pod(source, MODULO_WEB)))),
         ("Noesis without TLS is reached only as listed", z3.And(open_, pod(destination, {"noesis"}), f.port == 8000, z3.Not(pod(source, NOESIS_PLAIN)))),
         ("monitoring reaches only Noesis' plain port", z3.And(open_, pod(destination, {"noesis"}), pod(source, {"observability"}), f.port != 8000)),
+        ("Techne reaches nothing of Metron but MCP", z3.And(open_, pod(destination, {"metron"}), pod(source, {"techne"}), f.port != 8150)),
     ]
     for app, peers in MAY_CONNECT.items():
         never.append((f"only {', '.join(sorted(peers))} connect to {app}", z3.And(open_, pod(destination, {app}), z3.Not(pod(source, peers)))))
@@ -117,6 +118,7 @@ def network_statements(f, open_):
     possible = [
         ("the gateway reaches Modulo", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"modulo"}), f.port == 8080)),
         ("Techne reaches Praxis", z3.And(open_, pod(source, {"techne"}), pod(destination, {"praxis"}))),
+        ("Techne reaches Metron over MCP", z3.And(open_, pod(source, {"techne"}), pod(destination, {"metron"}), f.port == 8150)),
         ("Techne reaches its model provider", z3.And(open_, pod(source, {"techne"}), to_world)),
     ]
     return never, possible
