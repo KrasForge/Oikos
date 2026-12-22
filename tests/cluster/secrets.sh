@@ -77,7 +77,7 @@ kubectl get configmap kube-root-ca.crt -o jsonpath='{.data.ca\.crt}' > "$work/cl
 "$security/openbao/configure.sh" https://kubernetes.default.svc "$work/cluster-ca.crt"
 
 echo "--- every ExternalSecret of the platform"
-find apps infrastructure -name '*.yaml' -print0 | xargs -0 yq -N 'select(.kind == "ExternalSecret")
+find apps infrastructure -name '*.yaml' -not -path '*/templates/*' -print0 | xargs -0 yq -N 'select(.kind == "ExternalSecret")
   | .metadata.namespace = (.metadata.namespace // "dr-verify")' > "$work/external-secrets.all.yaml"
 yq -o=json -I0 "$work/external-secrets.all.yaml" | jq -s 'map(select(. != null))' > "$work/all.json"
 # One random value per key and property they ask for.
