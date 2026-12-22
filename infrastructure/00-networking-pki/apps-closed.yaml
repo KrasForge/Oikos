@@ -1,0 +1,23 @@
+# Every namespace of an application is closed from the start; policies/cilium opens what each one
+# needs. Cilium brings a new policy into force with a delay, on a machine that has just started
+# over ten seconds, and a pod without a policy in force may connect anywhere. This one is there
+# before the first application. It must be applied together with Cilium (runbook 01).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: apps-closed
+  annotations:
+    # Its CRD comes with Cilium. Were it missing, the rest of this wave must not wait for it.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:io.cilium.k8s.namespace.labels.oikos.io/tier: apps
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  # An empty rule allows nothing.
+  ingress:
+  - {}
+  egress:
+  - {}
