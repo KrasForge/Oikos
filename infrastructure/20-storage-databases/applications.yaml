@@ -265,7 +265,13 @@ spec:
     helm:
       releaseName: topolvm
       valuesObject:
+        # Only on machines with the data disk (clusters/prod/opentofu sets the label).
+        node:
+          nodeSelector:
+            oikos.io/storage: 'true'
         lvmd:
+          nodeSelector:
+            oikos.io/storage: 'true'
           deviceClasses:
           - name: nvme
             volume-group: oikos

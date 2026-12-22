@@ -1,6 +1,8 @@
 # Cold bootstrap
 
-Builds the cluster from blank machines. **Never run end to end yet**; correct it on the first run.
+Builds the cluster from blank machines. Steps 1 to 3 run in CI on two virtual machines with
+Secure Boot and a TPM (`tests/cluster/talos.sh`), the Argo CD part on kind
+(`tests/cluster/gitops.sh`). Real hardware and the later steps are **untested**.
 
 ## Kept offline
 
@@ -9,24 +11,65 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
 
 ## Steps
 
-1. **Nodes.** `cd clusters/prod/opentofu`, copy `terraform.tfvars.example`, boot the machines
-   from the factory image (`tofu output schematic_id`), then `tofu apply`. Get access with
-   `tofu output -raw kubeconfig`.
-2. **Storage.** On each node create the volume group `oikos` on the data disk and in it the thin
-   pool `pool0`; TopoLVM serves the class `local-nvme` from it.
-3. **Network and Argo CD.** Pods need Cilium before anything else can start:
-   install the `cilium` chart, then `argo-cd` into the namespace `argocd`, with the versions and values
-   from `infrastructure/00-networking-pki/applications.yaml` and
-   `clusters/prod/argocd-root/platform.yaml`.
-4. **First secrets**, from the SOPS file: `oikos-root-ca` (namespace `cert-manager`),
-   `tailscale-operator-oauth` (`tailscale`), `external-dns-cloudflare` (`external-dns`).
-5. **Everything else.** `kubectl apply -k clusters/prod/argocd-root`. The waves follow in order.
-6. **OpenBao.** The secret store expects it at `openbao.oikos.internal:8200` with the Kubernetes
-   auth role `external-secrets`. It is not part of the waves: today it runs on the netcup host.
-7. **Garage keys.** The `garage-init` job creates layout and buckets. Create one key per consumer
-   (`garage key create`, `garage bucket allow`) and store them under `infra/oikos/garage-*`.
-8. **Keycloak.** Import Modulo's `keycloak/realm-modulo.json` as a `KeycloakRealmImport`.
+1. **Nodes.** The machines need UEFI with Secure Boot in setup mode and a TPM 2.0: the disk keys
+   are sealed in it. `cd clusters/prod/opentofu`, copy `terraform.tfvars.example`, then
+   ```sh
+   tofu init
+   tofu apply -target=data.talos_image_factory_urls.this   # creates nothing on a machine
+   tofu output -raw iso_url                                # boot every machine from this image
+   tofu apply                                              # once all wait in maintenance mode
+   tofu output -raw kubeconfig > kubeconfig
+   tofu output -raw talosconfig > talosconfig
+   ```
+   The nodes stay `NotReady` until step 2.
+2. **Network and Argo CD.** Install the `cilium` chart into `kube-system`, then `argo-cd` as
+   `argocd` into the namespace `argocd`, with the versions and values from
+   `infrastructure/00-networking-pki/applications.yaml` and
+   `clusters/prod/argocd-root/platform.yaml`. Then `talosctl health` must pass.
+3. **Storage.** `data_disk` gave the node an encrypted partition for TopoLVM. Create the volume
+   group and thin pool on it once; Talos has no shell, so a pod runs its `lvm`:
+   ```sh
+   talosctl -n ADDRESS get volumestatus r-oikos -o jsonpath='{.spec.mountLocation}'   # DEVICE
+   host() { kubectl -n kube-system debug node/NAME -it --profile=sysadmin --image=alpine:3.22.2 -- \
+     nsenter -t 1 -m -u -i -n -p -- "$@"; }
+   host /sbin/lvm vgcreate oikos DEVICE
+   host /sbin/lvm lvcreate --type thin-pool --extents 90%FREE --name pool0 oikos
+   ```
+   Afterwards Talos activates the group by itself at every boot. Before a **planned reboot** it has
+   to be closed, or Talos waits five minutes for the disk and then resets the machine (the data
+   survives that too):
+   ```sh
+   kubectl drain NAME --ignore-daemonsets --delete-emptydir-data
+   host /sbin/lvm vgchange -an oikos
+   talosctl -n ADDRESS reboot && kubectl uncordon NAME
+   ```
+   The disk keys are sealed against the Secure Boot state. A firmware update or a change of the
+   Secure Boot keys makes the disks unreadable: restore the node from backup, or add a second key first.
+4. **First secrets**, from `bootstrap.sops.yaml` (made from `bootstrap.example.yaml` in the same
+   folder) on the machine that holds the Age key: the root CA, the Tailscale OAuth client and
+   the Cloudflare token.
+   ```sh
+   for ns in cert-manager tailscale external-dns; do kubectl create namespace "$ns"; done
+   sops decrypt infrastructure/10-security-policy/bootstrap.sops.yaml | kubectl apply -f -
+   ```
+5. **Everything else.** `kubectl apply -k clusters/prod/argocd-root`. The waves follow in
+   order, each once the one before is healthy, so wrong Tailscale credentials stop everything after wave 0.
+   Suite images start only if `publish-image.yml` of Oikos on `main` signed them (`verify-images`).
+6. **OpenBao** is not part of the waves: today it runs on the netcup host. The secret store
+   expects it at `openbao.oikos.internal:8200` with a certificate from the internal CA. Let the
+   cluster log in, from a shell where `bao` is logged in as an administrator:
+   ```sh
+   kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > cluster-ca.crt
+   infrastructure/10-security-policy/openbao/configure.sh https://API:6443 cluster-ca.crt
+   ```
+7. **Garage keys.** Nothing to do: External Secrets generates them and stores them under
+   `infra/oikos`. Copy `infra/oikos/cnpg-encryption` and `infra/oikos/volsync-*` offline: without
+   them no backup can be read.
+8. **Keycloak.** The realms `modulo` and `oikos` are imported from
+   `infrastructure/30-identity-gateway/realms.yaml`; the users have to be created. Argo CD admits the
+   realm roles `platform-admin` and `platform-viewer` of `oikos`; until then use its local `admin` account.
 9. **Data.** Restore PostgreSQL and the volumes as `dr-verify` does
    (`infrastructure/60-observability-dr/dr-verify/restore.yaml`), into the application namespaces.
 
-Before step 5, replace `modulo.oikos.example` with the real host name.
+Before step 5, replace `modulo.oikos.example` with the real host name, also in the Argo CD values in
+`clusters/prod/argocd-root/platform.yaml`.

@@ -31,6 +31,7 @@ start_storage() {
   install_git snapshot-crds
   install_git snapshot-controller
   install cert-manager
+  kubectl label node --all oikos.io/storage=true >/dev/null
   kubectl create namespace topolvm-system
   kubectl label namespace topolvm-system pod-security.kubernetes.io/enforce=privileged >/dev/null
   install topolvm & a=$!; install cloudnative-pg & b=$!; install volsync & c=$!; install external-secrets & d=$!

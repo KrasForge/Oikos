@@ -15,8 +15,9 @@ variable "talos_version" {
 }
 
 variable "kubernetes_version" {
-  type    = string
-  default = "1.34.1"
+  description = "Not older than 1.35: KubeVirt needs image volumes switched on, 1.34 is out of support."
+  type        = string
+  default     = "1.36.8"
 }
 
 variable "nodes" {
@@ -24,6 +25,7 @@ variable "nodes" {
   type = map(object({
     address       = string
     install_disk  = string
+    data_disk     = optional(string) # whole disk for the databases and volumes; must be empty
     control_plane = bool
     kvm           = bool
   }))

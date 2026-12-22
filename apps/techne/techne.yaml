@@ -8,9 +8,9 @@ metadata:
   labels:
     oikos.io/mesh: mtls
     oikos.io/tier: apps
-    # `procMount: Unmasked` below is outside `baseline`. Kyverno still demands the user namespace,
-    # refuses privileged pods and privilege escalation.
-    pod-security.kubernetes.io/enforce: privileged
+    # `restricted` refuses `procMount: Unmasked` below; `baseline` allows it because the pods
+    # have a user namespace of their own, which Kyverno demands.
+    pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/warn: restricted
 
 ---

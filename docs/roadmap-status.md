@@ -1,33 +1,33 @@
 # Roadmap status (2026-12-22)
 
-Tracked in the [milestones](https://github.com/KrasForge/Oikos/milestones).
+Tracked in the [milestones](https://github.com/KrasForge/Oikos/milestones), against the platform
+roadmap v1.2. **There is no production cluster.** "Proven" means: the acceptance criteria hold in
+automated tests on GitHub's machines, with the pinned versions and the settings in this
+repository. The last column names the CI job.
 
-Against the platform roadmap v1.2. "Written" means: in the repository, schema-checked and
-rendered with the pinned charts, but never run, because there is no cluster.
-
-| Issue | State | Open |
-|---|---|---|
-| [001](https://github.com/KrasForge/Oikos/issues/3) layout, toolchain, ADRs | **done on Linux** | macOS is untested |
-| [002](https://github.com/KrasForge/Oikos/issues/4) policy CI, sabotage tests | **done** | |
-| [003](https://github.com/KrasForge/Oikos/issues/5) Renovate, kind harness | **done** | Renovate must be enabled for the repository |
-| [004](https://github.com/KrasForge/Oikos/issues/6) Talos nodes | written | hardware |
-| [005](https://github.com/KrasForge/Oikos/issues/7) Cilium, default deny | written | cluster |
-| [006](https://github.com/KrasForge/Oikos/issues/8) cert-manager, trust-manager, Tailscale | written | cluster, tailnet credentials |
-| [007](https://github.com/KrasForge/Oikos/issues/9) Argo CD root | written | cluster |
-| [008](https://github.com/KrasForge/Oikos/issues/10) External Secrets | written | OpenBao reachable from the cluster; SOPS bootstrap file |
-| [009](https://github.com/KrasForge/Oikos/issues/11) Kyverno, Trivy | **policies proven in kind**, Trivy written | applications must sign and publish images |
-| [010](https://github.com/KrasForge/Oikos/issues/12) sandboxes | written | hardware |
-| [011](https://github.com/KrasForge/Oikos/issues/13) Garage, CNPG, VolSync | CNPG proven in kind, rest written | off-site copy of the backup buckets |
-| [012](https://github.com/KrasForge/Oikos/issues/14) Keycloak, Envoy, OPA | edge policy **proven with real Envoy and OPA** | not attached to the cluster gateway: Envoy Gateway does not pass the verified token to OPA |
-| [013](https://github.com/KrasForge/Oikos/issues/15) NATS, KEDA, Kubo | written | streams are created by the applications |
-| [014](https://github.com/KrasForge/Oikos/issues/16) Praxis | written | TLS listener (PRAXIS-209), queue metric |
-| [015](https://github.com/KrasForge/Oikos/issues/17) Noesis | written | noesis-packs in the image, NATS outbox (NOESIS-201/202) |
-| [016](https://github.com/KrasForge/Oikos/issues/18) Metron | written, suspended | image; `serve`, orchestrator, S3 (METRON-010) |
-| [017](https://github.com/KrasForge/Oikos/issues/19) Techne | written, 0 replicas | image; KEDA needs the Praxis queue metric |
-| [018](https://github.com/KrasForge/Oikos/issues/20), [019](https://github.com/KrasForge/Oikos/issues/21) Chora, Morphe, Logos | not started | the repositories do not exist |
-| [020](https://github.com/KrasForge/Oikos/issues/22) Laplace | written, suspended | runner and disk images |
-| [021](https://github.com/KrasForge/Oikos/issues/23) Modulo | written; infrastructure removed from the Modulo repository | signed images, cluster |
-| [022](https://github.com/KrasForge/Oikos/issues/24) ops-mcp | not started | the old Docker MCP is in `tools/ops-mcp/legacy-docker-mcp` |
-| [023](https://github.com/KrasForge/Oikos/issues/25) observability | written | dashboards for the new metrics |
-| [024](https://github.com/KrasForge/Oikos/issues/26) restore proof | written; data check and alert tested | cluster |
-| [025](https://github.com/KrasForge/Oikos/issues/27) k6, ZAP, formal policy proof | not started | needs a staging route, and Logos |
+| Issue | State | Open | CI job |
+|---|---|---|---|
+| [001](https://github.com/KrasForge/Oikos/issues/3) layout, toolchain, ADRs | **proven** on Linux and macOS |  | `check` jobs, `make check on macOS` |
+| [002](https://github.com/KrasForge/Oikos/issues/4) policy CI, sabotage tests | **proven** |  | `test-policy`, `admission` |
+| [003](https://github.com/KrasForge/Oikos/issues/5) Renovate, cluster tests | **proven** | Renovate must be enabled for the repository | `admission` |
+| [004](https://github.com/KrasForge/Oikos/issues/6) Talos nodes | **proven** on virtual machines with Secure Boot and TPM | real hardware | `talos` |
+| [005](https://github.com/KrasForge/Oikos/issues/7) Cilium, default deny | **proven** |  | `network` |
+| [006](https://github.com/KrasForge/Oikos/issues/8) cert-manager, trust-manager, Tailscale | certificates **proven** | Tailscale needs credentials of the tailnet | `pki` |
+| [007](https://github.com/KrasForge/Oikos/issues/9) Argo CD root | **proven** for waves 0 and 1 | the full wave order on a real cluster | `gitops` |
+| [008](https://github.com/KrasForge/Oikos/issues/10) External Secrets, SOPS | **proven** against a real OpenBao | the owner's Age key; OpenBao reachable from the cluster | `secrets` |
+| [009](https://github.com/KrasForge/Oikos/issues/11) signatures, SBOM, Trivy | **proven** with a test identity | the first real publish from `main` | `Admission of signed images`, `supply-trivy` |
+| [010](https://github.com/KrasForge/Oikos/issues/12) sandboxes | **proven** on Talos virtual machines | real hardware | `sandboxes`, `virtualization` |
+| [011](https://github.com/KrasForge/Oikos/issues/13) Garage, CNPG, VolSync | **proven**, encrypted at rest | a target for the off-site copy | `storage` |
+| [012](https://github.com/KrasForge/Oikos/issues/14) Keycloak, Envoy, OPA | **proven**, passkey login included | sign-in to Argo CD and Grafana; public certificate | `edge`, `test-edge` |
+| [013](https://github.com/KrasForge/Oikos/issues/15) NATS, KEDA, Kubo | **proven** |  | `messaging` |
+| [014](https://github.com/KrasForge/Oikos/issues/16) Praxis | **proven** | trigger endpoint for NATS events | `app-praxis` |
+| [015](https://github.com/KrasForge/Oikos/issues/17) Noesis | **proven** |  | `app-noesis` |
+| [016](https://github.com/KrasForge/Oikos/issues/18) Metron | orchestrator, gate, S3 copy and event proven | compiling a Praxis wave, `metron serve` | `app-metron` |
+| [017](https://github.com/KrasForge/Oikos/issues/19) Techne | **proven** |  | `app-techne` |
+| [018](https://github.com/KrasForge/Oikos/issues/20), [019](https://github.com/KrasForge/Oikos/issues/21) Chora, Morphe, Logos | not started | the repositories do not exist |  |
+| [020](https://github.com/KrasForge/Oikos/issues/22) Laplace | **proven** | nightly fuzz and DST sweeps | `app-laplace` |
+| [021](https://github.com/KrasForge/Oikos/issues/23) Modulo | **proven** with stub images | the real images; Kata plugins | `modulo` |
+| [022](https://github.com/KrasForge/Oikos/issues/24) ops-mcp | **proven** | the image is not published yet | `opsmcp` |
+| [023](https://github.com/KrasForge/Oikos/issues/25) observability | stack proven | one trace through the real applications | `observability` |
+| [024](https://github.com/KrasForge/Oikos/issues/26) restore proof | **proven** with sample data | Chora does not exist; Metron is not restored | `restore` |
+| [025](https://github.com/KrasForge/Oikos/issues/27) k6, ZAP, formal policy proof | **proven** for the backend canary | a finding in the frontend turns the sync red but does not stop it; required checks on `main` | `slo`, `dast`, `edge-proof` |
