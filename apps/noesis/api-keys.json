@@ -1,1 +1,2 @@
-{"{{ .praxis_api }}": {"name": "praxis", "permissions": ["kb:read:*", "documents:ingest"]}}
+{"{{ .praxis_api }}": {"name": "praxis", "permissions": ["kb:read:*", "documents:ingest"]},
+ "{{ .modulo_api }}": {"name": "modulo", "permissions": ["kb:read:*"]}}

@@ -15,7 +15,7 @@ modulo=$(token) ops=$(token) monitoring=$(token)
 tokens() {
   bao_put apis/praxis "$(jq -n --arg m "$modulo" --arg o "$ops" --arg n "$monitoring" --arg r "$(token)" --arg k "$(token)" \
     '{PRAXIS_MODULO_TOKEN: $m, PRAXIS_OPS_TOKEN: $o, PRAXIS_MONITORING_TOKEN: $n, PRAXIS_HARNESS_REGISTRY_TOKEN: $r, PRAXIS_HARNESS_KERNEL_TOKEN: $k}')"
-  bao_put apis/noesis "{\"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\"}"
+  bao_put apis/noesis "{\"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\", \"MODULO_NOESIS_TOKEN\": \"nn_$(token)\"}"
   bao_apply
 }
 tokens
