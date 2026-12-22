@@ -166,6 +166,39 @@
     },
     {
       "id": 6,
+      "title": "Tokens read from the prompt cache, share of all tokens",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "victoriametrics"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "victoriametrics"
+          },
+          "expr": "sum(rate(praxis_usage_cache_read_input_tokens_total[$__rate_interval])) / sum(rate(praxis_usage_tokens_total[$__rate_interval]))",
+          "legendFormat": "cached"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "description": "All tokens include the output, so this is a little lower than the hit rate of the prompt, for which the objective is 85%.",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 7,
       "title": "Worker generation",
       "type": "timeseries",
       "datasource": {
@@ -186,14 +219,14 @@
       ],
       "description": "A new generation means that the worker registered again, for example after it lost its lease.",
       "gridPos": {
-        "x": 12,
-        "y": 16,
+        "x": 0,
+        "y": 24,
         "w": 12,
         "h": 8
       }
     },
     {
-      "id": 7,
+      "id": 8,
       "title": "Log",
       "type": "logs",
       "datasource": {
@@ -213,22 +246,22 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 32,
         "w": 24,
         "h": 8
       }
     },
     {
-      "id": 8,
+      "id": 9,
       "title": "Not measured yet",
       "type": "text",
       "options": {
         "mode": "markdown",
-        "content": "Techne exports no metrics of its own. What is shown comes from Praxis, which records each run and its usage. The prompt cache share (objective 85%) and the time to cancel (objective 250 ms) are not exported by either."
+        "content": "Techne exports no metrics of its own. What is shown comes from Praxis, which records each run and its usage. The time to cancel a run (objective 250 ms) is not exported by either."
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 24,
         "h": 3
       }

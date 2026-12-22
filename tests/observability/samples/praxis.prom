@@ -29,6 +29,10 @@ praxis_dispatch_queue_pending 2
 praxis_dispatch_running 1
 # TYPE praxis_effects_total counter
 praxis_effects_total{effect_kind="git_commit",effect_status="applied"} 2
+# TYPE praxis_usage_cache_creation_input_tokens_total counter
+praxis_usage_cache_creation_input_tokens_total 4000
+# TYPE praxis_usage_cache_read_input_tokens_total counter
+praxis_usage_cache_read_input_tokens_total 76000
 # TYPE praxis_usage_cost_microusd_total counter
 praxis_usage_cost_microusd_total 21000
 # TYPE praxis_usage_tokens_total counter

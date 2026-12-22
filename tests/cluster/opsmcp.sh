@@ -20,6 +20,8 @@ metadata: {name: local-nvme}
 provisioner: rancher.io/local-path
 volumeBindingMode: WaitForFirstConsumer
 EOF
+# cert-manager does not start without the Gateway API, which our values turn on.
+kubectl apply --server-side -k 'https://github.com/kubernetes-sigs/gateway-api//config/crd?ref=v1.7.1' >/dev/null
 install cert-manager & a=$!; install victoria-metrics & b=$!; install victoria-logs & c=$!
 wait "$a"; wait "$b"; wait "$c"
 kubectl create namespace argocd >/dev/null; kubectl create namespace tailscale >/dev/null

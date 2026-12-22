@@ -110,6 +110,14 @@ otelcol.processor.transform "names" {
 		]
 	}
 
+	log_statements {
+		context    = "log"
+		statements = [
+			// The line break belongs to the stream, not to the line. It breaks numbers at the end.
+			`replace_pattern(body, "\\n$", "")`,
+		]
+	}
+
 	output {
 		logs = [scrub.default.input]
 	}
