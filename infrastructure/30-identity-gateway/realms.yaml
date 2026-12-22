@@ -1,0 +1,213 @@
+# Realms as code: "modulo" for the application's users, "oikos" for the people who run the
+# platform, so that an account in Modulo is worth nothing in Argo CD or Grafana. The operator
+# imports a realm once and never overwrites an existing one: later changes are made in Keycloak
+# and repeated here. Both realms offer passkeys on the login page; users add one under
+# /auth/realms/REALM/account.
+# Client secrets come from OpenBao (infra/oikos/keycloak-clients); Argo CD and Grafana read the
+# same entries. No realm contains a user, except the service account of the release gate.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: keycloak-clients
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: keycloak-clients
+  data:
+  - secretKey: argocd
+    remoteRef:
+      key: infra/oikos/keycloak-clients
+      property: argocd
+  - secretKey: grafana
+    remoteRef:
+      key: infra/oikos/keycloak-clients
+      property: grafana
+  - secretKey: modulo_load_test
+    remoteRef:
+      key: infra/oikos/keycloak-clients
+      property: modulo_load_test
+
+---
+# From Modulo's keycloak/realm-modulo.json with what clusters/netcup-compose/render-realm.sh
+# changes for a public host: exact callback addresses, TLS, no demo user.
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: modulo
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  keycloakCRName: keycloak
+  placeholders:
+    MODULO_LOAD_TEST_SECRET:
+      secret:
+        name: keycloak-clients
+        key: modulo_load_test
+  realm:
+    realm: modulo
+    enabled: true
+    loginTheme: modulo
+    sslRequired: external
+    registrationAllowed: false
+    loginWithEmailAllowed: true
+    duplicateEmailsAllowed: false
+    bruteForceProtected: true
+    accessTokenLifespan: 900
+    webAuthnPolicyPasswordlessPasskeysEnabled: true
+    webAuthnPolicyPasswordlessRpEntityName: Modulo
+    webAuthnPolicyPasswordlessRpId: modulo.oikos.example
+    webAuthnPolicyPasswordlessUserVerificationRequirement: required
+    webAuthnPolicyPasswordlessRequireResidentKey: 'Yes'
+    roles:
+      realm:
+      - name: admin
+        description: Full administrative access
+      - name: editor
+        description: Can create and edit notes
+      - name: viewer
+        description: Read-only access
+      - name: plugin-developer
+        description: Can develop and submit plugins
+      - name: plugin-reviewer
+        description: Can review plugin submissions
+    clients:
+    - clientId: modulo-frontend
+      name: Modulo Frontend
+      enabled: true
+      protocol: openid-connect
+      publicClient: true
+      standardFlowEnabled: true
+      implicitFlowEnabled: false
+      directAccessGrantsEnabled: false
+      fullScopeAllowed: true
+      rootUrl: https://modulo.oikos.example
+      baseUrl: https://modulo.oikos.example
+      redirectUris:
+      - https://modulo.oikos.example/auth/callback
+      - https://modulo.oikos.example/auth/silent-callback
+      - com.modulo:/oauth2redirect
+      - com.modulo:/logout
+      webOrigins:
+      - https://modulo.oikos.example
+      - https://localhost
+      attributes:
+        pkce.code.challenge.method: S256
+        post.logout.redirect.uris: https://modulo.oikos.example/##com.modulo:/logout
+      protocolMappers: &edge-audience
+      # The edge policy accepts only tokens made for the API.
+      - name: modulo-api audience
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.custom.audience: modulo-api
+          access.token.claim: 'true'
+          id.token.claim: 'false'
+    - clientId: modulo-load-test
+      name: Release gate (k6)
+      enabled: true
+      protocol: openid-connect
+      publicClient: false
+      secret: ${MODULO_LOAD_TEST_SECRET}
+      serviceAccountsEnabled: true
+      standardFlowEnabled: false
+      implicitFlowEnabled: false
+      directAccessGrantsEnabled: false
+      fullScopeAllowed: true
+      protocolMappers: *edge-audience
+    users:
+    - username: service-account-modulo-load-test
+      enabled: true
+      serviceAccountClientId: modulo-load-test
+      realmRoles:
+      - editor
+
+---
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: oikos
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  keycloakCRName: keycloak
+  placeholders:
+    ARGOCD_SECRET:
+      secret:
+        name: keycloak-clients
+        key: argocd
+    GRAFANA_SECRET:
+      secret:
+        name: keycloak-clients
+        key: grafana
+  realm:
+    realm: oikos
+    displayName: Oikos platform
+    enabled: true
+    sslRequired: external
+    registrationAllowed: false
+    bruteForceProtected: true
+    accessTokenLifespan: 300
+    webAuthnPolicyPasswordlessPasskeysEnabled: true
+    webAuthnPolicyPasswordlessRpEntityName: Oikos platform
+    webAuthnPolicyPasswordlessRpId: modulo.oikos.example
+    webAuthnPolicyPasswordlessUserVerificationRequirement: required
+    webAuthnPolicyPasswordlessRequireResidentKey: 'Yes'
+    roles:
+      realm:
+      - name: platform-admin
+        description: Administrator in Argo CD and Grafana
+      - name: platform-viewer
+        description: Read-only in Argo CD and Grafana
+    clients:
+    - clientId: argocd
+      name: Argo CD
+      enabled: true
+      protocol: openid-connect
+      publicClient: false
+      secret: ${ARGOCD_SECRET}
+      standardFlowEnabled: true
+      implicitFlowEnabled: false
+      directAccessGrantsEnabled: false
+      redirectUris:
+      - https://argocd.oikos.internal/auth/callback
+      webOrigins:
+      - https://argocd.oikos.internal
+      protocolMappers: &groups
+      # The realm roles as the claim "groups", which both applications map to their own roles.
+      - name: groups
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-realm-role-mapper
+        config:
+          claim.name: groups
+          jsonType.label: String
+          multivalued: 'true'
+          id.token.claim: 'true'
+          access.token.claim: 'true'
+          userinfo.token.claim: 'true'
+    - clientId: grafana
+      name: Grafana
+      enabled: true
+      protocol: openid-connect
+      publicClient: false
+      secret: ${GRAFANA_SECRET}
+      standardFlowEnabled: true
+      implicitFlowEnabled: false
+      directAccessGrantsEnabled: false
+      redirectUris:
+      - https://grafana.oikos.internal/login/generic_oauth
+      webOrigins:
+      - https://grafana.oikos.internal
+      attributes:
+        pkce.code.challenge.method: S256
+      protocolMappers: *groups

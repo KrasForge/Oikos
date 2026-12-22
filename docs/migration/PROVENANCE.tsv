@@ -93,7 +93,7 @@ Modulo	20abd7fc	monitoring/prometheus/prometheus.yml	infrastructure/60-observabi
 Modulo	20abd7fc	monitoring/prometheus/rules/workflow-alerts.yml	infrastructure/60-observability-dr/monitoring/prometheus/rules/workflow-alerts.yml
 Modulo	20abd7fc	monitoring/prometheus/tests/workflow-alerts.test.yml	infrastructure/60-observability-dr/monitoring/prometheus/tests/workflow-alerts.test.yml
 Modulo	20abd7fc	tools/docker_mcp/server.py	tools/ops-mcp/legacy-docker-mcp/server.py
-Modulo	20abd7fc	docker-compose.envoy-opa.yml	infrastructure/30-identity-gateway/envoy/docker-compose.envoy-opa.yml
+Modulo	20abd7fc	docker-compose.envoy-opa.yml	removed (was infrastructure/30-identity-gateway/envoy/docker-compose.envoy-opa.yml)
 Modulo	20abd7fc	scripts/verify-personal-infra.py	hosts/personal/verify-personal-infra.py
 Noesis	73631b3	deploy/systemd/noesis-maintenance.service	apps/noesis/host/systemd/noesis-maintenance.service
 Noesis	73631b3	deploy/bulk/jobs/bls-cpi.json	apps/noesis/host/bulk/jobs/bls-cpi.json

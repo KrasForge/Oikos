@@ -4,5 +4,16 @@ resources:
 - applications.yaml
 - gateway.yaml
 - keycloak.yaml
+- realms.yaml
 - opa-ext-authz.yaml
 - ../../policies/opa/modulo-edge
+configMapGenerator:
+- name: keycloak-theme-modulo
+  namespace: keycloak
+  files:
+  - keycloak/theme/theme.properties
+  - keycloak/theme/messages_en.properties
+  - keycloak/theme/modulo.css
+  # The Keycloak resource names it in a field kustomize does not know.
+  options:
+    disableNameSuffixHash: true

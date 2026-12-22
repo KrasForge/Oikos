@@ -1,5 +1,5 @@
-# OPA with the edge policy (policies/opa/modulo-edge). tests/edge/e2e.sh proves it behind plain
-# Envoy; it is not attached to a Gateway route yet (see the open item in apps/modulo).
+# OPA with the edge policy (policies/opa/modulo-edge), asked by Envoy Gateway for every request
+# on a route with a SecurityPolicy (apps/modulo). Proven by tests/cluster/edge.sh.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,19 +23,22 @@ spec:
         args:
         - run
         - --server
-        - --addr=:8181
+        # The API can replace the policy, so only the health and metrics port leaves the pod.
+        - --addr=localhost:8181
+        - --diagnostic-addr=:8282
         - --config-file=/config/config.yaml
-        - --ignore=*_test.rego
+        # ConfigMap volumes hold every file twice, the second time below a directory "..data".
+        - --ignore=.*
         - /policies
         ports:
         - containerPort: 9191
           name: grpc
-        - containerPort: 8181
-          name: http
+        - containerPort: 8282
+          name: diagnostic
         readinessProbe:
           httpGet:
             path: /health?plugins
-            port: 8181
+            port: 8282
         resources:
           requests:
             cpu: 50m
@@ -77,3 +80,20 @@ spec:
     port: 9191
     targetPort: 9191
     appProtocol: grpc
+
+---
+# Lets the SecurityPolicy in the namespace modulo name the Service above.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: modulo-ext-authz
+  namespace: envoy-gateway-system
+spec:
+  from:
+  - group: gateway.envoyproxy.io
+    kind: SecurityPolicy
+    namespace: modulo
+  to:
+  - group: ''
+    kind: Service
+    name: opa-ext-authz
