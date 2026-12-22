@@ -6,7 +6,7 @@ source "$(dirname "$0")/../lib/cluster.sh"
 source "$(dirname "$0")/../lib/talos.sh"
 start_talos
 
-if talosctl health --nodes $core --control-plane-nodes $core --worker-nodes $kvm --wait-timeout 5m; then ok "talosctl health"; else bad "talosctl health"; fi
+if talosctl health --nodes $core --control-plane-nodes $core --worker-nodes $kvm --wait-timeout 5m 2>&1; then ok "talosctl health"; else bad "talosctl health"; fi
 
 label() { # selector, expected node address
   local got; got=$(kubectl get nodes -l "$1" -o jsonpath='{.items[*].status.addresses[?(@.type=="InternalIP")].address}')
@@ -77,7 +77,11 @@ kubectl exec deploy/writer -- grep ' /data ' /proc/mounts
 first=$(kubectl exec deploy/writer -- head -1 /data/starts)
 
 echo "--- reboot of the storage machine"
-if talosctl -n $kvm reboot --wait --timeout 8m; then ok "the machine unlocks its disks and boots again"; else bad "reboot"; fi
+boot_id() { kubectl get node "$storage" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null; }
+before=$(boot_id) started=$SECONDS
+talosctl -n $kvm reboot --wait=false
+until [[ $(boot_id) != "$before" ]]; do if ((SECONDS - started > 480)); then break; fi; sleep 3; done
+if [[ $(boot_id) != "$before" ]]; then ok "the machine unlocks its disks and is back after $((SECONDS - started)) s"; else bad "the machine did not come back"; fi
 kubectl wait node "$storage" --for=condition=Ready --timeout=180s
 deadline=$((SECONDS + 300)) again=
 until again=$(kubectl exec deploy/writer -- cat /data/starts 2>/dev/null) && (($(wc -l <<<"$again") >= 2)); do
@@ -85,4 +89,5 @@ until again=$(kubectl exec deploy/writer -- cat /data/starts 2>/dev/null) && (($
 done
 if [[ $(head -1 <<<"$again") == "$first" ]] && (($(wc -l <<<"$again") >= 2)); then ok "the volume group came back by itself, data intact"; else
   bad "after the reboot: '$again'"; on_node "$storage" /sbin/lvm lvs -a || true; kubectl describe pod -l app=writer | tail -15; fi
+if talosctl health --nodes $core --control-plane-nodes $core --worker-nodes $kvm --wait-timeout 5m >"$work/health.log" 2>&1; then ok "talosctl health again, $((SECONDS - started)) s after the reboot"; else bad "talosctl health after the reboot"; tail -5 "$work/health.log"; fi
 finish

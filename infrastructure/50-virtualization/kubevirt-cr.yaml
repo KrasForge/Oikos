@@ -16,6 +16,7 @@ spec:
       nodeSelector:
         oikos.io/kvm: 'true'
   infra:
+    replicas: 1 # one core machine: a second copy next to the first protects nothing
     nodePlacement:
       nodeSelector:
         oikos.io/role: core

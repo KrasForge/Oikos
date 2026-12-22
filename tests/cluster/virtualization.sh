@@ -3,6 +3,7 @@
 # virtual machine that boots Alpine with hardware virtualisation.
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$(dirname "$0")/../lib/talos.sh"
+core_memory=6GiB kvm_memory=6GiB # KubeVirt's control pods all run on the core machine
 start_talos
 
 kustomize build infrastructure/50-virtualization > "$work/kubevirt.yaml"

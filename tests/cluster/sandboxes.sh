@@ -64,6 +64,9 @@ if out=$(bwrap_pod bwrap-proc "$ours" Unmasked 2>&1); then
   if out=$(in_worker bwrap-proc "/tools/usr/bin/bwrap $flags -- ps"); then ok "the executor's flags work with procMount Unmasked: $out"; else bad "the executor's flags with procMount Unmasked: $out"; fi
 else bad "procMount Unmasked refused: $out"; fi
 
+if [[ $(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].securityContext | .seccompProfile.localhostProfile + " " + .procMount' apps/techne/techne.yaml) != "profiles/oikos-bwrap.json Unmasked" ]]; then
+  echo "note: apps/techne does not use this profile and procMount yet, its worker would not start a sandbox"; fi
+
 echo "--- Kata"
 yq 'select(.kind == "RuntimeClass")' infrastructure/10-security-policy/runtime-and-secrets.yaml | kubectl apply -f -
 kubectl create namespace kata
