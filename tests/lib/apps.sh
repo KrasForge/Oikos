@@ -37,11 +37,58 @@ bao_apply() {
     | kubectl apply -f - >/dev/null
 }
 
-deploy() { # app: its kustomization with the test images, without what other tests prove (network, volume backups)
+deploy() { # app [filter]: its kustomization with the test images, minus what other tests prove
+  # Network policies stay when Cilium runs. Volume backups need storage that kind does not have.
+  local keep=false; kubectl get crd ciliumnetworkpolicies.cilium.io >/dev/null 2>&1 && keep=true
   kustomize build "apps/$1" | sed -E 's#ghcr\.io/krasforge/([a-z-]+)@sha256:0{64}#oikos.test/\1:ci#' \
-    | yq 'select(.kind != "CiliumNetworkPolicy" and .kind != "ReplicationSource" and (.metadata.name | test("-restic$") | not))' > "$work/$1.yaml"
+    | keep=$keep yq 'select((.kind != "CiliumNetworkPolicy" or env(keep)) and .kind != "ReplicationSource" and (.metadata.name | test("-restic$") | not))' \
+    | "${2:-cat}" > "$work/$1.yaml"
   yq 'select(.kind == "Namespace")' "$work/$1.yaml" | kubectl apply -f - >/dev/null
   kubectl apply -f "$work/$1.yaml" >/dev/null
+}
+
+seccomp_and_no_cni() { # file: a kind configuration with the nodes' Bubblewrap profile and room for Cilium
+  yq '.machine.seccompProfiles[] | select(.name == "oikos/bwrap.json") | .value' -o json clusters/prod/talos/patches/common.yaml > "$work/bwrap.json"
+  cat > "$1" <<YAML
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking: {disableDefaultCNI: true, kubeProxyMode: none}
+nodes:
+- role: control-plane
+  extraMounts:
+  - {hostPath: $work/bwrap.json, containerPath: /var/lib/kubelet/seccomp/oikos/bwrap.json, readOnly: true}
+YAML
+  # Ubuntu's AppArmor refuses user namespaces to unconfined processes; Talos has no such rule.
+  if [[ ${CI:-} ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null; fi
+}
+
+install_cilium() { # the chart, version and values of production; only the API server address is Talos' own
+  local app
+  app=$(yq 'select(.metadata.name == "cilium")' infrastructure/00-networking-pki/applications.yaml)
+  yq '.spec.source.helm.valuesObject' <<<"$app" > "$work/cilium.values.yaml"
+  helm install cilium cilium --repo https://helm.cilium.io --version "$(yq .spec.source.targetRevision <<<"$app")" -n kube-system \
+    -f "$work/cilium.values.yaml" --set k8sServiceHost="$cluster-control-plane" --set k8sServicePort=6443 --wait --timeout 6m >/dev/null
+  kubectl wait node --all --for=condition=Ready --timeout=120s >/dev/null
+  echo "installed cilium"
+}
+
+call_pod() { # namespace, image name: a pod "client" with the certificate of client_namespace
+  kubectl -n "$1" apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: client}
+spec:
+  containers:
+  - name: client
+    image: oikos.test/$2:ci
+    command: [sleep, infinity]
+    volumeMounts: [{name: call, mountPath: /call}, {name: ca, mountPath: /ca}, {name: client, mountPath: /tls}]
+  volumes:
+  - {name: call, configMap: {name: call}}
+  - {name: ca, configMap: {name: oikos-internal-ca}}
+  - {name: client, secret: {secretName: client}}
+YAML
+  kubectl -n "$1" wait pod/client --for=condition=Ready --timeout=120s >/dev/null
 }
 
 client_namespace() { # name: a labelled namespace with a client certificate in the secret "client"
