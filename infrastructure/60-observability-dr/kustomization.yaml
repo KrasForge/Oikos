@@ -1,6 +1,32 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+- namespace.yaml
+- secrets.yaml
 - applications.yaml
-- alloy-config.yaml
 - dr-verify
+configMapGenerator:
+- name: alloy-config
+  namespace: observability
+  files: [alloy/config.alloy]
+# vmalert loads every ConfigMap in this namespace with the label oikos.io/alert-rules=true.
+- name: oikos-alert-rules
+  namespace: observability
+  files:
+  - monitoring/alerts/platform-alerts.yaml
+  - monitoring/alerts/authorization-audit-alerts.yaml
+  - workflow-alerts.yaml=monitoring/prometheus/rules/workflow-alerts.yml
+  options:
+    labels: {oikos.io/alert-rules: "true"}
+- name: oikos-dashboards
+  namespace: observability
+  files:
+  - monitoring/grafana/dashboards/laplace.json
+  - monitoring/grafana/dashboards/metron.json
+  - monitoring/grafana/dashboards/modulo.json
+  - monitoring/grafana/dashboards/noesis.json
+  - monitoring/grafana/dashboards/praxis.json
+  - monitoring/grafana/dashboards/techne.json
+  options:
+    labels: {grafana_dashboard: "1"}
+generatorOptions: {disableNameSuffixHash: true}

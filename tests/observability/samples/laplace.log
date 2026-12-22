@@ -1,0 +1,5 @@
+selftest: window epochs 3..14 (12 keyframes), end step 4096; 14 keyframes taken, 320 COW captures, 14 journals
+selftest: verify rc=0: 12 epochs replayed, 0 diverged
+selftest: verify took 841 ms
+selftest: perturbed replay: divergence detected (rc 1, epoch 3 component 2)
+selftest: PASSED

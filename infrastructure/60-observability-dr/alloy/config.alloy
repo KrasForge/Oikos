@@ -1,0 +1,368 @@
+// Telemetry collector of the cluster: OTLP from the applications, pod logs and scraped metrics
+// in; VictoriaMetrics, VictoriaLogs and Tempo out. Logs and OTLP pass through "scrub" first,
+// so no store ever sees a secret.
+
+// ---- In: OTLP -------------------------------------------------------------------------------
+otelcol.receiver.otlp "default" {
+	grpc {
+		endpoint = "0.0.0.0:4317"
+	}
+
+	http {
+		endpoint = "0.0.0.0:4318"
+	}
+
+	output {
+		metrics = [otelcol.processor.k8sattributes.default.input]
+		logs    = [otelcol.processor.k8sattributes.default.input]
+		traces  = [otelcol.processor.k8sattributes.default.input]
+	}
+}
+
+// The sender's address decides the namespace and pod, not what the sender claims.
+otelcol.processor.k8sattributes "default" {
+	extract {
+		metadata = ["k8s.namespace.name", "k8s.pod.name"]
+	}
+
+	pod_association {
+		source {
+			from = "connection"
+		}
+	}
+
+	output {
+		metrics = [scrub.default.input]
+		logs    = [scrub.default.input]
+		traces  = [scrub.default.input]
+	}
+}
+
+// ---- In: pod logs and metrics ---------------------------------------------------------------
+discovery.kubernetes "pods" {
+	role = "pod"
+}
+
+discovery.relabel "logs" {
+	targets = discovery.kubernetes.pods.targets
+	// Its own output would feed back into itself.
+	rule {
+		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+		regex         = "alloy"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		target_label  = "k8s_namespace_name"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_name"]
+		target_label  = "k8s_pod_name"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_container_name"]
+		target_label  = "k8s_container_name"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app"]
+		separator     = ";"
+		regex         = ";*([^;]+).*"
+		target_label  = "service_name"
+	}
+}
+
+loki.source.kubernetes "pods" {
+	targets    = discovery.relabel.logs.output
+	forward_to = [loki.process.pods.receiver]
+}
+
+loki.process "pods" {
+	stage.label_drop {
+		values = ["instance", "job"]
+	}
+	forward_to = [otelcol.receiver.loki.pods.receiver]
+}
+
+otelcol.receiver.loki "pods" {
+	labels_as_resource_attributes = true
+
+	output {
+		logs = [otelcol.processor.transform.names.input]
+	}
+}
+
+// Labels cannot contain dots; the OpenTelemetry names do.
+otelcol.processor.transform "names" {
+	error_mode = "propagate"
+
+	log_statements {
+		context    = "resource"
+		statements = [
+			`set(attributes["k8s.namespace.name"], attributes["k8s_namespace_name"])`,
+			`set(attributes["k8s.pod.name"], attributes["k8s_pod_name"])`,
+			`set(attributes["k8s.container.name"], attributes["k8s_container_name"])`,
+			`set(attributes["service.name"], attributes["service_name"])`,
+			`delete_matching_keys(attributes, "^(k8s|service)_")`,
+		]
+	}
+
+	log_statements {
+		context    = "log"
+		statements = [
+			// The line break belongs to the stream, not to the line. It breaks numbers at the end.
+			`replace_pattern(body, "\\n$", "")`,
+		]
+	}
+
+	output {
+		logs = [scrub.default.input]
+	}
+}
+
+// Pods that ask for it: prometheus.io/scrape, /port, /path and /param_NAME annotations.
+discovery.relabel "metrics" {
+	targets = discovery.kubernetes.pods.targets
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_scrape"]
+		regex         = "true"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_ip", "__meta_kubernetes_pod_annotation_prometheus_io_port"]
+		separator     = ":"
+		target_label  = "__address__"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_path"]
+		regex         = "(.+)"
+		target_label  = "__metrics_path__"
+	}
+
+	rule {
+		regex       = "__meta_kubernetes_pod_annotation_prometheus_io_param_(.+)"
+		replacement = "__param_$1"
+		action      = "labelmap"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_namespace"]
+		target_label  = "namespace"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_name"]
+		target_label  = "pod"
+	}
+
+	rule {
+		source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name", "__meta_kubernetes_pod_label_app"]
+		separator     = ";"
+		regex         = ";*([^;]+).*"
+		target_label  = "job"
+	}
+	// Argo Rollouts compares the canary with the stable pods by this label.
+	rule {
+		source_labels = ["__meta_kubernetes_pod_label_rollouts_pod_template_hash"]
+		target_label  = "rollouts_pod_template_hash"
+	}
+}
+
+prometheus.scrape "pods" {
+	targets         = discovery.relabel.metrics.output
+	scrape_interval = "30s"
+	forward_to      = [prometheus.remote_write.vm.receiver]
+}
+
+// Praxis answers only over mutual TLS and to its client "monitoring".
+prometheus.scrape "praxis" {
+	targets = [{
+		__address__ = "praxis.praxis.svc:8443",
+		job         = "praxis",
+		namespace   = "praxis",
+	}]
+	scheme          = "https"
+	scrape_interval = "30s"
+
+	authorization {
+		type             = "Bearer"
+		credentials_file = "/etc/alloy-praxis/token"
+	}
+
+	tls_config {
+		ca_file   = "/etc/alloy-client/ca.crt"
+		cert_file = "/etc/alloy-client/tls.crt"
+		key_file  = "/etc/alloy-client/tls.key"
+	}
+	forward_to = [prometheus.remote_write.vm.receiver]
+}
+
+// ---- Scrub ----------------------------------------------------------------------------------
+// An attribute named like a secret is dropped; in all other text the secret is cut out and what
+// stands before it is kept. tests/observability/scrub.py lists what this must catch.
+// Known gap: a private key in a pod log arrives line by line, and only its first line is caught.
+declare "scrub" {
+	argument "names" {
+		comment = "attributes to drop"
+	}
+
+	argument "text" {
+		comment = "secrets in text; the groups are kept"
+	}
+
+	argument "output" { }
+
+	// The statements for a set of attributes, the same everywhere.
+	declare "rules" {
+		argument "names" { }
+
+		argument "text" { }
+
+		export "text" {
+			value = string.format("%q, \"$1$2$3$4$5$6$7$8$9${10}[REDACTED]\"", argument.text.value)
+		}
+
+		export "attributes" {
+			value = [
+				`flatten(attributes)`,
+				string.format("delete_matching_keys(attributes, %q)", argument.names.value),
+				string.format("replace_all_patterns(attributes, \"value\", %q, \"$1$2$3$4$5$6$7$8$9${10}[REDACTED]\")", argument.text.value),
+			]
+		}
+	}
+
+	rules "all" {
+		names = argument.names.value
+		text  = argument.text.value
+	}
+
+	otelcol.processor.transform "scrub" {
+		// A batch that cannot be scrubbed is not stored.
+		error_mode = "propagate"
+
+		log_statements {
+			context    = "resource"
+			statements = rules.all.attributes
+		}
+
+		log_statements {
+			context    = "log"
+			statements = array.concat([
+				// A structured body becomes JSON text, so that one rule covers every depth of it.
+				`set(body, String(body)) where body != nil and not IsString(body)`,
+				string.format("replace_pattern(body, %s)", rules.all.text),
+			], rules.all.attributes)
+		}
+
+		trace_statements {
+			context    = "resource"
+			statements = rules.all.attributes
+		}
+
+		trace_statements {
+			context    = "span"
+			statements = array.concat([
+				string.format("replace_pattern(name, %s)", rules.all.text),
+				string.format("replace_pattern(status.message, %s)", rules.all.text),
+			], rules.all.attributes)
+		}
+
+		trace_statements {
+			context    = "spanevent"
+			statements = rules.all.attributes
+		}
+
+		metric_statements {
+			context    = "resource"
+			statements = rules.all.attributes
+		}
+
+		metric_statements {
+			context    = "datapoint"
+			statements = rules.all.attributes
+		}
+
+		output {
+			metrics = argument.output.value
+			logs    = argument.output.value
+			traces  = argument.output.value
+		}
+	}
+
+	export "input" {
+		value = otelcol.processor.transform.scrub.input
+	}
+}
+
+scrub "default" {
+	output = [otelcol.processor.batch.default.input]
+	// "input_tokens" is a count and stays; "token" goes.
+	names = `(?i)(authorization|cookie|passw(or)?d|passphrase|secret|credential|(api|access|private|signing|encryption)[-_.]?key|token([^s]|$))`
+	text  = string.replace(string.join([
+		// Authorization: SCHEME value, also as a JSON array
+		`((?i:authorization)[\\"']*\s*[:=]\s*[\\"'\[]*)(?:[A-Za-z][\w-]*\s+)?[^\s"'\\,;}\]]+`,
+		`((?i:cookie)[\\"']*\s*[:=]\s*[\\"'\[]*)[^\r\n"'\\]+`,
+		// NAME: "value", NAME: \"value\" (JSON inside JSON), NAME: 'value', NAME=value
+		`((?i:NAME)[\\"']*\s*[:=]\s*")(?:[^"\\]|\\.)+`,
+		`((?i:NAME)[\\"']*\s*[:=]\s*\\")(?:[^"\\]|\\\\(?:\\.|[^\\]))+`,
+		`((?i:NAME)[\\"']*\s*[:=]\s*\\+")[^"\\]+`,
+		`((?i:NAME)[\\"']*\s*[:=]\s*')[^']+`,
+		`((?i:NAME)[\\"']*\s*[:=]\s*)[^\s"'\\,}\]\[{][^\s"',}\]]*`,
+		// --password value
+		`(--(?i:NAME)\s+)[^\s"']+`,
+		// scheme://user:password@host
+		`(://[^\s:/@"']*:)[^\s/@"']+@`,
+		`((?i:bearer)\s+)[\w.~+/=-]{8,}`,
+		// Secrets known by their shape: JWT, GitHub, AWS, sk- API keys, Slack, Vault, Tailscale, Google
+		`\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*`,
+		`\b(?:gh[pousr]_|github_pat_)\w{20,}`,
+		`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`,
+		`\bsk[-_][\w-]{16,}`,
+		`\bxox[a-z]-[\w-]{10,}`,
+		`\bhv[sbr]\.[\w-]{20,}`,
+		`\btskey-[\w-]{10,}`,
+		`\bAIza[\w-]{35}`,
+		`-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*?)(?:-----END [A-Z ]*PRIVATE KEY-----|$)`,
+	], "|"), "NAME", `[\w.-]*(?:(?:passw(?:or)?d|passphrase|pwd|secret|credential|signature)\w*|\bpass|(?:api|access|private|signing|encryption)[-_.]?key|token)`)
+}
+
+// ---- Out ------------------------------------------------------------------------------------
+otelcol.processor.batch "default" {
+	output {
+		metrics = [otelcol.exporter.prometheus.vm.input]
+		logs    = [otelcol.exporter.otlphttp.logs.input]
+		traces  = [otelcol.exporter.otlp.tempo.input]
+	}
+}
+
+otelcol.exporter.prometheus "vm" {
+	forward_to = [prometheus.remote_write.vm.receiver]
+}
+
+prometheus.remote_write "vm" {
+	endpoint {
+		url = "http://victoria-metrics-victoria-metrics-single-server:8428/api/v1/write"
+	}
+}
+
+otelcol.exporter.otlphttp "logs" {
+	client {
+		endpoint = "http://victoria-logs-victoria-logs-single-server:9428/insert/opentelemetry"
+	}
+}
+
+otelcol.exporter.otlp "tempo" {
+	client {
+		endpoint = "tempo:4317"
+
+		tls {
+			insecure = true
+		}
+	}
+}

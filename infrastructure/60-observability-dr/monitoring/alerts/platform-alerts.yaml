@@ -1,0 +1,30 @@
+# Alerts about the telemetry itself and about Praxis, the application every agent run goes through.
+groups:
+- name: platform
+  rules:
+  # Always firing. When it stops arriving at the notification target, alerting itself is broken.
+  - alert: OikosWatchdog
+    expr: vector(1)
+    labels: {severity: none}
+    annotations:
+      summary: Alerting works
+      description: This alert always fires. Its absence means that vmalert or Alertmanager is down.
+  - alert: OikosTargetDown
+    expr: up == 0
+    for: 5m
+    labels: {severity: warning}
+    annotations:
+      summary: "No metrics from {{ $labels.job }}"
+      description: "Alloy cannot read the metrics of {{ $labels.namespace }}/{{ $labels.pod }}."
+  - alert: PraxisVerificationFailures
+    expr: sum(increase(praxis_failures_total{failure_class="contract"}[30m])) > 5
+    labels: {severity: warning}
+    annotations:
+      summary: Praxis rejects results
+      description: More than five results in 30 minutes did not pass the verification of their contract.
+  - alert: PraxisQueueStuck
+    expr: min_over_time(praxis_dispatch_queue_pending[15m]) > 0 and max_over_time(praxis_dispatch_running[15m]) == 0
+    labels: {severity: warning}
+    annotations:
+      summary: Praxis work waits and no worker takes it
+      description: Remote processes have been queued for 15 minutes while no Techne worker ran anything.
