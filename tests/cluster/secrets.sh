@@ -80,6 +80,7 @@ echo "--- every ExternalSecret of the platform"
 find apps infrastructure -name '*.yaml' -not -path '*/templates/*' -print0 | xargs -0 yq 'select(.kind == "ExternalSecret")
   | .metadata.namespace = (.metadata.namespace // "dr-verify")' > "$work/external-secrets.all.yaml"
 yq -o=json -I0 "$work/external-secrets.all.yaml" | jq -s 'map(select(. != null))' > "$work/all.json"
+[[ $(jq length "$work/all.json") -gt 0 ]] || { bad "no ExternalSecret found"; finish; }
 # One random value per key and property they ask for.
 jq '[.[].spec | (.data // [])[].remoteRef, ((.dataFrom // [])[].extract | select(.) | {key, property: "EXAMPLE"})]
   | unique_by([.key, .property]) | group_by(.key) | map({key: .[0].key, properties: map(.property)})' "$work/all.json" > "$work/wanted.json"
@@ -110,6 +111,7 @@ echo "--- rotation, and what the cluster may not read"
 new=$(random 12)
 bao kv patch -mount=secret apis/praxis PRAXIS_API_TOKEN="$new" </dev/null >/dev/null
 bao kv put -mount=secret desktop/example password="$(random 12)" </dev/null >/dev/null
+bao kv put -mount=secret infra/other password="$(random 12)" </dev/null >/dev/null
 kubectl apply -f - <<YAML
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
@@ -119,14 +121,6 @@ spec:
   secretStoreRef: {kind: ClusterSecretStore, name: openbao}
   target: {name: rotated}
   data: [{secretKey: token, remoteRef: {key: apis/praxis, property: PRAXIS_API_TOKEN}}]
----
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
-metadata: {name: desktop, namespace: praxis}
-spec:
-  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
-  target: {name: desktop}
-  data: [{secretKey: password, remoteRef: {key: desktop/example, property: password}}]
 YAML
 token() { kubectl -n praxis get secret rotated -o jsonpath='{.data.token}' 2>/dev/null | base64 -d; }
 for value in "$new" "$(random 12)"; do
@@ -134,12 +128,17 @@ for value in "$new" "$(random 12)"; do
   for _ in {1..30}; do [[ $(token) == "$value" ]] && break; sleep 1; done
   if [[ $(token) == "$value" ]]; then ok "the cluster follows the value in OpenBao"; else bad "the secret kept its old value"; fi
 done
-events=
-for _ in {1..30}; do
-  events=$(kubectl -n praxis get events --field-selector involvedObject.name=desktop -o jsonpath='{.items[*].message}')
-  [[ $events == *"permission denied"* ]] && break
-  sleep 1
+login() { # NAMESPACE SERVICEACCOUNT: an OpenBao token for that account
+  bao write -field=token auth/kubernetes/login role=external-secrets jwt="$(kubectl -n "$1" create token "$2")" </dev/null
+}
+reader=$(login external-secrets external-secrets)
+if BAO_TOKEN=$reader bao kv get -mount=secret apis/praxis </dev/null >/dev/null; then ok "External Secrets' own login reads apis/"; else bad "External Secrets' login reads nothing"; fi
+for path in desktop/example infra/other; do
+  if out=$(BAO_TOKEN=$reader bao kv get -mount=secret "$path" </dev/null 2>&1); then bad "$path is readable from the cluster"
+  elif grep -q 'permission denied' <<<"$out"; then ok "OpenBao refuses $path to the cluster"
+  else bad "$path failed for another reason: $out"; fi
 done
-if [[ $events == *"permission denied"* ]] && ! kubectl -n praxis get secret desktop >/dev/null 2>&1; then ok "a path outside the policy is refused by OpenBao"
-else bad "secret/desktop is readable from the cluster: $events"; fi
+if out=$(login praxis default 2>&1); then bad "another service account can log in to OpenBao"
+elif grep -q 'not authorized' <<<"$out"; then ok "OpenBao refuses the login of any other service account"
+else bad "the login failed for another reason: $out"; fi
 finish
