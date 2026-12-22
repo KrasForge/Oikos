@@ -126,8 +126,7 @@ echo "--- healthy backups"
 start=$(date +%s)
 if verify healthy; then ok "healthy run completed unattended in $(($(date +%s) - start)) s"; else bad "healthy run failed"; kubectl -n dr-verify get all,replicationdestination,externalsecret 2>/dev/null; finish; fi
 if kubectl -n observability logs job/healthy | grep -q '(43 migrations)'; then ok "the newest WAL was replayed"; else bad "the last transaction is missing"; fi
-sleep 5
-verified=$(gauge oikos_dr_verified_timestamp_seconds)
+for _ in {1..24}; do verified=$(gauge oikos_dr_verified_timestamp_seconds); [[ $verified ]] && break; sleep 5; done
 if [[ $verified && ${verified%.*} -ge $start ]]; then ok "gauge oikos_dr_verified_timestamp_seconds updated"; else bad "gauge is '$verified'"; fi
 if eventually "null null" alert OikosDrVerificationStale && [[ $(alert OikosDrVerificationFailed) == "null null" ]]; then ok "no alert after a verified restore"; else bad "alert after a good run"; fi
 if gone; then ok "scratch namespace removed"; else bad "scratch namespace left behind"; fi

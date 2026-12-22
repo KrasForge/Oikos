@@ -28,6 +28,6 @@ repository. The last column names the CI job.
 | [020](https://github.com/KrasForge/Oikos/issues/22) Laplace | **proven** | nightly fuzz and DST sweeps | `app-laplace` |
 | [021](https://github.com/KrasForge/Oikos/issues/23) Modulo | **proven** with stub images | the real images; Kata plugins | `modulo` |
 | [022](https://github.com/KrasForge/Oikos/issues/24) ops-mcp | **proven** | the image is not published yet | `opsmcp` |
-| [023](https://github.com/KrasForge/Oikos/issues/25) observability | stack proven | one trace through the real applications | `observability` |
+| [023](https://github.com/KrasForge/Oikos/issues/25) observability | proven for Modulo, Praxis, Techne and Noesis | Chora and Morphe, which do not exist yet | `observability`, `app-tracing` |
 | [024](https://github.com/KrasForge/Oikos/issues/26) restore proof | **proven** with sample data | Chora does not exist; Metron is not restored | `restore` |
 | [025](https://github.com/KrasForge/Oikos/issues/27) k6, ZAP, formal policy proof | **proven** for the backend canary | a finding in the frontend turns the sync red but does not stop it; required checks on `main` | `slo`, `dast`, `edge-proof` |
