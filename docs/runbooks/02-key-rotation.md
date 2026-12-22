@@ -21,6 +21,11 @@
 - **Morphe's receipt key** signs fabrication files and stays with the person who approves them, never in
   the cluster. OpenBao has only the public key (`apis/morphe`, `RECEIPT_PUBLIC_KEY`, PEM). After a
   change, Praxis refuses every file signed with the old key; sign those that still count again.
+- **Morphe's callers.** `apis/morphe` holds `MORPHE_MCP_TOKEN_TECHNE` and `MORPHE_TOKEN_PRAXIS`, each of 32
+  characters or more. Morphe and Praxis read a changed token without a restart; restart the Techne workers.
+- **Registry token** (`infra/oikos/ghcr-pull`, `username` and `token`): a classic GitHub token with only
+  `read:packages`. Without it the kubelet cannot pull Morphe's private image and Kyverno cannot check its
+  signature. It expires: replace it in OpenBao before that.
 - **OpenBao access.** The cluster holds no OpenBao credential: External Secrets logs in with a
   ten-minute service account token. After a change of the Kubernetes CA or API address run
   `infrastructure/10-security-policy/openbao/configure.sh` again. To cut the cluster off:

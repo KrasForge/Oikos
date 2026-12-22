@@ -18,7 +18,7 @@ publishes a signed image, and Oikos takes the new digest through a pull request.
 | MCP and API ports 8100, 8150 | The ports the applications use (Praxis and Noesis: 8443 with mutual TLS) | The applications decide their ports. |
 | Laplace as a KubeVirt machine | QEMU in an unprivileged pod | KubeVirt cannot boot its kernel file or offer its serial ports on TCP. |
 | Policy proof in `Logos` | `proofs/` in this repository | Logos does not exist. |
-| Chora, Morphe, Logos | No manifests | There are no such repositories yet. |
+| Chora, Logos | No manifests | There are no such repositories yet. |
 
 `clusters/netcup-compose` is the environment that runs today. `clusters/prod` is the target
 and has never been deployed: it needs a machine with at least 16 cores and 64 GB of memory.
