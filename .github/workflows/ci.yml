@@ -10,8 +10,35 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.find.outputs.tests }}
+      only: ${{ steps.find.outputs.only }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Every script in tests/cluster/ is a job. While working on a branch, "[only: a b]" in the
+      # last commit message runs just those cluster tests; the "Complete run" job then fails, so
+      # such a commit cannot count as green.
+      - id: find
+        run: |
+          only=$(git log -1 --format=%B | sed -nE 's/.*\[only: ([a-z0-9 -]+)\].*/\1/p' | head -1)
+          list=$(if [ -n "$only" ]; then tr ' ' '\n' <<<"$only"; else ls tests/cluster/*.sh | xargs -n1 basename -s .sh; fi)
+          echo "tests=$(jq -Rnc '[inputs | select(length > 0)]' <<<"$list")" >> "$GITHUB_OUTPUT"
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+  complete:
+    name: Complete run
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - run: test -z "${{ needs.plan.outputs.only }}"
   check:
     name: ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -25,24 +52,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: python3 -c 'import yaml' || pip install --user pyyaml==6.0.3
       - run: make ${{ matrix.target }}
-  cluster-tests:
-    name: Find cluster tests
-    runs-on: ubuntu-latest
-    outputs:
-      tests: ${{ steps.find.outputs.tests }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: find
-        run: echo "tests=$(ls tests/cluster/*.sh | xargs -n1 basename -s .sh | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
   cluster:
     name: cluster ${{ matrix.test }}
-    needs: cluster-tests
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(needs.cluster-tests.outputs.tests) }}
+        test: ${{ fromJSON(needs.plan.outputs.tests) }}
     steps:
       - uses: actions/checkout@v5
       - uses: jdx/mise-action@v3

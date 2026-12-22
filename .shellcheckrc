@@ -1,0 +1,3 @@
+# Follow the test library that scripts in tests/cluster/ source.
+external-sources=true
+source-path=SCRIPTDIR
