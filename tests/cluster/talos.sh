@@ -43,10 +43,7 @@ kubectl apply --server-side -k 'https://github.com/kubernetes-csi/external-snaps
 install cert-manager
 kubectl create namespace topolvm-system
 kubectl label namespace topolvm-system pod-security.kubernetes.io/enforce=privileged
-# TopoLVM runs only where the volume group is.
-mkdir "$work/patched"; cp -r infrastructure "$work/patched/"
-yq -i '(select(.metadata.name == "topolvm") | .spec.source.helm.valuesObject | (.lvmd, .node)).nodeSelector = {"oikos.io/storage": "true"}' "$work/patched/infrastructure/20-storage-databases/applications.yaml"
-(cd "$work/patched" && install topolvm) || { kubectl -n topolvm-system get pods; kubectl -n topolvm-system logs -l app.kubernetes.io/component=lvmd --tail=30; exit 1; }
+install topolvm || { kubectl -n topolvm-system get pods; kubectl -n topolvm-system logs -l app.kubernetes.io/component=lvmd --tail=30; exit 1; }
 yq 'select(.kind == "StorageClass")' infrastructure/20-storage-databases/buckets-and-storage.yaml | kubectl apply -f -
 
 kubectl apply -f - <<EOF

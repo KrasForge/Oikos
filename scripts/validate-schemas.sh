@@ -7,7 +7,7 @@ export cache=${KUBECONFORM_CACHE:-.cache/schemas}
 mkdir -p "$cache"
 check() {
   local out
-  if out=$(set -o pipefail; kustomize build "$1" | kubeconform -strict -summary -cache "$cache" -kubernetes-version 1.34.1 \
+  if out=$(set -o pipefail; kustomize build "$1" | kubeconform -strict -summary -cache "$cache" -kubernetes-version 1.36.8 \
     -skip CustomResourceDefinition \
     -schema-location default \
     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' 2>&1); then

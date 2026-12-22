@@ -6,7 +6,7 @@ source "$(dirname "$0")/../lib/cluster.sh"
 dir=infrastructure/60-observability-dr/ops-mcp
 python3 -m venv "$work/venv" && "$work/venv/bin/pip" -q install --require-hashes -r tools/ops-mcp/requirements.txt
 "$work/venv/bin/python" -m unittest discover -s tools/ops-mcp/tests 2>&1 | grep -v 'HTTP Request' | tail -4
-kustomize build "$dir" | kubeconform -strict -summary -kubernetes-version 1.34.1 -schema-location default \
+kustomize build "$dir" | kubeconform -strict -summary -kubernetes-version 1.36.8 -schema-location default \
   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
 start_kind opsmcp

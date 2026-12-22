@@ -23,7 +23,7 @@ def render(doc):
         values.flush()
         target = [chart, "--repo", repo] if repo.startswith("https://") else [f"oci://{repo}/{chart}"]
         command = ["helm", "template", doc["metadata"]["name"], *target, "--version", source["targetRevision"],
-                   "--namespace", doc["spec"]["destination"]["namespace"], "--kube-version", "1.34.1", "-f", values.name]
+                   "--namespace", doc["spec"]["destination"]["namespace"], "--kube-version", "1.36.8", "-f", values.name]
         result = subprocess.run(command, capture_output=True, text=True)
     name = f"{doc['metadata']['name']} {source['targetRevision']}"
     if result.returncode:

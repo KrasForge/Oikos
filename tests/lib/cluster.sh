@@ -9,6 +9,8 @@ cd "$root"
 work=$(mktemp -d)
 export KUBECONFIG=$work/kubeconfig
 fail=0
+# The newest 1.36 there is a node image for; clusters/prod runs a later patch release.
+node_image=kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5
 
 start_kind() { # NAME [kind config file]; KEEP=1 leaves the cluster running
   cluster=$1
@@ -19,7 +21,7 @@ start_kind() { # NAME [kind config file]; KEEP=1 leaves the cluster running
     rm -rf "$work"
   }
   trap cleanup EXIT
-  kind create cluster --name "$cluster" --wait 120s ${2:+--config "$2"}
+  kind create cluster --name "$cluster" --wait 120s --image "$node_image" ${2:+--config "$2"}
 }
 
 ok() { echo "ok   $*"; }
