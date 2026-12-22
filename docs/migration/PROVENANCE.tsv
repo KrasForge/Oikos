@@ -43,7 +43,7 @@ Modulo	20abd7fc	helm/plugin/values.yaml	apps/modulo/plugin-chart/values.yaml
 Modulo	20abd7fc	argocd/app-of-apps.yaml	apps/modulo/argocd-legacy/app-of-apps.yaml
 Modulo	20abd7fc	argocd/apps/nats.yaml	apps/modulo/argocd-legacy/apps/nats.yaml
 Modulo	20abd7fc	argocd/apps/plugins/script-sandbox.yaml	apps/modulo/argocd-legacy/apps/plugins/script-sandbox.yaml
-Modulo	20abd7fc	k8s/nats/nats.yaml	infrastructure/40-messaging-scaling/nats/nats.yaml
+Modulo	20abd7fc	k8s/nats/nats.yaml	legacy/modulo-nats/nats.yaml
 Modulo	20abd7fc	infra/envoy/README.md	infrastructure/30-identity-gateway/envoy/README.md
 Modulo	20abd7fc	infra/envoy/envoy.yaml	infrastructure/30-identity-gateway/envoy/envoy.yaml
 Modulo	20abd7fc	infra/opa/config-audit.yaml	policies/opa/modulo-edge/config-audit.yaml

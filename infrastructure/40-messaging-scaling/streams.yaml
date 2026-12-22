@@ -1,0 +1,111 @@
+# The suite's event streams (OIKOS-013), kept in step with this file by NACK. Applications publish
+# and create their own durable consumers; they do not create streams. Messages stay 30 days or
+# until 5 GiB per stream. Metron sends an event again until it knows that it arrived, also after an
+# outage, so its streams recognise a repeated message for a day. Deleting an object here leaves the
+# stream and its messages in place.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nats
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+
+---
+apiVersion: jetstream.nats.io/v1beta2
+kind: Stream
+metadata:
+  name: noesis-watches
+  namespace: nats
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  name: NOESIS_WATCHES
+  description: Changes that Noesis' standing watches found
+  subjects:
+  - noesis.watches.*
+  storage: file
+  retention: limits
+  discard: old
+  maxAge: 720h
+  maxBytes: 5368709120
+  duplicateWindow: 2m
+  replicas: 1
+  preventDelete: true
+
+---
+apiVersion: jetstream.nats.io/v1beta2
+kind: Stream
+metadata:
+  name: metron-asset
+  namespace: nats
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  name: METRON_ASSET
+  description: Metron tables that have a new snapshot
+  subjects:
+  - metron.asset.*
+  storage: file
+  retention: limits
+  discard: old
+  maxAge: 720h
+  maxBytes: 5368709120
+  duplicateWindow: 24h
+  replicas: 1
+  preventDelete: true
+
+---
+apiVersion: jetstream.nats.io/v1beta2
+kind: Stream
+metadata:
+  name: metron-circuit
+  namespace: nats
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  name: METRON_CIRCUIT
+  description: Metron assets that stopped because a source changed its shape
+  subjects:
+  - metron.circuit.*
+  storage: file
+  retention: limits
+  discard: old
+  maxAge: 720h
+  maxBytes: 5368709120
+  duplicateWindow: 24h
+  replicas: 1
+  preventDelete: true
+
+---
+# NATS has no accounts yet, so reaching it means being allowed to publish anywhere.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nats
+  namespace: nats
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nats
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [nats, modulo, praxis, noesis, metron, techne]
+    ports:
+    - port: 4222
+  - from:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [keda, observability]
+    ports:
+    - port: 8222
