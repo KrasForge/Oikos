@@ -20,16 +20,57 @@ spec:
     helm:
       releaseName: garage
       valuesObject:
+        image:
+          repository: dxflrs/garage
+          tag: v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+        initImage:
+          tag: 1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
         garage:
-          replicationFactor: '1'
+          # One node: it writes its own layout, so no layout commands are needed.
+          singleNode: true
           dbEngine: lmdb
+          metadataAutoSnapshotInterval: 6h
+          # Without this the chart draws a new secret on every Argo CD render.
+          existingRpcSecret: garage-rpc
+          s3:
+            api:
+              # The region S3 clients sign with when nobody configures one (barman, restic).
+              region: us-east-1
         persistence:
           meta:
+            storageClass: local-nvme
             size: 10Gi
           data:
+            storageClass: local-nvme
             size: 500Gi
-        deployment:
-          replicaCount: 1
+        podSecurityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3903
+        livenessProbe:
+          tcpSocket:
+            port: 3900
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 2Gi
   destination:
     server: https://kubernetes.default.svc
     namespace: garage
@@ -92,6 +133,8 @@ spec:
     helm:
       releaseName: plugin-barman-cloud
       valuesObject:
+        image:
+          tag: v0.16.0@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882
         sidecarImage:
           tag: v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
   destination:
@@ -123,7 +166,17 @@ spec:
     helm:
       releaseName: volsync
       valuesObject:
+        image:
+          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
         restic:
+          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+        rclone:
+          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+        rsync:
+          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+        rsync-tls:
+          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+        syncthing:
           image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
   destination:
     server: https://kubernetes.default.svc
@@ -178,6 +231,10 @@ spec:
     repoURL: https://github.com/kubernetes-csi/external-snapshotter.git
     path: deploy/kubernetes/snapshot-controller
     targetRevision: v8.7.1
+    kustomize:
+      # The manifest of this release still names the v8.6.0 image.
+      images:
+      - registry.k8s.io/sig-storage/snapshot-controller:v8.7.1@sha256:d3c3893704c86f0fe428a6429c705b7103a653bea151db0fc5ab0fdb25bb2290
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system

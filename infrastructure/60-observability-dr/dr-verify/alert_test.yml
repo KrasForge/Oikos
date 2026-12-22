@@ -1,13 +1,35 @@
 rule_files: [alerts.yml]
 evaluation_interval: 1h
 tests:
+  # One good run at the start, then silence.
   - interval: 1h
     input_series:
-      - series: oikos_dr_verified_timestamp_seconds
-        values: '0x240'
+      - {series: oikos_dr_verified_timestamp_seconds, values: '0 _x240'}
+      - {series: oikos_dr_verify_success, values: '1 _x240'}
     alert_rule_test:
       - {eval_time: 100h, alertname: OikosDrVerificationStale, exp_alerts: []}
+      - {eval_time: 100h, alertname: OikosDrVerificationFailed, exp_alerts: []}
       - eval_time: 220h
+        alertname: OikosDrVerificationStale
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: No verified restore in 8 days, description: "The weekly dr-verify job has not proven a backup restorable (OIKOS-INV-05)."}
+  # A failed run raises the alert at once and the next good one clears it.
+  - interval: 1h
+    input_series:
+      - {series: oikos_dr_verify_success, values: '1 _x9 0 _x167 1'}
+    alert_rule_test:
+      - {eval_time: 9h, alertname: OikosDrVerificationFailed, exp_alerts: []}
+      - eval_time: 100h
+        alertname: OikosDrVerificationFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: A backup could not be restored, description: "The last dr-verify job failed. Its log names the backup (namespace observability, OIKOS-INV-05)."}
+      - {eval_time: 179h, alertname: OikosDrVerificationFailed, exp_alerts: []}
+  # Never ran.
+  - interval: 1h
+    alert_rule_test:
+      - eval_time: 2h
         alertname: OikosDrVerificationStale
         exp_alerts:
           - exp_labels: {severity: critical}

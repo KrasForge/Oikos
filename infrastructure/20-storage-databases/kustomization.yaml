@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
 - applications.yaml
 - buckets-and-storage.yaml
+- keys.yaml
+# - offsite  # daily encrypted copy of the backup buckets; needs a target, see offsite/offsite.yaml

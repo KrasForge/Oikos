@@ -1,0 +1,468 @@
+# Backup and bucket secrets. Each is generated once, pushed to OpenBao only when missing
+# (IfNotExists) and read back from there, so a rebuilt cluster keeps the old values and can still
+# read its backups. OpenBao must let External Secrets write below infra/oikos (openbao-policy.hcl).
+# Keep an offline copy of infra/oikos/cnpg-encryption and infra/oikos/volsync-*: without them no
+# backup can be read, also when OpenBao is lost together with the cluster.
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: hex
+  namespace: garage
+spec:
+  length: 32
+  noUpper: false
+  allowRepeat: true
+  encoding: hex
+  secretKeys:
+  - id
+  - secret
+
+---
+# 32 random characters: an AES-256 key in the form SSE-C wants (base64 of 32 bytes).
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  name: aes256
+  namespace: garage
+spec:
+  length: 32
+  noUpper: false
+  allowRepeat: true
+  encoding: base64
+
+---
+# S3 access keys, one per bucket. Garage wants GK and 24 hex digits, and a secret of 64.
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: garage-metron
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-metron
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-metron
+        property: secret_key
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: garage-noesis
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-noesis
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-noesis
+        property: secret_key
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: garage-chora
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-chora
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-chora
+        property: secret_key
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: garage-cnpg
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-cnpg
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-cnpg
+        property: secret_key
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: garage-volsync
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-volsync
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-volsync
+        property: secret_key
+
+---
+# Encrypts the database backups (SSE-C). Barman does not encrypt by itself.
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: cnpg-encryption
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: aes256
+  template:
+    data:
+      key: '{{ .password }}'
+  data:
+  - match:
+      secretKey: key
+      remoteRef:
+        remoteKey: infra/oikos/cnpg-encryption
+        property: key
+
+---
+# Restic repositories of the volumes. Restic encrypts with the password.
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: volsync-praxis
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      repository: 's3:http://garage.garage:3900/volsync-restic/praxis'
+      password: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: repository
+      remoteRef:
+        remoteKey: infra/oikos/volsync-praxis
+        property: repository
+  - match:
+      secretKey: password
+      remoteRef:
+        remoteKey: infra/oikos/volsync-praxis
+        property: password
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: volsync-noesis
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      repository: 's3:http://garage.garage:3900/volsync-restic/noesis'
+      password: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: repository
+      remoteRef:
+        remoteKey: infra/oikos/volsync-noesis
+        property: repository
+  - match:
+      secretKey: password
+      remoteRef:
+        remoteKey: infra/oikos/volsync-noesis
+        property: password
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: volsync-modulo
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      repository: 's3:http://garage.garage:3900/volsync-restic/modulo'
+      password: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: repository
+      remoteRef:
+        remoteKey: infra/oikos/volsync-modulo
+        property: repository
+  - match:
+      secretKey: password
+      remoteRef:
+        remoteKey: infra/oikos/volsync-modulo
+        property: password
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: volsync-metron
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      repository: 's3:http://garage.garage:3900/volsync-restic/metron'
+      password: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: repository
+      remoteRef:
+        remoteKey: infra/oikos/volsync-metron
+        property: repository
+  - match:
+      secretKey: password
+      remoteRef:
+        remoteKey: infra/oikos/volsync-metron
+        property: password
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: garage-keys
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: garage-keys
+  data:
+  - secretKey: metron.id
+    remoteRef:
+      key: infra/oikos/garage-metron
+      property: access_key
+  - secretKey: metron.secret
+    remoteRef:
+      key: infra/oikos/garage-metron
+      property: secret_key
+  - secretKey: noesis.id
+    remoteRef:
+      key: infra/oikos/garage-noesis
+      property: access_key
+  - secretKey: noesis.secret
+    remoteRef:
+      key: infra/oikos/garage-noesis
+      property: secret_key
+  - secretKey: chora.id
+    remoteRef:
+      key: infra/oikos/garage-chora
+      property: access_key
+  - secretKey: chora.secret
+    remoteRef:
+      key: infra/oikos/garage-chora
+      property: secret_key
+  - secretKey: cnpg.id
+    remoteRef:
+      key: infra/oikos/garage-cnpg
+      property: access_key
+  - secretKey: cnpg.secret
+    remoteRef:
+      key: infra/oikos/garage-cnpg
+      property: secret_key
+  - secretKey: volsync.id
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: volsync.secret
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+# Only Garage's own nodes use this one, so it stays in the cluster.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: garage-rpc
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshPolicy: CreatedOnce
+  target:
+    name: garage-rpc
+    template:
+      data:
+        rpcSecret: '{{ .secret }}'
+  dataFrom:
+  - sourceRef:
+      generatorRef:
+        apiVersion: generators.external-secrets.io/v1alpha1
+        kind: Password
+        name: hex
