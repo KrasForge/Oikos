@@ -58,7 +58,21 @@ spec:
               tailscale.com/expose: 'true'
               tailscale.com/tags: tag:oikos-internal
         configs:
+          # Realm `oikos` (infrastructure/30-identity-gateway/realms.yaml). Its roles arrive as the
+          # claim `groups`; whoever holds neither role may log in but sees nothing.
+          rbac:
+            scopes: '[groups]'
+            policy.default: ''
+            policy.csv: |
+              g, platform-admin, role:admin
+              g, platform-viewer, role:readonly
           cm:
+            oidc.config: |
+              name: Keycloak
+              issuer: https://modulo.oikos.example/auth/realms/oikos
+              clientID: argocd
+              clientSecret: $keycloak-clients:argocd
+              requestedScopes: [openid, profile, email]
             resource.customizations.health.argoproj.io_Application: "hs = {status = \"Progressing\", message = \"\"}\nif obj.status ~= nil and obj.status.health ~=\
               \ nil then\n  hs.status = obj.status.health.status\n  if obj.status.health.message ~= nil then hs.message = obj.status.health.message end\nend\nreturn\
               \ hs\n"

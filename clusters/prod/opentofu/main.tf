@@ -37,6 +37,14 @@ resource "talos_image_factory_schematic" "this" {
   schematic = file("${path.module}/../talos/schematic.yaml")
 }
 
+# The Secure Boot installer, because the TPM keys of the encrypted volumes are sealed against a
+# signed kernel image. The plain installer cannot enroll them and the node never starts.
+data "talos_image_factory_urls" "this" {
+  talos_version = var.talos_version
+  schematic_id  = talos_image_factory_schematic.this.id
+  platform      = "metal"
+}
+
 resource "talos_machine_secrets" "this" {
   talos_version = var.talos_version
 }
@@ -62,8 +70,26 @@ resource "talos_machine_configuration_apply" "node" {
     each.value.kvm ? [file("${local.patches}/role-kvm.yaml")] : [],
     [yamlencode({ machine = { install = {
       disk  = each.value.install_disk
-      image = "factory.talos.dev/installer/${talos_image_factory_schematic.this.id}:${var.talos_version}"
+      image = data.talos_image_factory_urls.this.urls.installer_secureboot
     } } })],
+    # The encrypted partition that carries the TopoLVM volume group (docs/runbooks/01-cold-bootstrap.md).
+    each.value.data_disk == null ? [] : [
+      yamlencode({ machine = { nodeLabels = { "oikos.io/storage" = "true" } } }),
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "RawVolumeConfig"
+        name       = "oikos"
+        provisioning = {
+          diskSelector = { match = "disk.dev_path == '${each.value.data_disk}'" }
+          minSize      = "10GiB"
+          grow         = true
+        }
+        encryption = {
+          provider = "luks2"
+          keys     = [{ slot = 0, tpm = { checkSecurebootStatusOnEnroll = true } }]
+        }
+      }),
+    ],
   )
 }
 
@@ -79,11 +105,28 @@ resource "talos_cluster_kubeconfig" "this" {
   node                 = values(local.control_plane)[0].address
 }
 
+data "talos_client_configuration" "this" {
+  cluster_name         = "oikos"
+  client_configuration = talos_machine_secrets.this.client_configuration
+  endpoints            = [for node in local.control_plane : node.address]
+  nodes                = [for node in var.nodes : node.address]
+}
+
 output "kubeconfig" {
   value     = talos_cluster_kubeconfig.this.kubeconfig_raw
   sensitive = true
 }
 
+output "talosconfig" {
+  value     = data.talos_client_configuration.this.talos_config
+  sensitive = true
+}
+
 output "schematic_id" {
   value = talos_image_factory_schematic.this.id
+}
+
+output "iso_url" {
+  description = "Boot the machines from this image, with Secure Boot in setup mode."
+  value       = data.talos_image_factory_urls.this.urls.iso_secureboot
 }
