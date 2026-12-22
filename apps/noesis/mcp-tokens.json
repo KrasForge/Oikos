@@ -1,0 +1,5 @@
+{
+  "{{ .praxis }}": {"client_id": "praxis", "scopes": ["knowledge:read", "knowledge:source-identity:read", "knowledge:event:read", "knowledge:quality:read"]},
+  "{{ .techne }}": {"client_id": "techne", "scopes": ["knowledge:read", "knowledge:source-identity:read", "knowledge:event:read", "knowledge:quality:read"]},
+  "{{ .modulo }}": {"client_id": "modulo", "scopes": ["knowledge:read", "knowledge:source-identity:read", "knowledge:event:read", "knowledge:quality:read"]}
+}

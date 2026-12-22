@@ -1,7 +1,7 @@
-# Metron (OIKOS-016) as it exists today: `metron build` runs the asset gate hourly, then
-# `metron doctor`; concurrencyPolicy Forbid keeps one writer on the state volume. The plan's
-# `metron serve` (:8150), the orchestrator daemon and an S3 lakehouse do not exist yet
-# (METRON-010), and the repository has no Dockerfile: the job is suspended until an image exists.
+# Metron (OIKOS-016): one orchestrator (`metron orchestrate`) over an RWO lakehouse. It builds each
+# asset when it is due, publishes it only if it passes its contract, copies the snapshot to Garage
+# and announces it on metron.asset.materialized. Two parts of the plan do not exist in Metron:
+# `metron serve` (:8150) and backfills compiled into Praxis plans.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -26,72 +26,119 @@ spec:
       storage: 50Gi
 
 ---
-apiVersion: batch/v1
-kind: CronJob
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
 metadata:
-  name: metron-build
+  name: metron-s3
   namespace: metron
-  labels:
-    app: metron
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  suspend: true
-  schedule: 20 * * * *
-  concurrencyPolicy: Forbid
-  jobTemplate:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: metron-s3
+  data:
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-metron
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-metron
+      property: secret_key
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: metron
+  namespace: metron
+  labels: &id001
+    app: metron
+    oikos.io/single-writer: 'true'
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: metron
+  template:
+    metadata:
+      labels: *id001
     spec:
-      backoffLimit: 0
-      template:
-        metadata:
-          labels:
-            app: metron
-        spec:
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 1000
-            runAsGroup: 1000
-            fsGroup: 1000
-            seccompProfile:
-              type: RuntimeDefault
-          containers:
-          - name: metron
-            image: ghcr.io/krasforge/metron
-            args:
-            - sh
-            - -ec
-            - metron build && metron doctor
-            env:
-            - name: METRON_ROOT
-              value: /state
-            - name: METRON_DUCKDB_MEM
-              value: 2GB
-            - name: METRON_THREADS
-              value: '3'
-            resources:
-              requests:
-                cpu: 500m
-                memory: 3Gi
-              limits:
-                memory: 3Gi
-            securityContext:
-              allowPrivilegeEscalation: false
-              runAsNonRoot: true
-              capabilities:
-                drop:
-                - ALL
-              seccompProfile:
-                type: RuntimeDefault
-            volumeMounts:
-            - name: state
-              mountPath: /state
-            - name: tmp
-              mountPath: /tmp
-          volumes:
-          - name: state
-            persistentVolumeClaim:
-              claimName: metron-state
-          - name: tmp
-            emptyDir: {}
-          restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      # A build that runs is finished before the process ends.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: metron
+        image: ghcr.io/krasforge/metron
+        command: [metron, orchestrate, --every, '60']
+        env:
+        - name: METRON_ROOT
+          value: /state
+        - name: METRON_ASSETS
+          value: /opt/metron/assets
+        - name: METRON_DUCKDB_MEM
+          value: 2GB
+        - name: METRON_THREADS
+          value: '3'
+        - name: METRON_S3_BUCKET
+          value: metron-lakehouse
+        - name: METRON_S3_ENDPOINT
+          value: http://garage.garage.svc:3900
+        - name: METRON_NATS_URL
+          value: nats://nats.nats.svc:4222
+        - name: METRON_NATS_STREAM
+          value: METRON_ASSET
+        envFrom:
+        - secretRef:
+            name: metron-s3
+        resources:
+          requests:
+            cpu: 500m
+            memory: 3Gi
+          limits:
+            memory: 3Gi
+        # The loop comes round every 15 seconds; one round may download and build every asset.
+        livenessProbe:
+          exec:
+            command: [metron, alive, --within, '1800']
+          initialDelaySeconds: 1800
+          periodSeconds: 60
+          timeoutSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: state
+          mountPath: /state
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: state
+        persistentVolumeClaim:
+          claimName: metron-state
+      - name: tmp
+        emptyDir: {}
 
 ---
 apiVersion: external-secrets.io/v1

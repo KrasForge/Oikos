@@ -1,0 +1,71 @@
+# praxis.host configuration (Praxis docs/host.md). External Secrets renders this template with the
+# tokens from OpenBao: only their SHA-256 digests end up in the file, and there is one source for both.
+# Tokens, roles, noesis.context_domains, effect_policy and planning reload while the host runs
+# (reload.py). Everything else, the workers below included, needs a restart of the pod.
+data_dir = "/data"
+# The image has no Bubblewrap, so a "local" process fails closed. Work runs on the Techne workers.
+executors = ["local"]
+
+[server]
+host = "0.0.0.0"
+port = 8443
+tls_certfile = "/etc/praxis/tls/tls.crt"
+tls_keyfile = "/etc/praxis/tls/tls.key"
+tls_client_ca = "/etc/praxis/ca/oikos-internal-ca.pem"
+
+# Modulo's backend acts for its signed-in users (X-Praxis-On-Behalf-Of).
+[[clients]]
+id = "modulo"
+token_sha256 = "{{ .modulo | sha256sum }}"
+roles = ["submit", "read", "control", "approve", "publish"]
+delegate = true
+
+[[clients]]
+id = "ops"
+token_sha256 = "{{ .ops | sha256sum }}"
+roles = ["admin"]
+
+# Prometheus and KEDA: GET /metrics and /v1/health, nothing else.
+[[clients]]
+id = "monitoring"
+token_sha256 = "{{ .monitoring | sha256sum }}"
+roles = ["health"]
+
+# Context for processes comes from Noesis, and verified results can be published there.
+[noesis]
+base_url = "https://noesis.noesis.svc:8443"
+token_file = "/etc/praxis/config/noesis-token"
+ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/praxis/tls/tls.crt"
+client_keyfile = "/etc/praxis/tls/tls.key"
+publication = "manual"
+
+[limits]
+requests_per_minute = 120
+client_requests_per_minute = 1200
+submit_per_minute = 20
+max_streams = 4
+request_timeout_seconds = 30
+
+[retention]
+workspace_days = 14
+interval_hours = 6
+
+# Techne workers (apps/techne). They are pods of a StatefulSet, so their names are known before they
+# run; keep this list as long as maxReplicaCount of its ScaledObject. queue_seconds holds work
+# while KEDA starts a worker from zero.
+[remote]
+executors = ["harness"]
+dispatch_token_env = "PRAXIS_DISPATCH_TOKEN"
+heartbeat_ttl_seconds = 30
+queue_seconds = 900
+{{- range $i := until 4 }}
+
+[[remote.workers]]
+id = "techne-worker-{{ $i }}"
+url = "https://techne-worker-{{ $i }}.techne-worker.techne.svc:8710"
+token_sha256 = "{{ $.registry | sha256sum }}"
+ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/praxis/tls/tls.crt"
+client_keyfile = "/etc/praxis/tls/tls.key"
+{{- end }}

@@ -44,13 +44,6 @@ spec:
         protocol: TCP
   - toEndpoints:
     - matchLabels:
-        k8s:io.kubernetes.pod.namespace: praxis
-    toPorts:
-    - ports:
-      - port: '8000'
-        protocol: TCP
-  - toEndpoints:
-    - matchLabels:
         k8s:io.kubernetes.pod.namespace: nats
     toPorts:
     - ports:

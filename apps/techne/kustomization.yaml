@@ -5,6 +5,11 @@ kind: Kustomization
 resources:
 - techne.yaml
 - ../../policies/cilium/techne
+configMapGenerator:
+- name: techne-worker
+  namespace: techne
+  files:
+  - worker.toml
 images:
 - name: ghcr.io/krasforge/techne
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

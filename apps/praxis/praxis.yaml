@@ -1,6 +1,6 @@
-# Praxis host (OIKOS-014): one replica over an RWO volume (SQLite, single writer), hourly restic
-# snapshots, internal certificate mounted for the mTLS listener (PRAXIS-209 adds hitless reload;
-# today the server listens on HTTP :8000 inside the mesh, as in deploy/oci/Dockerfile).
+# Praxis host (OIKOS-014): `praxis.host serve` with mutual TLS on :8443. One replica over an RWO
+# volume (SQLite, one controller), hourly restic snapshots. A client needs a certificate from the
+# internal CA and a bearer token; the configuration is host.toml, rendered by External Secrets.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -26,11 +26,41 @@ spec:
     name: openbao
   target:
     name: praxis
+    template:
+      templateFrom:
+      - configMap:
+          name: praxis-host
+          items:
+          - key: host.toml
+            templateAs: Values
+      data:
+        dispatch-token: '{{ .dispatch }}'
+        noesis-token: '{{ .noesis }}'
   data:
-  - secretKey: PRAXIS_API_TOKEN
+  - secretKey: modulo
     remoteRef:
       key: apis/praxis
-      property: PRAXIS_API_TOKEN
+      property: PRAXIS_MODULO_TOKEN
+  - secretKey: ops
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_OPS_TOKEN
+  - secretKey: monitoring
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_MONITORING_TOKEN
+  - secretKey: registry
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_HARNESS_REGISTRY_TOKEN
+  - secretKey: dispatch
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_HARNESS_KERNEL_TOKEN
+  - secretKey: noesis
+    remoteRef:
+      key: apis/noesis
+      property: PRAXIS_NOESIS_TOKEN
 
 ---
 apiVersion: cert-manager.io/v1
@@ -98,38 +128,47 @@ spec:
         fsGroup: 10002
         seccompProfile:
           type: RuntimeDefault
+      # The reload container sends the host its SIGHUP.
+      shareProcessNamespace: true
       containers:
       - name: praxis
         image: ghcr.io/krasforge/praxis
+        command: [python, -m, praxis.host, serve, --config, /etc/praxis/config/host.toml]
         ports:
-        - containerPort: 8000
-          name: http
+        - containerPort: 8443
+          name: https
         env:
-        - name: PRAXIS_DATA
-          value: /data
-        envFrom:
-        - secretRef:
-            name: praxis
+        - name: PRAXIS_DISPATCH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: praxis
+              key: dispatch-token
         resources:
           requests:
             cpu: 100m
             memory: 256Mi
           limits:
-            memory: 256Mi
-        readinessProbe:
+            memory: 512Mi
+        # The kubelet has no client certificate, so the probe is a mutual TLS handshake with the
+        # host's own one. It fails when the event loop hangs and when the certificate is expired.
+        readinessProbe: &id002
           timeoutSeconds: 5
-          exec: &id002
+          exec:
             command:
-            - sh
+            - python
             - -c
-            - 'curl -fsS -H "Authorization: Bearer $PRAXIS_API_TOKEN" http://localhost:8000/v1/health'
+            - |
+              import socket, ssl
+              c = ssl.create_default_context(cafile="/etc/praxis/ca/oikos-internal-ca.pem")
+              c.load_cert_chain("/etc/praxis/tls/tls.crt", "/etc/praxis/tls/tls.key")
+              c.wrap_socket(socket.create_connection(("127.0.0.1", 8443), 4), server_hostname="praxis.praxis.svc").close()
         livenessProbe:
-          timeoutSeconds: 5
-          exec: *id002
+          <<: *id002
           initialDelaySeconds: 30
           periodSeconds: 30
-        securityContext:
+        securityContext: &id003
           allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
           runAsNonRoot: true
           capabilities:
             drop:
@@ -141,8 +180,31 @@ spec:
           mountPath: /data
         - name: tmp
           mountPath: /tmp
-        - name: tls
+        - &id004
+          name: tls
           mountPath: /etc/praxis/tls
+        - &id005
+          name: ca
+          mountPath: /etc/praxis/ca
+        - &id006
+          name: config
+          mountPath: /etc/praxis/config
+      - name: reload
+        image: ghcr.io/krasforge/praxis
+        command: [python, /etc/praxis/reload/reload.py]
+        resources:
+          requests:
+            cpu: 5m
+            memory: 32Mi
+          limits:
+            memory: 32Mi
+        securityContext: *id003
+        volumeMounts:
+        - *id004
+        - *id005
+        - *id006
+        - name: reload
+          mountPath: /etc/praxis/reload
       volumes:
       - name: data
         persistentVolumeClaim:
@@ -152,6 +214,24 @@ spec:
       - name: tls
         secret:
           secretName: praxis-tls
+      # Written by trust-manager into every namespace labelled oikos.io/mesh=mtls.
+      - name: ca
+        configMap:
+          name: oikos-internal-ca
+      - name: config
+        secret:
+          secretName: praxis
+          items:
+          - key: host.toml
+            path: host.toml
+          - key: noesis-token
+            path: noesis-token
+      - name: reload
+        configMap:
+          name: praxis-host
+          items:
+          - key: reload.py
+            path: reload.py
   serviceName: praxis
 
 ---
@@ -167,9 +247,9 @@ spec:
   selector:
     app: praxis
   ports:
-  - name: http
-    port: 8000
-    targetPort: 8000
+  - name: https
+    port: 8443
+    targetPort: https
 
 ---
 apiVersion: external-secrets.io/v1
