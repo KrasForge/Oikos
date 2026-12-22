@@ -102,6 +102,10 @@ class Sabotage(unittest.TestCase):
     def test_techne_reaches_the_internet(self):
         self.broken("policies/cilium/techne/policy.yaml", "matchName: api.anthropic.com", "matchName: example.com", "techne reaches the internet")
 
+    def test_noesis_without_tls(self):
+        # Opening it for Praxis or Techne would not do: their own egress rules still refuse 8000.
+        self.broken("policies/cilium/noesis/policy.yaml", "pod.namespace: tailscale", "pod.namespace: garage", "Noesis without TLS")
+
     def test_policies_in_other_places(self):
         def stray(kind, namespace):
             with tempfile.TemporaryDirectory() as directory:

@@ -6,10 +6,10 @@
 |---|---|---|
 | User namespace | Techne workers running Bubblewrap | `hostUsers: false` and the seccomp profile `oikos/bwrap.json` |
 | Micro-VM | Third-party Modulo plugins | `runtimeClassName: kata-clh` (Cloud Hypervisor) |
-| Virtual machine | Laplace | KubeVirt on nodes labelled `oikos.io/kvm=true` |
+| KVM device | Laplace | QEMU in an unprivileged pod with `devices.kubevirt.io/kvm` |
 
-Application pods are never privileged; Kyverno enforces it. The one exception is KubeVirt's
-own launcher pod in the `laplace` namespace, named in `exception-virt-launcher.yaml`.
+Application pods are never privileged; Kyverno enforces it.
 
-To prove on real hardware (OIKOS-010): `bwrap --unshare-all` inside the worker pod, a Kata pod
-with its own kernel, and a Laplace guest booting under KubeVirt.
+To prove on real hardware (OIKOS-010): `bwrap --unshare-all` inside the worker pod, and a Kata pod
+with its own kernel. Laplace is not a KubeVirt machine: KubeVirt cannot boot a kernel file directly or
+offer its serial ports on TCP.

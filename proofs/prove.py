@@ -80,8 +80,8 @@ def edge_statements(r, allow):
 # Who may open a connection to a pod of the application, on any port (plan, section 3.2).
 MAY_CONNECT = {
     "modulo": {"modulo", "envoy-gateway-system", "observability", "cnpg-system", "release-gates"},
-    "praxis": {"praxis", "techne", "modulo", "metron", "tailscale", "keda", "observability"},  # the last two read /metrics
-    "noesis": {"noesis", "praxis", "techne", "modulo", "tailscale"},
+    "praxis": {"praxis", "techne", "modulo", "tailscale", "keda", "observability"},  # the last two read /metrics
+    "noesis": {"noesis", "praxis", "techne", "modulo", "tailscale", "observability"},
     "metron": {"metron"},
     "techne": {"praxis"},
     "laplace": {"techne", "praxis", "tailscale"},
@@ -89,6 +89,8 @@ MAY_CONNECT = {
 # Who may reach Modulo's web port: only through the gateway, where OPA decides; the release gate
 # calls the canary directly and Modulo checks its token like any other.
 MODULO_WEB = {"modulo", "envoy-gateway-system", "release-gates"}
+# Who may use Noesis without TLS (port 8000): the daily brief, metrics, and the tailnet proxy.
+NOESIS_PLAIN = {"noesis", "modulo", "observability", "tailscale"}
 # Applications that may open connections to the internet, and to which ports.
 INTERNET = {"modulo": {80, 443}, "noesis": {80, 443}, "metron": {80, 443}}
 TECHNE_INTERNET = "api.anthropic.com"
@@ -105,6 +107,8 @@ def network_statements(f, open_):
     never = [
         ("nothing outside the cluster connects to an application", z3.And(open_, world, pod(destination, MAY_CONNECT))),
         ("Modulo's API is reached only through the gateway", z3.And(open_, pod(destination, {"modulo"}), f.port == 8080, z3.Not(pod(source, MODULO_WEB)))),
+        ("Noesis without TLS is reached only as listed", z3.And(open_, pod(destination, {"noesis"}), f.port == 8000, z3.Not(pod(source, NOESIS_PLAIN)))),
+        ("monitoring reaches only Noesis' plain port", z3.And(open_, pod(destination, {"noesis"}), pod(source, {"observability"}), f.port != 8000)),
     ]
     for app, peers in MAY_CONNECT.items():
         never.append((f"only {', '.join(sorted(peers))} connect to {app}", z3.And(open_, pod(destination, {app}), z3.Not(pod(source, peers)))))
