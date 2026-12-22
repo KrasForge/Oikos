@@ -1,4 +1,4 @@
-# Template: verify.sh fills in IMAGE and APP.
+# Template: verify.sh fills in IMAGE, APP, UID (the user the application runs as), CLAIM and CHECK.
 apiVersion: batch/v1
 kind: Job
 metadata: {name: check-APP}
@@ -8,15 +8,24 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: UID
+        runAsGroup: UID
+        fsGroup: UID
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: check
           image: "IMAGE"
-          command: [python, /check/check_data.py]
+          command: [sh, -ec, "CHECK"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
           volumeMounts:
             - {name: data, mountPath: /restore}
             - {name: check, mountPath: /check}
       volumes:
         - name: data
-          persistentVolumeClaim: {claimName: APP-data}
+          persistentVolumeClaim: {claimName: CLAIM}
         - name: check
           configMap: {name: dr-verify-check}

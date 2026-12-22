@@ -18,6 +18,10 @@ spec:
     remoteRef:
       key: infra/oikos/garage-cnpg
       property: secret_key
+  - secretKey: SSE_CUSTOMER_KEY
+    remoteRef:
+      key: infra/oikos/cnpg-encryption
+      property: key
 
 ---
 apiVersion: barmancloud.cnpg.io/v1
@@ -35,6 +39,9 @@ spec:
       secretAccessKey:
         name: modulo-db-s3
         key: AWS_SECRET_ACCESS_KEY
+      sseCustomerKey:
+        name: modulo-db-s3
+        key: SSE_CUSTOMER_KEY
     wal:
       compression: gzip
     data:
@@ -184,6 +191,68 @@ spec:
       runAsUser: 10001
       runAsGroup: 10001
       fsGroup: 10001
+      runAsNonRoot: true
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: metron-restic
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: metron-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-metron
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-metron
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: metron-state
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme-scratch
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: metron-state
+spec:
+  trigger:
+    manual: dr-verify
+  restic:
+    repository: metron-restic
+    copyMethod: Direct
+    destinationPVC: metron-state
+    cacheCapacity: 2Gi
+    storageClassName: local-nvme-scratch
+    moverSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
       runAsNonRoot: true
 
 ---
