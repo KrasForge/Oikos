@@ -14,7 +14,8 @@ lint: ## yamllint and shellcheck
 	git ls-files -z -- '*.sh' 'clusters/netcup-compose/oikos-compose' 'clusters/netcup-compose/finance-alerts/finance-alerts' ':!legacy' | xargs -0 $(RUN) shellcheck
 
 test-policy: ## Kyverno tests, OPA tests (at least 90% coverage), alert rule tests
-	$(RUN) kyverno test policies/kyverno/tests
+	$(RUN) scripts/check-kyverno-version.sh
+	$(RUN) kyverno test policies/kyverno/tests --remove-color
 	$(RUN) opa fmt --list --fail policies/opa/modulo-edge
 	$(RUN) opa test policies/opa/modulo-edge --ignore '*.yaml' --coverage --threshold 90 >/dev/null
 	cd infrastructure/60-observability-dr/monitoring/prometheus/tests && $(RUN) promtool test rules workflow-alerts.test.yml

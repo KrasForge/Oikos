@@ -1,44 +1,48 @@
-# OIKOS-INV-02: suite images carry a keyless Cosign signature from the repository's GitHub
-# Actions workflow and a CycloneDX SBOM attestation. Checked at admission (needs the
+# OIKOS-INV-02: suite images carry a keyless Cosign signature from a KrasForge GitHub Actions
+# workflow on main or a release tag, and a signed CycloneDX SBOM. Checked at admission (needs the
 # registry and Rekor); `make test-kind` proves an unsigned image is refused.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
 metadata:
   name: verify-images
 spec:
-  validationFailureAction: Enforce
-  webhookTimeoutSeconds: 30
-  background: false
-  rules:
-    - name: cosign-keyless-and-sbom
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: ["praxis", "noesis", "metron", "techne", "laplace", "modulo"]
-      verifyImages:
-        - imageReferences: ["ghcr.io/krasforge/*"]
-          mutateDigest: false
-          verifyDigest: true
-          required: true
-          attestors:
-            - entries:
-                - keyless:
-                    issuer: https://token.actions.githubusercontent.com
-                    subjectRegExp: "^https://github\\.com/KrasForge/[A-Za-z0-9_.-]+/\\.github/workflows/.+@refs/(heads/main|tags/v.+)$"
-                    rekor:
-                      url: https://rekor.sigstore.dev
-          attestations:
-            - type: https://cyclonedx.org/bom
-              attestors:
-                - entries:
-                    - keyless:
-                        issuer: https://token.actions.githubusercontent.com
-                        subjectRegExp: "^https://github\\.com/KrasForge/[A-Za-z0-9_.-]+/\\.github/workflows/.+@refs/(heads/main|tags/v.+)$"
-                        rekor:
-                          url: https://rekor.sigstore.dev
-              conditions:
-                - all:
-                    - key: "{{ components || `[]` | length(@) }}"
-                      operator: GreaterThan
-                      value: 0
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  evaluation:
+    background: {enabled: false}
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, techne, laplace, modulo]}
+    resourceRules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
+  matchImageReferences:
+    - glob: ghcr.io/krasforge/*
+  validationConfigurations:
+    mutateDigest: false
+    verifyDigest: true
+    required: true
+  attestors:
+    - name: github
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/KrasForge/[A-Za-z0-9_.-]+/\.github/workflows/.+@refs/(heads/main|tags/v.+)$
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://cyclonedx.org/bom
+  validations:
+    - expression: >-
+        (images.containers + images.?initContainers.orValue([]) + images.?ephemeralContainers.orValue([]))
+        .all(image, verifyImageSignatures(image, [attestors.github]) > 0)
+      message: Suite images must be signed by a KrasForge GitHub Actions workflow (OIKOS-INV-02).
+    - expression: >-
+        (images.containers + images.?initContainers.orValue([]) + images.?ephemeralContainers.orValue([]))
+        .all(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.github]) > 0)
+      message: Suite images must carry a signed CycloneDX SBOM (OIKOS-INV-02).

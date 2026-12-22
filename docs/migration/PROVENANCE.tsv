@@ -141,3 +141,4 @@ Modulo	20abd7fc	scripts/verify-workstation-bootstrap.py	hosts/personal/verify-wo
 Modulo	20abd7fc	scripts/verify-noesis-lifecycle.py	clusters/netcup-compose/tests/verify-noesis-lifecycle.py
 Modulo	20abd7fc	scripts/deploy-marketplace-release.mjs	apps/modulo/marketplace/deploy-marketplace-release.mjs
 Modulo	20abd7fc	scripts/test-marketplace-deployment.mjs	apps/modulo/marketplace/test-marketplace-deployment.mjs
+Modulo	20abd7fc	dev/README.md	infrastructure/30-identity-gateway/keycloak/DEV-REALM.md

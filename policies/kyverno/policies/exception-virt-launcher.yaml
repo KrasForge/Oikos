@@ -1,24 +1,19 @@
 # KubeVirt starts each Laplace VM in a virt-launcher pod with its own image tag and security
 # context. Only that pod, only in the laplace namespace, skips the image and privilege rules;
 # the guest itself stays behind KVM.
-apiVersion: kyverno.io/v2
+apiVersion: policies.kyverno.io/v1
 kind: PolicyException
 metadata:
   name: kubevirt-virt-launcher
   namespace: kyverno
 spec:
-  exceptions:
-    - policyName: require-image-digest
-      ruleNames: [containers-use-digests]
-    - policyName: restrict-image-registries
-      ruleNames: [allowed-registries]
-    - policyName: disallow-privileged
-      ruleNames: [no-privileged-containers]
-  match:
-    any:
-      - resources:
-          kinds: [Pod]
-          namespaces: [laplace]
-          names: ["virt-launcher-laplace-*"]
-          selector:
-            matchLabels: {kubevirt.io: virt-launcher}
+  policyRefs:
+    - {name: require-image-digest, kind: ValidatingPolicy}
+    - {name: restrict-image-registries, kind: ValidatingPolicy}
+    - {name: disallow-privileged, kind: ValidatingPolicy}
+  matchConditions:
+    - name: virt-launcher-in-laplace
+      expression: >-
+        object.metadata.?namespace.orValue('') == 'laplace'
+        && object.metadata.?labels['kubevirt.io'].orValue('') == 'virt-launcher'
+        && request.userInfo.username == 'system:serviceaccount:kubevirt:kubevirt-controller'

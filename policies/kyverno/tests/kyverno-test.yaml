@@ -1,5 +1,5 @@
-# `kyverno test policies/kyverno/tests`: offline. verify-images needs a registry and Rekor and
-# is exercised by `make test-kind` instead.
+# `kyverno test policies/kyverno/tests`: offline. verify-images and confine-dr-verify need a
+# registry or a real request and are exercised by `make test-kind`.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -8,8 +8,8 @@ policies:
   - ../policies/require-image-digest.yaml
   - ../policies/restrict-image-registries.yaml
   - ../policies/disallow-privileged.yaml
-  - ../policies/enforce-rwo-single-writer.yaml
   - ../policies/require-user-namespaces.yaml
+  - ../policies/enforce-rwo-single-writer.yaml
 resources:
   - good.yaml
   - bwrap-good.yaml
@@ -19,19 +19,18 @@ resources:
   - ../../../tests/sabotage/unsigned-image.yaml
   - ../../../tests/sabotage/privileged.yaml
   - ../../../tests/sabotage/dual-replica-rwo.yaml
+variables: values.yaml
 results:
-  - {policy: require-image-digest, rule: autogen-containers-use-digests, kind: Deployment, resources: [good-single-writer], result: pass}
-  - {policy: restrict-image-registries, rule: autogen-allowed-registries, kind: Deployment, resources: [good-single-writer], result: pass}
-  - {policy: disallow-privileged, rule: autogen-no-privileged-containers, kind: Deployment, resources: [good-single-writer], result: pass}
-  - {policy: enforce-rwo-single-writer, rule: one-replica, kind: Deployment, resources: [good-single-writer], result: pass}
-  - {policy: enforce-rwo-single-writer, rule: recreate-strategy, kind: Deployment, resources: [good-single-writer], result: pass}
-  - {policy: require-image-digest, rule: autogen-containers-use-digests, kind: Deployment, resources: [sabotage-latest-tag], result: fail}
-  - {policy: restrict-image-registries, rule: autogen-allowed-registries, kind: Deployment, resources: [sabotage-unsigned-image], result: fail}
-  - {policy: disallow-privileged, rule: autogen-no-privileged-containers, kind: Deployment, resources: [sabotage-privileged], result: fail}
-  - {policy: enforce-rwo-single-writer, rule: one-replica, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail}
-  - {policy: enforce-rwo-single-writer, rule: recreate-strategy, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail}
-  - {policy: require-user-namespaces, rule: sandboxes-use-user-namespaces, kind: Pod, resources: [bwrap-good], result: pass}
-  - {policy: require-user-namespaces, rule: sandboxes-use-user-namespaces, kind: Pod, resources: [bwrap-bad], result: fail}
-  - {policy: require-image-digest, rule: containers-use-digests, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data], result: pass}
-  - {policy: restrict-image-registries, rule: allowed-registries, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data], result: pass}
-  - {policy: disallow-privileged, rule: no-privileged-containers, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data], result: pass}
+  - {policy: require-image-digest, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: require-image-digest, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data, bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: restrict-image-registries, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: restrict-image-registries, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data, bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: disallow-privileged, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: disallow-privileged, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data, bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: enforce-rwo-single-writer, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: require-user-namespaces, kind: Pod, resources: [bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: require-image-digest, kind: Deployment, resources: [sabotage-latest-tag], result: fail, isValidatingPolicy: true}
+  - {policy: restrict-image-registries, kind: Deployment, resources: [sabotage-unsigned-image], result: fail, isValidatingPolicy: true}
+  - {policy: disallow-privileged, kind: Deployment, resources: [sabotage-privileged], result: fail, isValidatingPolicy: true}
+  - {policy: enforce-rwo-single-writer, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail, isValidatingPolicy: true}
+  - {policy: require-user-namespaces, kind: Pod, resources: [bwrap-bad], result: fail, isValidatingPolicy: true}

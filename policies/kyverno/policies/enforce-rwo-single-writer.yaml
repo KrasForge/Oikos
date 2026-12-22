@@ -1,38 +1,22 @@
-# OIKOS-INV-04: embedded single-writer stores (DuckDB, SQLite WAL) never get two writers.
-# Workloads labelled oikos.io/single-writer=true run one replica, and Deployments use
-# Recreate so a rollout stops the old pod before the new one opens the files.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# OIKOS-INV-04: embedded stores (DuckDB, SQLite) never get two writers. Workloads labelled
+# oikos.io/single-writer=true run one replica, and Deployments use Recreate, so a rollout stops
+# the old pod before the new one opens the files.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: enforce-rwo-single-writer
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: one-replica
-      match:
-        any:
-          - resources:
-              kinds: [Deployment, StatefulSet]
-              selector:
-                matchLabels:
-                  oikos.io/single-writer: "true"
-      validate:
-        message: "Single-writer workloads run exactly one replica (OIKOS-INV-04)."
-        pattern:
-          spec:
-            replicas: 1
-    - name: recreate-strategy
-      match:
-        any:
-          - resources:
-              kinds: [Deployment]
-              selector:
-                matchLabels:
-                  oikos.io/single-writer: "true"
-      validate:
-        message: "Single-writer Deployments use the Recreate strategy (OIKOS-INV-04)."
-        pattern:
-          spec:
-            strategy:
-              type: Recreate
+  validationActions: [Deny]
+  failurePolicy: Fail
+  autogen:
+    podControllers: {controllers: []}
+  matchConstraints:
+    objectSelector:
+      matchLabels: {oikos.io/single-writer: "true"}
+    resourceRules:
+      - {apiGroups: [apps], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [deployments, statefulsets]}
+  validations:
+    - expression: object.spec.?replicas.orValue(1) <= 1
+      message: Single-writer workloads run at most one replica (OIKOS-INV-04).
+    - expression: object.kind != 'Deployment' || object.spec.?strategy.?type.orValue('RollingUpdate') == 'Recreate'
+      message: Single-writer Deployments use the Recreate strategy (OIKOS-INV-04).

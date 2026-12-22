@@ -1,24 +1,20 @@
-# OIKOS-INV-03: Bubblewrap sandboxes (Techne, Praxis workers) nest user namespaces, which is
-# only safe inside a pod that itself runs in a user namespace.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# OIKOS-INV-03: Bubblewrap sandboxes (Techne workers) nest user namespaces, which is only safe
+# in a pod that itself runs in one.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-user-namespaces
 spec:
-  validationFailureAction: Enforce
-  background: true
-  rules:
-    - name: sandboxes-use-user-namespaces
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-              namespaces: ["techne", "praxis"]
-              selector:
-                matchLabels:
-                  oikos.io/sandbox: bwrap
-      validate:
-        message: "Pods that run Bubblewrap sandboxes need hostUsers: false (OIKOS-INV-03)."
-        pattern:
-          spec:
-            hostUsers: false
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, techne, laplace, modulo]}
+    objectSelector:
+      matchLabels: {oikos.io/sandbox: bwrap}
+    resourceRules:
+      - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
+  validations:
+    - expression: "!object.spec.?hostUsers.orValue(true)"
+      message: "Pods that run Bubblewrap sandboxes need hostUsers: false (OIKOS-INV-03)."

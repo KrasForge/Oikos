@@ -1,5 +1,5 @@
 # Bulk-release job: /srv/bulk/jobs/%i.json (see docs/guides/bulk-releases.md).
-# Install: sudo cp deploy/bulk/noesis-bulk@.{service,timer} /etc/systemd/system/
+# Install: sudo cp apps/noesis/host/bulk/noesis-bulk@.{service,timer} /etc/systemd/system/
 #          sudo systemctl enable --now noesis-bulk@<job>.timer
 [Unit]
 Description=Noesis bulk-release job %i

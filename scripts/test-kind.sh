@@ -23,15 +23,17 @@ install() { # application-name: the same chart, version and values Argo CD would
   yq '.spec.source.helm.valuesObject // {}' "$work/$app.yaml" > "$work/$app.values.yaml"
   helm install "$app" "$(yq .spec.source.chart "$work/$app.yaml")" --repo "$(yq .spec.source.repoURL "$work/$app.yaml")" \
     --version "$(yq .spec.source.targetRevision "$work/$app.yaml")" --namespace "$(yq .spec.destination.namespace "$work/$app.yaml")" \
-    --create-namespace -f "$work/$app.values.yaml" --wait --timeout 6m >/dev/null
+    --create-namespace -f "$work/$app.values.yaml" --wait --timeout 6m >/dev/null 2>"$work/$app.log" || { cat "$work/$app.log"; return 1; }
   echo "installed $app"
 }
 kubectl apply --server-side -k 'https://github.com/kubernetes-sigs/gateway-api//config/crd?ref=v1.7.1' >/dev/null
-install cert-manager
-install kyverno & install cloudnative-pg & wait
+install cert-manager & a=$!; install kyverno & b=$!; install cloudnative-pg & c=$!
+wait "$a"; wait "$b"; wait "$c"
 install plugin-barman-cloud
 kubectl apply -f policies/kyverno/policies
-kubectl wait clusterpolicy --all --for=condition=Ready --timeout=120s
+for kind in validatingpolicies.policies.kyverno.io imagevalidatingpolicies.policies.kyverno.io; do
+  kubectl wait "$kind" --all --for=jsonpath='{.status.conditionStatus.ready}'=true --timeout=120s
+done
 for app in praxis noesis metron techne laplace modulo; do
   yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f -
 done
