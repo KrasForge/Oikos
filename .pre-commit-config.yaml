@@ -1,0 +1,14 @@
+# Stops a secret before it becomes a commit: `pipx install pre-commit && pre-commit install`.
+# CI repeats both checks over the whole history and tree ("No plaintext secrets", cluster secrets).
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0 # the version ci.yml runs
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: plaintext-secret-objects
+        name: Secret objects are encrypted
+        language: system
+        entry: mise exec -- scripts/check-secrets.sh
+        types: [yaml]

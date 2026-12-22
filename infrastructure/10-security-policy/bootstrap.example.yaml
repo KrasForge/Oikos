@@ -1,0 +1,26 @@
+# The few secrets that must exist before External Secrets can work (docs/runbooks/01-cold-bootstrap.md).
+# Everything else lives in OpenBao. To make the real file, on the machine that holds the Age key:
+#   cp bootstrap.example.yaml bootstrap.sops.yaml   # fill in every REPLACE-ME, do not commit yet
+#   sops encrypt --in-place bootstrap.sops.yaml     # now it can be committed
+#   sops decrypt bootstrap.sops.yaml | kubectl apply -f -
+# Not listed in kustomization.yaml: Argo CD never applies either file.
+apiVersion: v1
+kind: Secret
+metadata: {name: oikos-root-ca, namespace: cert-manager}
+type: kubernetes.io/tls
+stringData:
+  tls.crt: REPLACE-ME
+  tls.key: REPLACE-ME
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: tailscale-operator-oauth, namespace: tailscale}
+stringData:
+  client_id: REPLACE-ME
+  client_secret: REPLACE-ME
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: external-dns-cloudflare, namespace: external-dns}
+stringData:
+  token: REPLACE-ME
