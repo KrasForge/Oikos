@@ -37,6 +37,7 @@ working without Oikos (OIKOS-INV-06).
 |---|---|---|
 | `deploy/systemd/`, `deploy/bulk/` | `apps/noesis/host/` | Host units for maintenance and bulk releases (non-container installs). |
 | Kubernetes, Ansible, Terraform, Docker, monitoring (earlier move) | `legacy/noesis-neuronews/` | NeuroNews-era files no deployment uses (formerly `imported/`); kept for reuse, retired by OIKOS-015. |
+| `scripts/deployment/`, `scripts/smoke-tests.sh`, `deploy/docker/`, the Marquez override of the lineage tool, the cluster troubleshooting guide | `legacy/noesis-neuronews/` | NeuroNews-era Kubernetes scripts and development stack; unused. |
 | `deploy/oci/Dockerfile`, `deploy/analysis/Containerfile`, `docker/vector/` | stay | Image builds and the optional local PostgreSQL search. |
 
 ## Praxis
@@ -44,10 +45,19 @@ working without Oikos (OIKOS-INV-06).
 `deploy/oci/Dockerfile` stays (image build). The server builds Praxis with
 the same Dockerfile (an older copy on the server was not taken over).
 
-## Metron, Techne, Laplace, Charta
+## Metron
 
-No deployment files. Metron's `imported/compose/` are its own legacy pipeline
-stacks (Airflow, MLflow, Spark) and stay there.
+| From | To | Note |
+|---|---|---|
+| `imported/compose/`, `imported/variants/docker/`, the Compose files of `dbt`, `spark` and `services/metrics-api`, the CDC and nginx stack scripts | `legacy/metron-pipelines/` | Old pipeline stacks (Airflow, Marquez, MLflow, Spark, CDC, Qdrant). Unused. The pipeline code stays in Metron. |
+
+## Techne, Laplace, Charta (the base of Chora)
+
+Nothing to move. Techne and Laplace only have CI and release workflows, which build the
+repository itself. Charta's `backend/wrangler.toml` is application config that its local
+`wrangler dev` needs. Their environments are defined here in `apps/`.
+
+Chora, Morphe and Logos have no repositories yet.
 
 ## Not moved
 

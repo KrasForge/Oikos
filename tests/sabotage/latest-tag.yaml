@@ -1,3 +1,4 @@
+# An allowed registry that needs no suite signature, so only the digest rule can refuse it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,5 +14,5 @@ spec:
     spec:
       containers:
         - name: app
-          image: ghcr.io/krasforge/noesis:latest
+          image: ghcr.io/cloudnative-pg/postgresql:latest
           securityContext: {allowPrivilegeEscalation: false}
