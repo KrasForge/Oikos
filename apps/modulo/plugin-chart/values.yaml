@@ -42,15 +42,11 @@ containerSecurityContext:
 
 networkPolicy:
   enabled: true
-  # Pods allowed to call this plugin's gRPC port (the core, under either
-  # label scheme in use: helm chart or raw k8s manifests).
+  # Pods allowed to call this plugin's gRPC port: the core.
   ingressFrom:
     - podSelector:
         matchLabels:
-          app.kubernetes.io/name: modulo-api
-    - podSelector:
-        matchLabels:
-          app: modulo-api
+          app: modulo-backend
   # Egress: core gRPC + broker only, plus DNS. Everything else denied.
   egress:
     corePort: 9090

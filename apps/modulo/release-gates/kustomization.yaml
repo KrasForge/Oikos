@@ -1,0 +1,20 @@
+# The names are fixed because the AnalysisTemplates in modulo.yaml refer to them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: release-gates
+resources:
+- resources.yaml
+configMapGenerator:
+- name: modulo-slo
+  files:
+  - slo.js
+- name: modulo-slo-env
+  literals:
+  - CLIENT_ID=modulo-load-test
+  - TOKEN_URL=http://keycloak-service.keycloak.svc:8080/auth/realms/modulo/protocol/openid-connect/token
+- name: modulo-dast
+  files:
+  - scan.py
+  - false-positives.tsv
+generatorOptions:
+  disableNameSuffixHash: true

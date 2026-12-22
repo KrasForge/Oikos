@@ -1,0 +1,23 @@
+# What tests/cluster/dast.sh lets Argo CD sync: the real PostSync scan of apps/modulo, aimed at a
+# stub of the public site. The test picks the stub image through the Application.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../../apps/modulo/release-gates
+- site.yaml
+patches:
+# External Secrets is not part of this test.
+- patch: |
+    $patch: delete
+    apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: modulo-load-test
+      namespace: release-gates
+- target:
+    kind: Job
+    name: modulo-zap-baseline
+  patch: |
+    - op: replace
+      path: /spec/template/spec/containers/0/env/1/value
+      value: http://site.release-gates.svc:8080/
