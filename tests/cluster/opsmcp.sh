@@ -34,7 +34,7 @@ kubectl wait crd/applications.argoproj.io --for=condition=Established --timeout=
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=test-root -days 2 \
   -addext keyUsage=critical,keyCertSign -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
 kubectl -n cert-manager create secret tls oikos-root-ca --cert="$work/ca.crt" --key="$work/ca.key" >/dev/null
-yq 'select(.kind == "ClusterIssuer" and .metadata.name != "letsencrypt" or .kind == "Certificate")' infrastructure/00-networking-pki/pki.yaml | kubectl apply -f - >/dev/null
+yq 'select((.kind == "ClusterIssuer" and .metadata.name != "letsencrypt") or .kind == "Certificate")' infrastructure/00-networking-pki/pki.yaml | kubectl apply -f - >/dev/null
 
 # Our manifest; only the kinds of operators that are not here are left out, and the image and the
 # address of GitHub are the test's.
