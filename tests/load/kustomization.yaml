@@ -1,0 +1,7 @@
+# The load suite of the release gate as a k6 Operator run, to record a baseline on demand:
+#   kubectl apply -k tests/load
+# The verdict is the exit code of the runner job (99: a limit was exceeded).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- testrun.yaml

@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: site
+  namespace: release-gates
+spec:
+  selector:
+    matchLabels:
+      app: site
+  template:
+    metadata:
+      labels:
+        app: site
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: site
+        image: oikos-stub:site
+        env:
+        - name: PORT
+          value: '8080'
+        readinessProbe:
+          tcpSocket:
+            port: 8080
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: site
+  namespace: release-gates
+spec:
+  selector:
+    app: site
+  ports:
+  - port: 8080
