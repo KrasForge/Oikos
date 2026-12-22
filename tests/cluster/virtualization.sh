@@ -14,7 +14,7 @@ if kubectl -n kubevirt wait kubevirt/kubevirt --for=condition=Available --timeou
 handlers=$(kubectl -n kubevirt get pods -l kubevirt.io=virt-handler -o jsonpath='{.items[*].spec.nodeName}')
 if [[ $handlers == "$(node_named oikos.io/kvm=true)" ]]; then ok "virt-handler runs only on the KVM node"; else bad "virt-handler runs on '$handlers'"; fi
 kvm_devices=$(kubectl get node -l oikos.io/kvm=true -o jsonpath='{.items[0].status.allocatable.devices\.kubevirt\.io/kvm}')
-if ((${kvm_devices:-0} > 0)); then ok "the node offers /dev/kvm to pods without privileges ($kvm_devices)"; else bad "no devices.kubevirt.io/kvm"; fi
+if [[ ${kvm_devices:-0} != 0 ]]; then ok "the node offers /dev/kvm to pods without privileges ($kvm_devices)"; else bad "no devices.kubevirt.io/kvm"; fi
 
 yq 'select(.kind == "Namespace")' apps/laplace/laplace.yaml | kubectl apply -f -
 kubectl -n laplace apply -f - <<'EOF'

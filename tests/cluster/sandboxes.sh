@@ -52,9 +52,13 @@ if in_worker bwrap "/tools/usr/bin/bwrap --ro-bind / / --unshare-all -- sh -c '$
   && ! grep -Fxqf "$work/pod.ns" "$work/bwrap.ns"; then ok "bwrap --unshare-all runs with six namespaces of its own"; else bad "bwrap --unshare-all"; cat "$work/pod.ns" "$work/bwrap.ns"; fi
 if out=$(in_worker bwrap "/tools/usr/bin/bwrap --ro-bind / / --unshare-all -- wget -T 3 -qO- http://1.1.1.1"); then bad "the sandbox has network"; else ok "no network inside the sandbox: $out"; fi
 if out=$(in_worker runtime-default "/tools/usr/bin/bwrap --ro-bind / / --unshare-all -- true"); then bad "bwrap works without our profile, so the profile proves nothing"; else ok "the default seccomp profile refuses it: $out"; fi
-# The flags Praxis' executor really passes; a fresh /proc needs an unmasked one around it.
+# The flags Praxis' executor really passes. They mount a new /proc, which the kernel allows only
+# where nothing masks the old one: procMount Unmasked. Pod Security takes that with
+# hostUsers: false from Kubernetes 1.35 on, in `baseline` namespaces but never in `restricted`.
 flags='--ro-bind / / --unshare-all --die-with-parent --cap-drop ALL --proc /proc --dev /dev --tmpfs /tmp'
-if out=$(in_worker bwrap "/tools/usr/bin/bwrap $flags -- ps"); then ok "the executor's flags work with the default /proc"; else echo "note: the executor's flags with the default masked /proc: $out"; fi
+if out=$(in_worker bwrap "/tools/usr/bin/bwrap $flags -- ps"); then bad "the executor's flags work with the masked /proc: drop procMount here"; else ok "the executor's flags need an unmasked /proc: $out"; fi
+if out=$(bwrap_pod bwrap-proc "$ours" Unmasked 2>&1); then bad "a restricted namespace admits procMount Unmasked: Techne can stay restricted"; else ok "a restricted namespace refuses procMount Unmasked"; fi
+kubectl label namespace techne pod-security.kubernetes.io/enforce=baseline --overwrite
 if out=$(bwrap_pod bwrap-proc "$ours" Unmasked 2>&1); then
   kubectl -n techne wait pod/bwrap-proc --for=condition=Ready --timeout=120s
   if out=$(in_worker bwrap-proc "/tools/usr/bin/bwrap $flags -- ps"); then ok "the executor's flags work with procMount Unmasked: $out"; else bad "the executor's flags with procMount Unmasked: $out"; fi

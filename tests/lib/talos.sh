@@ -53,18 +53,18 @@ start_talos() {
   tofu_prod output -raw kubeconfig > "$KUBECONFIG"
   tofu_prod output -raw talosconfig > "$TALOSCONFIG"
   chmod 600 "$KUBECONFIG" "$TALOSCONFIG"
-  timeout 600 bash -c 'until [[ $(kubectl get nodes -o name 2>/dev/null | wc -l) == 2 ]]; do sleep 5; done' || { echo "the nodes never registered"; return 1; }
+  timeout 300 bash -c 'until [[ $(kubectl get nodes -o name 2>/dev/null | wc -l) == 2 ]]; do sleep 5; done' || { echo "the nodes never registered"; return 1; }
   install cilium
-  kubectl wait node --all --for=condition=Ready --timeout=180s
+  [[ $0 == *tpm* ]] || kubectl wait node --all --for=condition=Ready --timeout=180s
 }
 
 # Runs a command in the host's namespaces, the way the cold-bootstrap runbook does.
 on_node() { # node-name command...
-  local node=$1 pod; shift
-  pod=host-$RANDOM
-  kubectl -n kube-system run "$pod" --image="$alpine" --restart=Never --quiet --overrides="$(jq -nc --arg node "$node" --arg image "$alpine" '{spec: {
-    nodeName: $node, hostPID: true, containers: [{name: "host", image: $image, securityContext: {privileged: true},
-    command: (["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"] + $ARGS.positional)}]}}' --args "$@")" >/dev/null
+  local node=$1 pod=host-$RANDOM; shift
+  jq -nc --arg name "$pod" --arg node "$node" --arg image "$alpine" '{apiVersion: "v1", kind: "Pod", metadata: {name: $name}, spec: {
+    nodeName: $node, hostPID: true, restartPolicy: "Never", containers: [{name: "host", image: $image, securityContext: {privileged: true},
+    command: (["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"] + $ARGS.positional)}]}}' --args -- "$@" > "$work/$pod.json" || return 1
+  kubectl -n kube-system create -f "$work/$pod.json" >/dev/null || return 1
   if kubectl -n kube-system wait "pod/$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=90s >/dev/null 2>&1; then
     kubectl -n kube-system logs "$pod"; kubectl -n kube-system delete pod "$pod" --wait=false >/dev/null
   else
