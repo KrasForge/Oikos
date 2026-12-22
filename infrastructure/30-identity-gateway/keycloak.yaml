@@ -1,6 +1,5 @@
-# Keycloak under /auth on Modulo's host, as on the Compose host. Only the realm and theme
-# paths are public; the admin console stays on the tailnet. Import Modulo's realm
-# (Modulo keycloak/realm-modulo.json) once: docs/runbooks/01-cold-bootstrap.md.
+# Keycloak under /auth on Modulo's host, as on the Compose host. Public are the two realms of
+# realms.yaml and the theme files. The admin console and the realm "master" are not.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -28,7 +27,7 @@ spec:
       owner: keycloak
 
 ---
-apiVersion: k8s.keycloak.org/v2alpha1
+apiVersion: k8s.keycloak.org/v2beta1
 kind: Keycloak
 metadata:
   name: keycloak
@@ -59,6 +58,26 @@ spec:
     passwordSecret:
       name: keycloak-db-app
       key: password
+  # Modulo's login theme: CSS over the built-in one, copied from its repository.
+  unsupported:
+    podTemplate:
+      spec:
+        containers:
+        - volumeMounts:
+          - name: theme
+            mountPath: /opt/keycloak/themes/modulo/login
+            readOnly: true
+        volumes:
+        - name: theme
+          configMap:
+            name: keycloak-theme-modulo
+            items:
+            - key: theme.properties
+              path: theme.properties
+            - key: messages_en.properties
+              path: messages/messages_en.properties
+            - key: modulo.css
+              path: resources/css/modulo.css
 
 ---
 apiVersion: gateway.networking.k8s.io/v1
@@ -77,7 +96,10 @@ spec:
   - matches:
     - path:
         type: PathPrefix
-        value: /auth/realms
+        value: /auth/realms/modulo
+    - path:
+        type: PathPrefix
+        value: /auth/realms/oikos
     - path:
         type: PathPrefix
         value: /auth/resources
