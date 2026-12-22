@@ -1,0 +1,161 @@
+# Metron (OIKOS-016) as it exists today: `metron build` runs the asset gate hourly, then
+# `metron doctor`; concurrencyPolicy Forbid keeps one writer on the state volume. The plan's
+# `metron serve` (:8150), the orchestrator daemon and an S3 lakehouse do not exist yet
+# (METRON-010), and the repository has no Dockerfile: the job is suspended until an image exists.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: metron
+  labels:
+    oikos.io/mesh: mtls
+    oikos.io/tier: apps
+    pod-security.kubernetes.io/enforce: restricted
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: metron-state
+  namespace: metron
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: metron-build
+  namespace: metron
+  labels:
+    app: metron
+spec:
+  suspend: true
+  schedule: 20 * * * *
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app: metron
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: metron
+            image: ghcr.io/krasforge/metron
+            args:
+            - sh
+            - -ec
+            - metron build && metron doctor
+            env:
+            - name: METRON_ROOT
+              value: /state
+            - name: METRON_DUCKDB_MEM
+              value: 2GB
+            - name: METRON_THREADS
+              value: '3'
+            resources:
+              requests:
+                cpu: 500m
+                memory: 3Gi
+              limits:
+                memory: 3Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              runAsNonRoot: true
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - name: state
+              mountPath: /state
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: state
+            persistentVolumeClaim:
+              claimName: metron-state
+          - name: tmp
+            emptyDir: {}
+          restartPolicy: Never
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: metron-restic
+  namespace: metron
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: metron-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-metron
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-metron
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: metron-state
+  namespace: metron
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  sourcePVC: metron-state
+  trigger:
+    schedule: 45 * * * *
+  restic:
+    repository: metron-restic
+    copyMethod: Snapshot
+    storageClassName: local-nvme
+    volumeSnapshotClassName: local-nvme
+    cacheCapacity: 2Gi
+    pruneIntervalDays: 7
+    retain:
+      hourly: 24
+      daily: 14
+      weekly: 8
+      monthly: 6
+    moverSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault

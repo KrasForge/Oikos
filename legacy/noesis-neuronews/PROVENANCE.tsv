@@ -1,0 +1,499 @@
+# Moved from KrasForge/Noesis at 4f603a24; MIT licence, see LICENSE.
+noesis_path	path_here	note
+.github/workflows/canary-deployment.yml	legacy/noesis-neuronews/workflows/canary-deployment.yml	
+.github/workflows/ci-cd-pipeline.yml	legacy/noesis-neuronews/workflows/ci-cd-pipeline.yml	
+.github/workflows/containerized-tests.yml	legacy/noesis-neuronews/workflows/containerized-tests.yml	
+.github/workflows/terraform.yml	legacy/noesis-neuronews/workflows/terraform.yml	
+deploy/ansible/README.md	legacy/noesis-neuronews/ansible/README.md	
+deploy/ansible/ansible.cfg	legacy/noesis-neuronews/ansible/ansible.cfg	
+deploy/ansible/deploy-api.yml	legacy/noesis-neuronews/ansible/deploy-api.yml	
+deploy/ansible/deploy-jobs.yml	legacy/noesis-neuronews/ansible/deploy-jobs.yml	
+deploy/ansible/deploy-neuronews.yml	legacy/noesis-neuronews/ansible/deploy-neuronews.yml	
+deploy/ansible/deploy-nginx-load-balancer.yml	legacy/noesis-neuronews/ansible/deploy-nginx-load-balancer.yml	
+deploy/ansible/deploy-nginx-proxy.yml	legacy/noesis-neuronews/ansible/deploy-nginx-proxy.yml	
+deploy/ansible/deploy-nginx-ssl.yml	legacy/noesis-neuronews/ansible/deploy-nginx-ssl.yml	
+deploy/ansible/group_vars/all.yml	legacy/noesis-neuronews/ansible/group_vars/all.yml	
+deploy/ansible/group_vars/aws.yml	legacy/noesis-neuronews/ansible/group_vars/aws.yml	
+deploy/ansible/group_vars/gcp.yml	legacy/noesis-neuronews/ansible/group_vars/gcp.yml	
+deploy/ansible/group_vars/kubernetes.yml	legacy/noesis-neuronews/ansible/group_vars/kubernetes.yml	
+deploy/ansible/inventories/hosts.yml	legacy/noesis-neuronews/ansible/inventories/hosts.yml	
+deploy/ansible/inventories/production/hosts.yml	legacy/noesis-neuronews/ansible/inventories/production/hosts.yml	
+deploy/ansible/inventories/staging/hosts.yml	legacy/noesis-neuronews/ansible/inventories/staging/hosts.yml	
+deploy/ansible/promote-deployment.yml	legacy/noesis-neuronews/ansible/promote-deployment.yml	
+deploy/ansible/provision-infrastructure.yml	legacy/noesis-neuronews/ansible/provision-infrastructure.yml	
+deploy/ansible/requirements.yml	legacy/noesis-neuronews/ansible/requirements.yml	
+deploy/ansible/rollback-deployment.yml	legacy/noesis-neuronews/ansible/rollback-deployment.yml	
+deploy/ansible/smoke-tests.yml	legacy/noesis-neuronews/ansible/smoke-tests.yml	
+deploy/ansible/tasks/backup_deployment.yml	legacy/noesis-neuronews/ansible/tasks/backup_deployment.yml	
+deploy/ansible/tasks/deploy-applications.yml	legacy/noesis-neuronews/ansible/tasks/deploy-applications.yml	
+deploy/ansible/tasks/deploy_fastapi.yml	legacy/noesis-neuronews/ansible/tasks/deploy_fastapi.yml	
+deploy/ansible/tasks/deploy_ingress.yml	legacy/noesis-neuronews/ansible/tasks/deploy_ingress.yml	
+deploy/ansible/tasks/deploy_monitoring.yml	legacy/noesis-neuronews/ansible/tasks/deploy_monitoring.yml	
+deploy/ansible/tasks/deploy_prerequisites.yml	legacy/noesis-neuronews/ansible/tasks/deploy_prerequisites.yml	
+deploy/ansible/tasks/health_checks.yml	legacy/noesis-neuronews/ansible/tasks/health_checks.yml	
+deploy/ansible/tasks/init-kubernetes-cluster.yml	legacy/noesis-neuronews/ansible/tasks/init-kubernetes-cluster.yml	
+deploy/ansible/tasks/install-docker.yml	legacy/noesis-neuronews/ansible/tasks/install-docker.yml	
+deploy/ansible/tasks/install-kubernetes.yml	legacy/noesis-neuronews/ansible/tasks/install-kubernetes.yml	
+deploy/ansible/tasks/join-kubernetes-workers.yml	legacy/noesis-neuronews/ansible/tasks/join-kubernetes-workers.yml	
+deploy/ansible/tasks/post_deployment_validation.yml	legacy/noesis-neuronews/ansible/tasks/post_deployment_validation.yml	
+deploy/ansible/tasks/pre_deployment_validation.yml	legacy/noesis-neuronews/ansible/tasks/pre_deployment_validation.yml	
+deploy/ansible/tasks/prepare_images.yml	legacy/noesis-neuronews/ansible/tasks/prepare_images.yml	
+deploy/ansible/tasks/provision-aws.yml	legacy/noesis-neuronews/ansible/tasks/provision-aws.yml	
+deploy/ansible/tasks/provision-gcp.yml	legacy/noesis-neuronews/ansible/tasks/provision-gcp.yml	
+deploy/ansible/tasks/rollback_deployment.yml	legacy/noesis-neuronews/ansible/tasks/rollback_deployment.yml	
+deploy/ansible/tasks/validate-deployment.yml	legacy/noesis-neuronews/ansible/tasks/validate-deployment.yml	
+deploy/ansible/test-deployment.yml	legacy/noesis-neuronews/ansible/test-deployment.yml	
+deploy/ansible/verify-deployment.yml	legacy/noesis-neuronews/ansible/verify-deployment.yml	
+deploy/deployment/terraform/.gitignore	legacy/noesis-neuronews/terraform/noesis-aws/.gitignore	
+deploy/deployment/terraform/README.md	legacy/noesis-neuronews/terraform/noesis-aws/README.md	
+deploy/deployment/terraform/cloudwatch.tf	legacy/noesis-neuronews/terraform/noesis-aws/cloudwatch.tf	
+deploy/deployment/terraform/config_lambda_scraper.json	legacy/noesis-neuronews/terraform/noesis-aws/config_lambda_scraper.json	
+deploy/deployment/terraform/deploy_lambda.sh	legacy/noesis-neuronews/terraform/noesis-aws/deploy_lambda.sh	
+deploy/deployment/terraform/files/cloudwatch-agent-config.json	legacy/noesis-neuronews/terraform/noesis-aws/files/cloudwatch-agent-config.json	
+deploy/deployment/terraform/iam.tf	legacy/noesis-neuronews/terraform/noesis-aws/iam.tf	
+deploy/deployment/terraform/lambda.tf	legacy/noesis-neuronews/terraform/noesis-aws/lambda.tf	
+deploy/deployment/terraform/lambda_functions/article_notifier.py	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/article_notifier.py	
+deploy/deployment/terraform/lambda_functions/article_notifier.zip	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/article_notifier.zip	
+deploy/deployment/terraform/lambda_functions/article_processor.py	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/article_processor.py	
+deploy/deployment/terraform/lambda_functions/article_processor.zip	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/article_processor.zip	
+deploy/deployment/terraform/lambda_functions/knowledge_graph_generator.zip	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/knowledge_graph_generator.zip	
+deploy/deployment/terraform/lambda_functions/news_scraper.py	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/news_scraper.py	
+deploy/deployment/terraform/main.tf	legacy/noesis-neuronews/terraform/noesis-aws/main.tf	
+deploy/deployment/terraform/modules/s3/main.tf	legacy/noesis-neuronews/terraform/noesis-aws/modules/s3/main.tf	
+deploy/deployment/terraform/networking.tf	legacy/noesis-neuronews/terraform/noesis-aws/networking.tf	
+deploy/deployment/terraform/outputs.tf	legacy/noesis-neuronews/terraform/noesis-aws/outputs.tf	
+deploy/deployment/terraform/s3/main.tf	legacy/noesis-neuronews/terraform/noesis-aws/s3/main.tf	
+deploy/deployment/terraform/s3/outputs.tf	legacy/noesis-neuronews/terraform/noesis-aws/s3/outputs.tf	
+deploy/deployment/terraform/s3/variables.tf	legacy/noesis-neuronews/terraform/noesis-aws/s3/variables.tf	
+deploy/deployment/terraform/scripts/create_lambda_zips.sh	legacy/noesis-neuronews/terraform/noesis-aws/scripts/create_lambda_zips.sh	
+deploy/deployment/terraform/scripts/create_news_articles_table.sql	legacy/noesis-neuronews/terraform/noesis-aws/scripts/create_news_articles_table.sql	
+deploy/deployment/terraform/scripts/create_users_table.sql	legacy/noesis-neuronews/terraform/noesis-aws/scripts/create_users_table.sql	
+deploy/deployment/terraform/scripts/news_insights_queries.sql	legacy/noesis-neuronews/terraform/noesis-aws/scripts/news_insights_queries.sql	
+deploy/deployment/terraform/scripts/snowflake_analytics_queries.sql	legacy/noesis-neuronews/terraform/noesis-aws/scripts/snowflake_analytics_queries.sql	
+deploy/deployment/terraform/terraform.tfvars.example	legacy/noesis-neuronews/terraform/noesis-aws/terraform.tfvars.example	
+deploy/deployment/terraform/test_deployment.sh	legacy/noesis-neuronews/terraform/noesis-aws/test_deployment.sh	
+deploy/deployment/terraform/variables.tf	legacy/noesis-neuronews/terraform/noesis-aws/variables.tf	
+deploy/docker/Dockerfile.simple	legacy/noesis-neuronews/docker/Dockerfile.simple	
+deploy/docker/docker-compose.dev.yml	legacy/noesis-neuronews/docker/docker-compose.dev.yml	
+deploy/docker/docker-compose.prod.yml	legacy/noesis-neuronews/docker/docker-compose.prod.yml	
+deploy/docker/docker-compose.test-minimal.yml	legacy/noesis-neuronews/docker/docker-compose.test-minimal.yml	
+deploy/docker/docker-compose.test.yml	legacy/noesis-neuronews/docker/docker-compose.test.yml	
+deploy/docker/fastapi.Dockerfile	legacy/noesis-neuronews/docker/fastapi.Dockerfile	
+deploy/docker/monitoring/kafka-exporter.yml	legacy/noesis-neuronews/docker/monitoring/kafka-exporter.yml	
+deploy/docker/monitoring/prometheus.yml	legacy/noesis-neuronews/docker/monitoring/prometheus.yml	
+deploy/docker/nginx/nginx.conf	legacy/noesis-neuronews/docker/nginx/nginx.conf	
+deploy/docker/nginx/nginx.prod.conf	legacy/noesis-neuronews/docker/nginx/nginx.prod.conf	
+deploy/docker/nlp.Dockerfile	legacy/noesis-neuronews/docker/nlp.Dockerfile	
+deploy/docker/requirements-test-minimal.txt	legacy/noesis-neuronews/docker/requirements-test-minimal.txt	
+deploy/docker/scraper.Dockerfile	legacy/noesis-neuronews/docker/scraper.Dockerfile	
+deploy/kubernetes/argo-rollouts/analysis-templates.yaml	legacy/noesis-neuronews/kubernetes/noesis/argo-rollouts/analysis-templates.yaml	
+deploy/kubernetes/autoscaling/bin-packing-guardrails.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/bin-packing-guardrails.yaml	
+deploy/kubernetes/autoscaling/cluster-autoscaler.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/cluster-autoscaler.yaml	
+deploy/kubernetes/autoscaling/install-node-autoscaling.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/install-node-autoscaling.sh	
+deploy/kubernetes/autoscaling/install-vpa-rightsizing.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/install-vpa-rightsizing.sh	
+deploy/kubernetes/autoscaling/priority-classes.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/priority-classes.yaml	
+deploy/kubernetes/autoscaling/spot-node-pools.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/spot-node-pools.yaml	
+deploy/kubernetes/autoscaling/test-node-autoscaling.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/test-node-autoscaling.sh	
+deploy/kubernetes/autoscaling/test-vpa-rightsizing.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/test-vpa-rightsizing.sh	
+deploy/kubernetes/autoscaling/vpa-crd.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-crd.yaml	
+deploy/kubernetes/autoscaling/vpa-dbt-pipeline.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-dbt-pipeline.yaml	
+deploy/kubernetes/autoscaling/vpa-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-deployment.yaml	
+deploy/kubernetes/autoscaling/vpa-ingestion-pipeline.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-ingestion-pipeline.yaml	
+deploy/kubernetes/autoscaling/vpa-rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-rbac.yaml	
+deploy/kubernetes/autoscaling/workload-examples.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/workload-examples.yaml	
+deploy/kubernetes/configmaps/app-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/configmaps/app-config.yaml	
+deploy/kubernetes/deployments/app-deployments.yaml	legacy/noesis-neuronews/kubernetes/noesis/deployments/app-deployments.yaml	
+deploy/kubernetes/environments/production/api.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/api.yaml	
+deploy/kubernetes/environments/production/namespace.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/namespace.yaml	
+deploy/kubernetes/environments/production/nlp-processor.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/nlp-processor.yaml	
+deploy/kubernetes/environments/production/scraper.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/scraper.yaml	
+deploy/kubernetes/environments/staging/api.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/api.yaml	
+deploy/kubernetes/environments/staging/namespace.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/namespace.yaml	
+deploy/kubernetes/environments/staging/nlp-processor.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/nlp-processor.yaml	
+deploy/kubernetes/environments/staging/scraper.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/scraper.yaml	
+deploy/kubernetes/fastapi/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/configmap.yaml	
+deploy/kubernetes/fastapi/deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/deployment.yaml	
+deploy/kubernetes/fastapi/hpa.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/hpa.yaml	
+deploy/kubernetes/fastapi/ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/ingress.yaml	
+deploy/kubernetes/fastapi/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/monitoring.yaml	
+deploy/kubernetes/fastapi/namespace.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/namespace.yaml	
+deploy/kubernetes/fastapi/policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/policies.yaml	
+deploy/kubernetes/fastapi/service.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/service.yaml	
+deploy/kubernetes/finops/README.md	legacy/noesis-neuronews/kubernetes/noesis/finops/README.md	
+deploy/kubernetes/finops/install.sh	legacy/noesis-neuronews/kubernetes/noesis/finops/install.sh	
+deploy/kubernetes/finops/kustomization.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/kustomization.yaml	
+deploy/kubernetes/finops/kyverno-policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/kyverno-policies.yaml	
+deploy/kubernetes/finops/labeling-schema.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/labeling-schema.yaml	
+deploy/kubernetes/finops/patches/api-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/api-labels.yaml	
+deploy/kubernetes/finops/patches/kafka-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/kafka-labels.yaml	
+deploy/kubernetes/finops/patches/monitoring-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/monitoring-labels.yaml	
+deploy/kubernetes/finops/patches/spark-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/spark-labels.yaml	
+deploy/kubernetes/finops/test.sh	legacy/noesis-neuronews/kubernetes/noesis/finops/test.sh	
+deploy/kubernetes/ingress/app-ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/ingress/app-ingress.yaml	
+deploy/kubernetes/kafka/consumer-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/kafka/consumer-deployment.yaml	
+deploy/kubernetes/kafka/topics.yaml	legacy/noesis-neuronews/kubernetes/noesis/kafka/topics.yaml	
+deploy/kubernetes/knowledge-graph-api/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/configmap.yaml	
+deploy/kubernetes/knowledge-graph-api/deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/deployment.yaml	
+deploy/kubernetes/knowledge-graph-api/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/monitoring.yaml	
+deploy/kubernetes/knowledge-graph-api/namespace-rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/namespace-rbac.yaml	
+deploy/kubernetes/knowledge-graph-api/redis.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/redis.yaml	
+deploy/kubernetes/knowledge-graph-api/scaling-ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/scaling-ingress.yaml	
+deploy/kubernetes/kustomization.yaml	legacy/noesis-neuronews/kubernetes/noesis/kustomization.yaml	
+deploy/kubernetes/monitoring/DEPLOYMENT_GUIDE.md	legacy/noesis-neuronews/kubernetes/noesis/monitoring/DEPLOYMENT_GUIDE.md	
+deploy/kubernetes/monitoring/alertmanager-contracts-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/alertmanager-contracts-config.yaml	
+deploy/kubernetes/monitoring/alertmanager-finops-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/alertmanager-finops-config.yaml	
+deploy/kubernetes/monitoring/alertmanager.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/alertmanager.yaml	
+deploy/kubernetes/monitoring/cloudwatch-logging.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/cloudwatch-logging.yaml	
+deploy/kubernetes/monitoring/exporters.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/exporters.yaml	
+deploy/kubernetes/monitoring/grafana-carbon-dashboard.json	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana-carbon-dashboard.json	
+deploy/kubernetes/monitoring/grafana-dashboard-contracts.json	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana-dashboard-contracts.json	
+deploy/kubernetes/monitoring/grafana-nginx-dashboard.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana-nginx-dashboard.yaml	
+deploy/kubernetes/monitoring/grafana.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana.yaml	
+deploy/kubernetes/monitoring/ingress-servicemonitors.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/ingress-servicemonitors.yaml	
+deploy/kubernetes/monitoring/install-carbon-tracking.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/install-carbon-tracking.sh	
+deploy/kubernetes/monitoring/install-finops-budget-alerts.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/install-finops-budget-alerts.sh	
+deploy/kubernetes/monitoring/kustomization.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/kustomization.yaml	
+deploy/kubernetes/monitoring/namespace-rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/namespace-rbac.yaml	
+deploy/kubernetes/monitoring/opencost-carbon.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/opencost-carbon.yaml	
+deploy/kubernetes/monitoring/prometheus-autoscaling-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-autoscaling-rules.yaml	
+deploy/kubernetes/monitoring/prometheus-carbon-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-carbon-rules.yaml	
+deploy/kubernetes/monitoring/prometheus-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-deployment.yaml	
+deploy/kubernetes/monitoring/prometheus-finops-budget-alerts.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-finops-budget-alerts.yaml	
+deploy/kubernetes/monitoring/prometheus-nginx-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-nginx-config.yaml	
+deploy/kubernetes/monitoring/prometheus-rules-contracts.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-rules-contracts.yaml	
+deploy/kubernetes/monitoring/prometheus-unit-economics-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-unit-economics-rules.yaml	
+deploy/kubernetes/monitoring/prometheus-vpa-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-vpa-rules.yaml	
+deploy/kubernetes/monitoring/prometheus.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus.yaml	
+deploy/kubernetes/monitoring/test-carbon-tracking.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/test-carbon-tracking.sh	
+deploy/kubernetes/monitoring/test-finops-budget-alerts.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/test-finops-budget-alerts.sh	
+deploy/kubernetes/monitoring/validate-carbon-tracking.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/validate-carbon-tracking.sh	
+deploy/kubernetes/nginx/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/configmap.yaml	
+deploy/kubernetes/nginx/ddos-protection-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ddos-protection-deployment.yaml	
+deploy/kubernetes/nginx/ddos-protection-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ddos-protection-service.yaml	
+deploy/kubernetes/nginx/deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/deployment.yaml	
+deploy/kubernetes/nginx/fluentd-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/fluentd-config.yaml	
+deploy/kubernetes/nginx/load-balancer-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-configmap.yaml	
+deploy/kubernetes/nginx/load-balancer-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-deployment.yaml	
+deploy/kubernetes/nginx/load-balancer-hpa.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-hpa.yaml	
+deploy/kubernetes/nginx/load-balancer-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-service.yaml	
+deploy/kubernetes/nginx/monitoring-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/monitoring-configmap.yaml	
+deploy/kubernetes/nginx/monitoring-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/monitoring-deployment.yaml	
+deploy/kubernetes/nginx/monitoring-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/monitoring-service.yaml	
+deploy/kubernetes/nginx/rate-limiting-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/rate-limiting-configmap.yaml	
+deploy/kubernetes/nginx/service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/service.yaml	
+deploy/kubernetes/nginx/ssl-certificates.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-certificates.yaml	
+deploy/kubernetes/nginx/ssl-cluster-issuer.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-cluster-issuer.yaml	
+deploy/kubernetes/nginx/ssl-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-configmap.yaml	
+deploy/kubernetes/nginx/ssl-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-deployment.yaml	
+deploy/kubernetes/nginx/ssl-ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-ingress.yaml	
+deploy/kubernetes/nginx/ssl-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-service.yaml	
+deploy/kubernetes/nlp-jobs/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/configmap.yaml	
+deploy/kubernetes/nlp-jobs/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/monitoring.yaml	
+deploy/kubernetes/nlp-jobs/policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/policies.yaml	
+deploy/kubernetes/nlp-jobs/priority-classes.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/priority-classes.yaml	
+deploy/kubernetes/nlp-jobs/rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/rbac.yaml	
+deploy/kubernetes/nlp-jobs/sentiment-analysis-job.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/sentiment-analysis-job.yaml	
+deploy/kubernetes/nlp-jobs/storage.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/storage.yaml	
+deploy/kubernetes/opencost/install.sh	legacy/noesis-neuronews/kubernetes/noesis/opencost/install.sh	
+deploy/kubernetes/opencost/values.yaml	legacy/noesis-neuronews/kubernetes/noesis/opencost/values.yaml	
+deploy/kubernetes/production/api-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/production/api-deployment.yaml	
+deploy/kubernetes/production/postgres-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/production/postgres-deployment.yaml	
+deploy/kubernetes/scrapers/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/configmap.yaml	
+deploy/kubernetes/scrapers/cronjobs.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/cronjobs.yaml	
+deploy/kubernetes/scrapers/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/monitoring.yaml	
+deploy/kubernetes/scrapers/policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/policies.yaml	
+deploy/kubernetes/scrapers/rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/rbac.yaml	
+deploy/kubernetes/secrets/README.md	legacy/noesis-neuronews/kubernetes/noesis/secrets/README.md	
+deploy/kubernetes/secrets/app-secrets.yaml	legacy/noesis-neuronews/kubernetes/noesis/secrets/app-secrets.yaml	
+deploy/kubernetes/security/DDOS_PROTECTION_GUIDE.md	legacy/noesis-neuronews/kubernetes/noesis/security/DDOS_PROTECTION_GUIDE.md	
+deploy/kubernetes/security/fail2ban-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/security/fail2ban-configmap.yaml	
+deploy/kubernetes/security/fluentd-security-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/security/fluentd-security-configmap.yaml	
+deploy/kubernetes/services/app-services.yaml	legacy/noesis-neuronews/kubernetes/noesis/services/app-services.yaml	
+deploy/kubernetes/staging/api-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/api-deployment.yaml	
+deploy/kubernetes/staging/nlp-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/nlp-deployment.yaml	
+deploy/kubernetes/staging/postgres-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/postgres-deployment.yaml	
+deploy/kubernetes/staging/redis-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/redis-deployment.yaml	
+deploy/kubernetes/staging/scrapers-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/scrapers-deployment.yaml	
+deploy/terraform/README.md	legacy/noesis-neuronews/terraform/README.md	
+deploy/terraform/terraform/main.tf	legacy/noesis-neuronews/terraform/terraform/main.tf	
+deployment/terraform/README.md	legacy/noesis-neuronews/terraform/noesis-aws/README.md	same content
+deployment/terraform/iam.tf	legacy/noesis-neuronews/terraform/noesis-aws/iam.tf	same content
+deployment/terraform/lambda_functions/article_processor.py	legacy/noesis-neuronews/terraform/noesis-aws/lambda_functions/article_processor.py	same content
+deployment/terraform/outputs.tf	legacy/noesis-neuronews/terraform/noesis-aws/outputs.tf	same content
+deployment/terraform/scripts/snowflake_analytics_queries.sql	legacy/noesis-neuronews/terraform/noesis-aws/scripts/snowflake_analytics_queries.sql	same content
+deployment/terraform/terraform.tfvars.example	legacy/noesis-neuronews/terraform/noesis-aws/terraform.tfvars.example	same content
+deployment/terraform/variables.tf	legacy/noesis-neuronews/terraform/noesis-aws/variables.tf	same content
+docker/fastapi.Dockerfile	legacy/noesis-neuronews/docker/fastapi.Dockerfile	same content
+docker/monitoring/kafka-exporter.yml	legacy/noesis-neuronews/variants/docker/monitoring/kafka-exporter.yml	differs from the first copy
+docker/monitoring/prometheus.yml	legacy/noesis-neuronews/docker/monitoring/prometheus.yml	same content
+docker/nginx/nginx.conf	legacy/noesis-neuronews/docker/nginx/nginx.conf	same content
+docker/nginx/nginx.prod.conf	legacy/noesis-neuronews/docker/nginx/nginx.prod.conf	same content
+docker/nlp.Dockerfile	legacy/noesis-neuronews/variants/docker/nlp.Dockerfile	differs from the first copy
+docker/scraper.Dockerfile	legacy/noesis-neuronews/variants/docker/scraper.Dockerfile	differs from the first copy
+grafana/README-unit-economics.md	legacy/noesis-neuronews/monitoring/README-unit-economics.md	
+grafana/README.md	legacy/noesis-neuronews/monitoring/README.md	
+grafana/dashboards/cdc_observability.json	legacy/noesis-neuronews/monitoring/dashboards/cdc_observability.json	
+grafana/dashboards/neuronews-finops.json	legacy/noesis-neuronews/monitoring/dashboards/neuronews-finops.json	
+grafana/dashboards/opencost-overview.json	legacy/noesis-neuronews/monitoring/dashboards/opencost-overview.json	
+grafana/dashboards/unit-economics.json	legacy/noesis-neuronews/monitoring/dashboards/unit-economics.json	
+grafana/install-unit-economics.sh	legacy/noesis-neuronews/monitoring/install-unit-economics.sh	
+grafana/install.sh	legacy/noesis-neuronews/monitoring/install.sh	
+grafana/k8s-manifests.yaml	legacy/noesis-neuronews/monitoring/k8s-manifests.yaml	
+grafana/provisioning/dashboards/finops.yaml	legacy/noesis-neuronews/monitoring/provisioning/dashboards/finops.yaml	
+grafana/provisioning/datasources/prometheus.yaml	legacy/noesis-neuronews/monitoring/provisioning/datasources/prometheus.yaml	
+grafana/test-unit-economics.sh	legacy/noesis-neuronews/monitoring/test-unit-economics.sh	
+grafana/test.sh	legacy/noesis-neuronews/monitoring/test.sh	
+infra/reverse_proxy/README.md	legacy/noesis-neuronews/reverse_proxy/README.md	
+infra/reverse_proxy/mlflow-nginx.conf	legacy/noesis-neuronews/reverse_proxy/mlflow-nginx.conf	
+infra/reverse_proxy/setup_mlflow_security.sh	legacy/noesis-neuronews/reverse_proxy/setup_mlflow_security.sh	
+infrastructure/README.md	legacy/noesis-neuronews/README.md	
+infrastructure/ansible/README.md	legacy/noesis-neuronews/ansible/README.md	same content
+infrastructure/ansible/ansible.cfg	legacy/noesis-neuronews/ansible/ansible.cfg	same content
+infrastructure/ansible/deploy-api.yml	legacy/noesis-neuronews/ansible/deploy-api.yml	same content
+infrastructure/ansible/deploy-jobs.yml	legacy/noesis-neuronews/ansible/deploy-jobs.yml	same content
+infrastructure/ansible/deploy-neuronews.yml	legacy/noesis-neuronews/ansible/deploy-neuronews.yml	same content
+infrastructure/ansible/deploy-nginx-load-balancer.yml	legacy/noesis-neuronews/ansible/deploy-nginx-load-balancer.yml	same content
+infrastructure/ansible/deploy-nginx-proxy.yml	legacy/noesis-neuronews/ansible/deploy-nginx-proxy.yml	same content
+infrastructure/ansible/deploy-nginx-ssl.yml	legacy/noesis-neuronews/ansible/deploy-nginx-ssl.yml	same content
+infrastructure/ansible/group_vars/all.yml	legacy/noesis-neuronews/ansible/group_vars/all.yml	same content
+infrastructure/ansible/group_vars/aws.yml	legacy/noesis-neuronews/ansible/group_vars/aws.yml	same content
+infrastructure/ansible/group_vars/gcp.yml	legacy/noesis-neuronews/ansible/group_vars/gcp.yml	same content
+infrastructure/ansible/group_vars/kubernetes.yml	legacy/noesis-neuronews/ansible/group_vars/kubernetes.yml	same content
+infrastructure/ansible/inventories/hosts.yml	legacy/noesis-neuronews/ansible/inventories/hosts.yml	same content
+infrastructure/ansible/inventories/production/hosts.yml	legacy/noesis-neuronews/ansible/inventories/production/hosts.yml	same content
+infrastructure/ansible/inventories/staging/hosts.yml	legacy/noesis-neuronews/ansible/inventories/staging/hosts.yml	same content
+infrastructure/ansible/promote-deployment.yml	legacy/noesis-neuronews/ansible/promote-deployment.yml	same content
+infrastructure/ansible/provision-infrastructure.yml	legacy/noesis-neuronews/ansible/provision-infrastructure.yml	same content
+infrastructure/ansible/requirements.yml	legacy/noesis-neuronews/ansible/requirements.yml	same content
+infrastructure/ansible/rollback-deployment.yml	legacy/noesis-neuronews/ansible/rollback-deployment.yml	same content
+infrastructure/ansible/smoke-tests.yml	legacy/noesis-neuronews/ansible/smoke-tests.yml	same content
+infrastructure/ansible/tasks/backup_deployment.yml	legacy/noesis-neuronews/ansible/tasks/backup_deployment.yml	same content
+infrastructure/ansible/tasks/deploy-applications.yml	legacy/noesis-neuronews/ansible/tasks/deploy-applications.yml	same content
+infrastructure/ansible/tasks/deploy_fastapi.yml	legacy/noesis-neuronews/ansible/tasks/deploy_fastapi.yml	same content
+infrastructure/ansible/tasks/deploy_ingress.yml	legacy/noesis-neuronews/ansible/tasks/deploy_ingress.yml	same content
+infrastructure/ansible/tasks/deploy_monitoring.yml	legacy/noesis-neuronews/ansible/tasks/deploy_monitoring.yml	same content
+infrastructure/ansible/tasks/deploy_prerequisites.yml	legacy/noesis-neuronews/ansible/tasks/deploy_prerequisites.yml	same content
+infrastructure/ansible/tasks/health_checks.yml	legacy/noesis-neuronews/ansible/tasks/health_checks.yml	same content
+infrastructure/ansible/tasks/init-kubernetes-cluster.yml	legacy/noesis-neuronews/ansible/tasks/init-kubernetes-cluster.yml	same content
+infrastructure/ansible/tasks/install-docker.yml	legacy/noesis-neuronews/ansible/tasks/install-docker.yml	same content
+infrastructure/ansible/tasks/install-kubernetes.yml	legacy/noesis-neuronews/ansible/tasks/install-kubernetes.yml	same content
+infrastructure/ansible/tasks/join-kubernetes-workers.yml	legacy/noesis-neuronews/ansible/tasks/join-kubernetes-workers.yml	same content
+infrastructure/ansible/tasks/post_deployment_validation.yml	legacy/noesis-neuronews/ansible/tasks/post_deployment_validation.yml	same content
+infrastructure/ansible/tasks/pre_deployment_validation.yml	legacy/noesis-neuronews/ansible/tasks/pre_deployment_validation.yml	same content
+infrastructure/ansible/tasks/prepare_images.yml	legacy/noesis-neuronews/ansible/tasks/prepare_images.yml	same content
+infrastructure/ansible/tasks/provision-aws.yml	legacy/noesis-neuronews/ansible/tasks/provision-aws.yml	same content
+infrastructure/ansible/tasks/provision-gcp.yml	legacy/noesis-neuronews/ansible/tasks/provision-gcp.yml	same content
+infrastructure/ansible/tasks/rollback_deployment.yml	legacy/noesis-neuronews/ansible/tasks/rollback_deployment.yml	same content
+infrastructure/ansible/tasks/validate-deployment.yml	legacy/noesis-neuronews/ansible/tasks/validate-deployment.yml	same content
+infrastructure/ansible/test-deployment.yml	legacy/noesis-neuronews/ansible/test-deployment.yml	same content
+infrastructure/ansible/verify-deployment.yml	legacy/noesis-neuronews/ansible/verify-deployment.yml	same content
+infrastructure/infra/reverse_proxy/README.md	legacy/noesis-neuronews/reverse_proxy/README.md	same content
+infrastructure/infra/reverse_proxy/mlflow-nginx.conf	legacy/noesis-neuronews/reverse_proxy/mlflow-nginx.conf	same content
+infrastructure/infra/reverse_proxy/setup_mlflow_security.sh	legacy/noesis-neuronews/reverse_proxy/setup_mlflow_security.sh	same content
+infrastructure/k8s/argo-rollouts/analysis-templates.yaml	legacy/noesis-neuronews/kubernetes/noesis/argo-rollouts/analysis-templates.yaml	same content
+infrastructure/k8s/autoscaling/bin-packing-guardrails.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/bin-packing-guardrails.yaml	same content
+infrastructure/k8s/autoscaling/cluster-autoscaler.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/cluster-autoscaler.yaml	same content
+infrastructure/k8s/autoscaling/install-node-autoscaling.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/install-node-autoscaling.sh	same content
+infrastructure/k8s/autoscaling/install-vpa-rightsizing.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/install-vpa-rightsizing.sh	same content
+infrastructure/k8s/autoscaling/priority-classes.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/priority-classes.yaml	same content
+infrastructure/k8s/autoscaling/spot-node-pools.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/spot-node-pools.yaml	same content
+infrastructure/k8s/autoscaling/test-node-autoscaling.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/test-node-autoscaling.sh	same content
+infrastructure/k8s/autoscaling/test-vpa-rightsizing.sh	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/test-vpa-rightsizing.sh	same content
+infrastructure/k8s/autoscaling/vpa-crd.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-crd.yaml	same content
+infrastructure/k8s/autoscaling/vpa-dbt-pipeline.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-dbt-pipeline.yaml	same content
+infrastructure/k8s/autoscaling/vpa-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-deployment.yaml	same content
+infrastructure/k8s/autoscaling/vpa-ingestion-pipeline.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-ingestion-pipeline.yaml	same content
+infrastructure/k8s/autoscaling/vpa-rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/vpa-rbac.yaml	same content
+infrastructure/k8s/autoscaling/workload-examples.yaml	legacy/noesis-neuronews/kubernetes/noesis/autoscaling/workload-examples.yaml	same content
+infrastructure/k8s/configmaps/app-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/configmaps/app-config.yaml	same content
+infrastructure/k8s/deployments/app-deployments.yaml	legacy/noesis-neuronews/kubernetes/noesis/deployments/app-deployments.yaml	same content
+infrastructure/k8s/environments/production/api.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/api.yaml	same content
+infrastructure/k8s/environments/production/namespace.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/namespace.yaml	same content
+infrastructure/k8s/environments/production/nlp-processor.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/nlp-processor.yaml	same content
+infrastructure/k8s/environments/production/scraper.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/production/scraper.yaml	same content
+infrastructure/k8s/environments/staging/api.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/api.yaml	same content
+infrastructure/k8s/environments/staging/namespace.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/namespace.yaml	same content
+infrastructure/k8s/environments/staging/nlp-processor.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/nlp-processor.yaml	same content
+infrastructure/k8s/environments/staging/scraper.yaml	legacy/noesis-neuronews/kubernetes/noesis/environments/staging/scraper.yaml	same content
+infrastructure/k8s/fastapi/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/configmap.yaml	same content
+infrastructure/k8s/fastapi/deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/deployment.yaml	same content
+infrastructure/k8s/fastapi/hpa.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/hpa.yaml	same content
+infrastructure/k8s/fastapi/ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/ingress.yaml	same content
+infrastructure/k8s/fastapi/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/monitoring.yaml	same content
+infrastructure/k8s/fastapi/namespace.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/namespace.yaml	same content
+infrastructure/k8s/fastapi/policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/policies.yaml	same content
+infrastructure/k8s/fastapi/service.yaml	legacy/noesis-neuronews/kubernetes/noesis/fastapi/service.yaml	same content
+infrastructure/k8s/finops/README.md	legacy/noesis-neuronews/kubernetes/noesis/finops/README.md	same content
+infrastructure/k8s/finops/install.sh	legacy/noesis-neuronews/kubernetes/noesis/finops/install.sh	same content
+infrastructure/k8s/finops/kustomization.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/kustomization.yaml	same content
+infrastructure/k8s/finops/kyverno-policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/kyverno-policies.yaml	same content
+infrastructure/k8s/finops/labeling-schema.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/labeling-schema.yaml	same content
+infrastructure/k8s/finops/patches/api-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/api-labels.yaml	same content
+infrastructure/k8s/finops/patches/kafka-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/kafka-labels.yaml	same content
+infrastructure/k8s/finops/patches/monitoring-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/monitoring-labels.yaml	same content
+infrastructure/k8s/finops/patches/spark-labels.yaml	legacy/noesis-neuronews/kubernetes/noesis/finops/patches/spark-labels.yaml	same content
+infrastructure/k8s/finops/test.sh	legacy/noesis-neuronews/kubernetes/noesis/finops/test.sh	same content
+infrastructure/k8s/ingress/app-ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/ingress/app-ingress.yaml	same content
+infrastructure/k8s/kafka/consumer-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/kafka/consumer-deployment.yaml	same content
+infrastructure/k8s/kafka/topics.yaml	legacy/noesis-neuronews/kubernetes/noesis/kafka/topics.yaml	same content
+infrastructure/k8s/knowledge-graph-api/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/configmap.yaml	same content
+infrastructure/k8s/knowledge-graph-api/deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/deployment.yaml	same content
+infrastructure/k8s/knowledge-graph-api/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/monitoring.yaml	same content
+infrastructure/k8s/knowledge-graph-api/namespace-rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/namespace-rbac.yaml	same content
+infrastructure/k8s/knowledge-graph-api/redis.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/redis.yaml	same content
+infrastructure/k8s/knowledge-graph-api/scaling-ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/knowledge-graph-api/scaling-ingress.yaml	same content
+infrastructure/k8s/kustomization.yaml	legacy/noesis-neuronews/kubernetes/noesis/kustomization.yaml	same content
+infrastructure/k8s/monitoring/DEPLOYMENT_GUIDE.md	legacy/noesis-neuronews/kubernetes/noesis/monitoring/DEPLOYMENT_GUIDE.md	same content
+infrastructure/k8s/monitoring/alertmanager-contracts-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/alertmanager-contracts-config.yaml	same content
+infrastructure/k8s/monitoring/alertmanager-finops-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/alertmanager-finops-config.yaml	same content
+infrastructure/k8s/monitoring/alertmanager.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/alertmanager.yaml	same content
+infrastructure/k8s/monitoring/cloudwatch-logging.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/cloudwatch-logging.yaml	same content
+infrastructure/k8s/monitoring/exporters.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/exporters.yaml	same content
+infrastructure/k8s/monitoring/grafana-carbon-dashboard.json	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana-carbon-dashboard.json	same content
+infrastructure/k8s/monitoring/grafana-dashboard-contracts.json	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana-dashboard-contracts.json	same content
+infrastructure/k8s/monitoring/grafana-nginx-dashboard.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana-nginx-dashboard.yaml	same content
+infrastructure/k8s/monitoring/grafana.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/grafana.yaml	same content
+infrastructure/k8s/monitoring/ingress-servicemonitors.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/ingress-servicemonitors.yaml	same content
+infrastructure/k8s/monitoring/install-carbon-tracking.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/install-carbon-tracking.sh	same content
+infrastructure/k8s/monitoring/install-finops-budget-alerts.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/install-finops-budget-alerts.sh	same content
+infrastructure/k8s/monitoring/kustomization.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/kustomization.yaml	same content
+infrastructure/k8s/monitoring/namespace-rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/namespace-rbac.yaml	same content
+infrastructure/k8s/monitoring/opencost-carbon.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/opencost-carbon.yaml	same content
+infrastructure/k8s/monitoring/prometheus-autoscaling-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-autoscaling-rules.yaml	same content
+infrastructure/k8s/monitoring/prometheus-carbon-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-carbon-rules.yaml	same content
+infrastructure/k8s/monitoring/prometheus-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-deployment.yaml	same content
+infrastructure/k8s/monitoring/prometheus-finops-budget-alerts.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-finops-budget-alerts.yaml	same content
+infrastructure/k8s/monitoring/prometheus-nginx-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-nginx-config.yaml	same content
+infrastructure/k8s/monitoring/prometheus-rules-contracts.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-rules-contracts.yaml	same content
+infrastructure/k8s/monitoring/prometheus-unit-economics-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-unit-economics-rules.yaml	same content
+infrastructure/k8s/monitoring/prometheus-vpa-rules.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus-vpa-rules.yaml	same content
+infrastructure/k8s/monitoring/prometheus.yaml	legacy/noesis-neuronews/kubernetes/noesis/monitoring/prometheus.yaml	same content
+infrastructure/k8s/monitoring/test-carbon-tracking.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/test-carbon-tracking.sh	same content
+infrastructure/k8s/monitoring/test-finops-budget-alerts.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/test-finops-budget-alerts.sh	same content
+infrastructure/k8s/monitoring/validate-carbon-tracking.sh	legacy/noesis-neuronews/kubernetes/noesis/monitoring/validate-carbon-tracking.sh	same content
+infrastructure/k8s/nginx/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/configmap.yaml	same content
+infrastructure/k8s/nginx/ddos-protection-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ddos-protection-deployment.yaml	same content
+infrastructure/k8s/nginx/ddos-protection-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ddos-protection-service.yaml	same content
+infrastructure/k8s/nginx/deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/deployment.yaml	same content
+infrastructure/k8s/nginx/fluentd-config.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/fluentd-config.yaml	same content
+infrastructure/k8s/nginx/load-balancer-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-configmap.yaml	same content
+infrastructure/k8s/nginx/load-balancer-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-deployment.yaml	same content
+infrastructure/k8s/nginx/load-balancer-hpa.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-hpa.yaml	same content
+infrastructure/k8s/nginx/load-balancer-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/load-balancer-service.yaml	same content
+infrastructure/k8s/nginx/monitoring-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/monitoring-configmap.yaml	same content
+infrastructure/k8s/nginx/monitoring-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/monitoring-deployment.yaml	same content
+infrastructure/k8s/nginx/monitoring-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/monitoring-service.yaml	same content
+infrastructure/k8s/nginx/rate-limiting-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/rate-limiting-configmap.yaml	same content
+infrastructure/k8s/nginx/service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/service.yaml	same content
+infrastructure/k8s/nginx/ssl-certificates.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-certificates.yaml	same content
+infrastructure/k8s/nginx/ssl-cluster-issuer.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-cluster-issuer.yaml	same content
+infrastructure/k8s/nginx/ssl-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-configmap.yaml	same content
+infrastructure/k8s/nginx/ssl-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-deployment.yaml	same content
+infrastructure/k8s/nginx/ssl-ingress.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-ingress.yaml	same content
+infrastructure/k8s/nginx/ssl-service.yaml	legacy/noesis-neuronews/kubernetes/noesis/nginx/ssl-service.yaml	same content
+infrastructure/k8s/nlp-jobs/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/configmap.yaml	same content
+infrastructure/k8s/nlp-jobs/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/monitoring.yaml	same content
+infrastructure/k8s/nlp-jobs/policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/policies.yaml	same content
+infrastructure/k8s/nlp-jobs/priority-classes.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/priority-classes.yaml	same content
+infrastructure/k8s/nlp-jobs/rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/rbac.yaml	same content
+infrastructure/k8s/nlp-jobs/sentiment-analysis-job.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/sentiment-analysis-job.yaml	same content
+infrastructure/k8s/nlp-jobs/storage.yaml	legacy/noesis-neuronews/kubernetes/noesis/nlp-jobs/storage.yaml	same content
+infrastructure/k8s/opencost/install.sh	legacy/noesis-neuronews/kubernetes/noesis/opencost/install.sh	same content
+infrastructure/k8s/opencost/values.yaml	legacy/noesis-neuronews/kubernetes/noesis/opencost/values.yaml	same content
+infrastructure/k8s/production/api-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/production/api-deployment.yaml	same content
+infrastructure/k8s/production/postgres-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/production/postgres-deployment.yaml	same content
+infrastructure/k8s/scrapers/configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/configmap.yaml	same content
+infrastructure/k8s/scrapers/cronjobs.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/cronjobs.yaml	same content
+infrastructure/k8s/scrapers/monitoring.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/monitoring.yaml	same content
+infrastructure/k8s/scrapers/policies.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/policies.yaml	same content
+infrastructure/k8s/scrapers/rbac.yaml	legacy/noesis-neuronews/kubernetes/noesis/scrapers/rbac.yaml	same content
+infrastructure/k8s/secrets/README.md	legacy/noesis-neuronews/kubernetes/noesis/secrets/README.md	same content
+infrastructure/k8s/secrets/app-secrets.yaml	legacy/noesis-neuronews/kubernetes/noesis/secrets/app-secrets.yaml	same content
+infrastructure/k8s/security/DDOS_PROTECTION_GUIDE.md	legacy/noesis-neuronews/kubernetes/noesis/security/DDOS_PROTECTION_GUIDE.md	same content
+infrastructure/k8s/security/fail2ban-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/security/fail2ban-configmap.yaml	same content
+infrastructure/k8s/security/fluentd-security-configmap.yaml	legacy/noesis-neuronews/kubernetes/noesis/security/fluentd-security-configmap.yaml	same content
+infrastructure/k8s/services/app-services.yaml	legacy/noesis-neuronews/kubernetes/noesis/services/app-services.yaml	same content
+infrastructure/k8s/staging/api-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/api-deployment.yaml	same content
+infrastructure/k8s/staging/nlp-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/nlp-deployment.yaml	same content
+infrastructure/k8s/staging/postgres-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/postgres-deployment.yaml	same content
+infrastructure/k8s/staging/redis-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/redis-deployment.yaml	same content
+infrastructure/k8s/staging/scrapers-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/staging/scrapers-deployment.yaml	same content
+infrastructure/terraform/main.tf	legacy/noesis-neuronews/terraform/main.tf	
+k8s/autoscaling/bin-packing-guardrails.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/bin-packing-guardrails.yaml	differs from the first copy
+k8s/autoscaling/cluster-autoscaler.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/cluster-autoscaler.yaml	differs from the first copy
+k8s/autoscaling/install-node-autoscaling.sh	legacy/noesis-neuronews/variants/k8s/autoscaling/install-node-autoscaling.sh	differs from the first copy
+k8s/autoscaling/install-vpa-rightsizing.sh	legacy/noesis-neuronews/variants/k8s/autoscaling/install-vpa-rightsizing.sh	differs from the first copy
+k8s/autoscaling/priority-classes.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/priority-classes.yaml	differs from the first copy
+k8s/autoscaling/spot-node-pools.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/spot-node-pools.yaml	differs from the first copy
+k8s/autoscaling/test-node-autoscaling.sh	legacy/noesis-neuronews/variants/k8s/autoscaling/test-node-autoscaling.sh	differs from the first copy
+k8s/autoscaling/test-vpa-rightsizing.sh	legacy/noesis-neuronews/variants/k8s/autoscaling/test-vpa-rightsizing.sh	differs from the first copy
+k8s/autoscaling/vpa-crd.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/vpa-crd.yaml	differs from the first copy
+k8s/autoscaling/vpa-dbt-pipeline.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/vpa-dbt-pipeline.yaml	differs from the first copy
+k8s/autoscaling/vpa-deployment.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/vpa-deployment.yaml	differs from the first copy
+k8s/autoscaling/vpa-ingestion-pipeline.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/vpa-ingestion-pipeline.yaml	differs from the first copy
+k8s/autoscaling/vpa-rbac.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/vpa-rbac.yaml	differs from the first copy
+k8s/autoscaling/workload-examples.yaml	legacy/noesis-neuronews/variants/k8s/autoscaling/workload-examples.yaml	differs from the first copy
+k8s/finops/README.md	legacy/noesis-neuronews/variants/k8s/finops/README.md	differs from the first copy
+k8s/finops/install.sh	legacy/noesis-neuronews/variants/k8s/finops/install.sh	differs from the first copy
+k8s/finops/kustomization.yaml	legacy/noesis-neuronews/variants/k8s/finops/kustomization.yaml	differs from the first copy
+k8s/finops/kyverno-policies.yaml	legacy/noesis-neuronews/variants/k8s/finops/kyverno-policies.yaml	differs from the first copy
+k8s/finops/labeling-schema.yaml	legacy/noesis-neuronews/variants/k8s/finops/labeling-schema.yaml	differs from the first copy
+k8s/finops/patches/api-labels.yaml	legacy/noesis-neuronews/variants/k8s/finops/patches/api-labels.yaml	differs from the first copy
+k8s/finops/patches/kafka-labels.yaml	legacy/noesis-neuronews/variants/k8s/finops/patches/kafka-labels.yaml	differs from the first copy
+k8s/finops/patches/monitoring-labels.yaml	legacy/noesis-neuronews/variants/k8s/finops/patches/monitoring-labels.yaml	differs from the first copy
+k8s/finops/patches/spark-labels.yaml	legacy/noesis-neuronews/variants/k8s/finops/patches/spark-labels.yaml	differs from the first copy
+k8s/finops/test.sh	legacy/noesis-neuronews/variants/k8s/finops/test.sh	differs from the first copy
+k8s/kafka/consumer-deployment.yaml	legacy/noesis-neuronews/kubernetes/noesis/kafka/consumer-deployment.yaml	same content
+k8s/kafka/topics.yaml	legacy/noesis-neuronews/kubernetes/noesis/kafka/topics.yaml	same content
+k8s/monitoring/alertmanager-contracts-config.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/alertmanager-contracts-config.yaml	differs from the first copy
+k8s/monitoring/alertmanager-finops-config.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/alertmanager-finops-config.yaml	differs from the first copy
+k8s/monitoring/grafana-carbon-dashboard.json	legacy/noesis-neuronews/variants/k8s/monitoring/grafana-carbon-dashboard.json	differs from the first copy
+k8s/monitoring/grafana-dashboard-contracts.json	legacy/noesis-neuronews/variants/k8s/monitoring/grafana-dashboard-contracts.json	differs from the first copy
+k8s/monitoring/install-carbon-tracking.sh	legacy/noesis-neuronews/variants/k8s/monitoring/install-carbon-tracking.sh	differs from the first copy
+k8s/monitoring/install-finops-budget-alerts.sh	legacy/noesis-neuronews/variants/k8s/monitoring/install-finops-budget-alerts.sh	differs from the first copy
+k8s/monitoring/opencost-carbon.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/opencost-carbon.yaml	differs from the first copy
+k8s/monitoring/prometheus-autoscaling-rules.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus-autoscaling-rules.yaml	differs from the first copy
+k8s/monitoring/prometheus-carbon-rules.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus-carbon-rules.yaml	differs from the first copy
+k8s/monitoring/prometheus-finops-budget-alerts.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus-finops-budget-alerts.yaml	differs from the first copy
+k8s/monitoring/prometheus-rules-contracts.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus-rules-contracts.yaml	differs from the first copy
+k8s/monitoring/prometheus-unit-economics-rules.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus-unit-economics-rules.yaml	differs from the first copy
+k8s/monitoring/prometheus-vpa-rules.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus-vpa-rules.yaml	differs from the first copy
+k8s/monitoring/prometheus.yaml	legacy/noesis-neuronews/variants/k8s/monitoring/prometheus.yaml	differs from the first copy
+k8s/monitoring/test-carbon-tracking.sh	legacy/noesis-neuronews/variants/k8s/monitoring/test-carbon-tracking.sh	differs from the first copy
+k8s/monitoring/test-finops-budget-alerts.sh	legacy/noesis-neuronews/variants/k8s/monitoring/test-finops-budget-alerts.sh	differs from the first copy
+k8s/monitoring/validate-carbon-tracking.sh	legacy/noesis-neuronews/variants/k8s/monitoring/validate-carbon-tracking.sh	differs from the first copy
+k8s/opencost/install.sh	legacy/noesis-neuronews/variants/k8s/opencost/install.sh	differs from the first copy
+k8s/opencost/values.yaml	legacy/noesis-neuronews/variants/k8s/opencost/values.yaml	differs from the first copy
+monitoring/grafana/README-unit-economics.md	legacy/noesis-neuronews/monitoring/grafana/README-unit-economics.md	
+monitoring/grafana/README.md	legacy/noesis-neuronews/monitoring/grafana/README.md	
+monitoring/grafana/dashboards/cdc_observability.json	legacy/noesis-neuronews/monitoring/grafana/dashboards/cdc_observability.json	
+monitoring/grafana/dashboards/neuronews-finops.json	legacy/noesis-neuronews/monitoring/grafana/dashboards/neuronews-finops.json	
+monitoring/grafana/dashboards/opencost-overview.json	legacy/noesis-neuronews/monitoring/grafana/dashboards/opencost-overview.json	
+monitoring/grafana/dashboards/rag.json	legacy/noesis-neuronews/monitoring/grafana/dashboards/rag.json	
+monitoring/grafana/dashboards/unit-economics.json	legacy/noesis-neuronews/monitoring/grafana/dashboards/unit-economics.json	
+monitoring/grafana/install-unit-economics.sh	legacy/noesis-neuronews/monitoring/grafana/install-unit-economics.sh	
+monitoring/grafana/install.sh	legacy/noesis-neuronews/monitoring/grafana/install.sh	
+monitoring/grafana/k8s-manifests.yaml	legacy/noesis-neuronews/monitoring/grafana/k8s-manifests.yaml	
+monitoring/grafana/provisioning/dashboards/finops.yaml	legacy/noesis-neuronews/monitoring/grafana/provisioning/dashboards/finops.yaml	
+monitoring/grafana/provisioning/datasources/prometheus.yaml	legacy/noesis-neuronews/monitoring/grafana/provisioning/datasources/prometheus.yaml	
+monitoring/grafana/test-unit-economics.sh	legacy/noesis-neuronews/monitoring/grafana/test-unit-economics.sh	
+monitoring/grafana/test.sh	legacy/noesis-neuronews/monitoring/grafana/test.sh	
+scripts/canary-deployment.sh	legacy/noesis-neuronews/scripts/canary-deployment.sh	
+scripts/ci-cd/test_cicd_integration.sh	legacy/noesis-neuronews/scripts/ci-cd/test_cicd_integration.sh	
+scripts/demo_finops_labeling_governance.py	legacy/noesis-neuronews/scripts/demo_finops_labeling_governance.py	
+scripts/demo_grafana_finops_dashboards.py	legacy/noesis-neuronews/scripts/demo_grafana_finops_dashboards.py	
+scripts/deploy-k8s-fastapi.sh	legacy/noesis-neuronews/scripts/deploy-k8s-fastapi.sh	
+scripts/deploy-k8s-scrapers.sh	legacy/noesis-neuronews/scripts/deploy-k8s-scrapers.sh	
+scripts/deploy-monitoring.sh	legacy/noesis-neuronews/scripts/deploy-monitoring.sh	
+scripts/deploy-nlp-jobs.sh	legacy/noesis-neuronews/scripts/deploy-nlp-jobs.sh	
+scripts/deployment/deploy-canary.sh	legacy/noesis-neuronews/scripts/deployment/deploy-canary.sh	
+scripts/deployment/deploy-production.sh	legacy/noesis-neuronews/scripts/deployment/deploy-production.sh	
+scripts/docker-build.sh	legacy/noesis-neuronews/scripts/docker-build.sh	
+scripts/kubectl-cost-dev.sh	legacy/noesis-neuronews/scripts/kubectl-cost-dev.sh	
+scripts/monitor-deployment.sh	legacy/noesis-neuronews/scripts/monitor-deployment.sh	
+scripts/test-kubectl-cost-integration.sh	legacy/noesis-neuronews/scripts/test-kubectl-cost-integration.sh	
+scripts/test_opencost_integration.sh	legacy/noesis-neuronews/scripts/test_opencost_integration.sh	
+scripts/validate-k8s-deployment.sh	legacy/noesis-neuronews/scripts/validate-k8s-deployment.sh	
+tests/integration/test_lambda_automation.py	legacy/noesis-neuronews/tests/integration/test_lambda_automation.py	
+tests/test_ddos_protection.sh	legacy/noesis-neuronews/tests/test_ddos_protection.sh	
+tests/test_nginx_monitoring.sh	legacy/noesis-neuronews/tests/test_nginx_monitoring.sh	

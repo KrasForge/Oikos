@@ -1,0 +1,10 @@
+groups:
+  - name: oikos-dr
+    rules:
+      - alert: OikosDrVerificationStale
+        expr: (time() - max(oikos_dr_verified_timestamp_seconds)) > 8 * 86400 or absent(oikos_dr_verified_timestamp_seconds)
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: No verified restore in 8 days
+          description: The weekly dr-verify job has not proven a backup restorable (OIKOS-INV-05).

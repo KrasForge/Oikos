@@ -1,0 +1,22 @@
+# The weekly restore job creates its namespace itself, so its RBAC cannot be namespaced. This
+# rule keeps the account inside dr-verify: it can write, exec and delete nowhere else.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: confine-dr-verify
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  autogen:
+    podControllers: {controllers: []}
+  evaluation:
+    background: {enabled: false}
+  matchConstraints:
+    resourceRules:
+      - {apiGroups: ["*"], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE, CONNECT], resources: ["*/*"]}
+  matchConditions:
+    - name: restore-job-account
+      expression: request.userInfo.username == 'system:serviceaccount:observability:dr-verify'
+  validations:
+    - expression: request.namespace == 'dr-verify' || (request.resource.resource == 'namespaces' && request.name == 'dr-verify')
+      message: The dr-verify account may only touch the dr-verify namespace.

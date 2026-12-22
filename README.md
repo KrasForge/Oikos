@@ -1,13 +1,26 @@
 # Oikos
 
-Infrastructure code for running [Noesis](https://github.com/KrasForge/Noesis) and Metron on a cluster.
+Infrastructure for the KrasForge suite: [Modulo](https://github.com/KrasForge/Modulo),
+[Noesis](https://github.com/KrasForge/Noesis), [Praxis](https://github.com/KrasForge/Praxis),
+[Techne](https://github.com/KrasForge/Techne), [Metron](https://github.com/KrasForge/Metron) and
+[Laplace](https://github.com/KrasForge/Laplace).
 
-**Status: a parts store, not a platform.** Today both run with Docker Compose on one server. Oikos starts when there
-is hardware for it: its design asks for at least 16 CPU cores and 64 GB of memory.
+| | State |
+|---|---|
+| [`clusters/netcup-compose`](clusters/netcup-compose/README.md) | Docker Compose on one server. The live deployment, moved here from Modulo; the server itself has not been switched to this checkout yet. |
+| [`clusters/pi-compose`](clusters/pi-compose/README.md) | The Raspberry Pi variant. |
+| `clusters/prod`, `infrastructure`, `apps` | The Kubernetes platform: Talos, Cilium, Argo CD. **Validated, never deployed.** Needs at least 16 cores and 64 GB of memory. |
 
-`imported/` holds the infrastructure code moved from Noesis, kept for reuse: Kubernetes manifests, Ansible, Terraform
-(AWS), Docker files, monitoring and scripts. None of it is tested here, and the READMEs inside describe the old
-layout. `imported/PROVENANCE.tsv` says where each file came from.
+```sh
+mise install
+make -j check    # no cluster needed
+make test-edge   # Docker: Envoy and OPA against forged and valid tokens
+make test-kind   # a throwaway cluster: admission policies, a real database pod
+```
 
-Every password and key in these files is a placeholder (`REPLACE_WITH_…`, `CHANGE_ME`). Use a secret store instead of
-filling them in.
+- `policies/` admission (Kyverno), edge authorization (OPA), network (Cilium)
+- `infrastructure/` platform in sync waves 0–6, one pinned chart per component
+- `apps/` the applications, waves 10–12. Image digests are placeholders until their CI publishes signed images; admission refuses the placeholder.
+- `hosts/personal/` Ansible for workstations and servers
+- `docs/` [decisions](docs/architecture/0001-boundaries.md), [runbooks](docs/runbooks/01-cold-bootstrap.md), [roadmap status](docs/roadmap-status.md), [where every file came from](docs/migration/inventory.md)
+- `legacy/` older files kept for reuse; nothing uses or tests them

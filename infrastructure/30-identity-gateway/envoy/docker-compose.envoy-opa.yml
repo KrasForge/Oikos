@@ -1,0 +1,49 @@
+# Local edge prototype: Envoy (JWT verification) + OPA ext_authz in front of a Modulo backend.
+# Run from this directory with MODULO_CONTEXT pointing at a Modulo checkout; tests/edge/e2e.sh
+# runs the same Envoy config and policy against stubs.
+services:
+  envoy:
+    image: envoyproxy/envoy:v1.37-latest@sha256:7765ad61185fca9c9a770c9e2cad640d085d708ae9c22f3741345e88331472a4
+    ports:
+      - "8080:8080"
+      - "9901:9901"  # Admin interface
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml
+    depends_on:
+      - opa
+      - backend
+    networks:
+      - modulo-network
+
+  opa:
+    image: openpolicyagent/opa:1.23.3-envoy@sha256:cd0dbfddce4186590b5e405b7ae72b736d2182322be43989f1c715334cbd7db0
+    ports:
+      - "8181:8181"  # REST API
+      - "9191:9191"  # gRPC for Envoy
+    volumes:
+      - ../../../policies/opa/modulo-edge:/policies:ro
+    command:
+      - "run"
+      - "--server"
+      - "--config-file=/policies/config.yaml"
+      - "--ignore=*_test.rego"
+      - "/policies"
+    networks:
+      - modulo-network
+
+  backend:
+    build:
+      context: ${MODULO_CONTEXT:-../../../../Modulo}/backend
+      dockerfile: Dockerfile
+    environment:
+      # No profile: in-memory H2. Bearer tokens are checked against this issuer,
+      # whose JWK set is discovered on first use.
+      - MODULO_SECURITY_KEYCLOAK_ISSUER_URI=${MODULO_SECURITY_KEYCLOAK_ISSUER_URI:-http://localhost:8080/auth/realms/modulo}
+    ports:
+      - "8081:8080"  # Direct backend access (bypassing Envoy)
+    networks:
+      - modulo-network
+
+networks:
+  modulo-network:
+    driver: bridge

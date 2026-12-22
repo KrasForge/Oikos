@@ -1,0 +1,60 @@
+# Infrastructure inventory and where it went (2026-12-21)
+
+Rule (ADR 0001): Oikos holds everything that deploys or operates an environment.
+An application repository keeps what builds its image (Dockerfile, Containerfile)
+and what its own offline inner loop needs (local `docker-compose.yml` and the
+config it mounts), so `mise run check` / `uv run pytest` / `mvn verify` keep
+working without Oikos (OIKOS-INV-06).
+
+## Modulo
+
+| From | To | Note |
+|---|---|---|
+| `deploy/oci/` | `clusters/netcup-compose/` | The live single-server deployment. Merged with the newer operational files that exist only on the server (WAL archiving, PITR drill, rollback, release manifest, Praxis service). |
+| `deploy/oci/systemd/` | `clusters/netcup-compose/systemd/` | Backup, WAL backup and restore-drill timers. |
+| `deploy/oci/tests/` | `clusters/netcup-compose/tests/` | Run by Oikos CI. |
+| `deploy/pi/` | `clusters/pi-compose/` | Raspberry Pi variant. |
+| `deploy/finance-alerts/` | `clusters/netcup-compose/finance-alerts/` | Host timer calling the Modulo API. |
+| `helm/plugin/` | `apps/modulo/plugin-chart/` | Reusable chart for external Modulo plugins. |
+| `argocd/` | `apps/modulo/argocd/` (legacy App-of-Apps) | Superseded by `clusters/prod/argocd-root/`. |
+| `k8s/nats/` | `infrastructure/40-messaging-scaling/nats/` | Core NATS for the plugin event bridge. |
+| `infra/envoy/`, `infra/opa/`, `docker-compose.envoy-opa.yml` | `policies/opa/`, `infrastructure/30-identity-gateway/envoy/` | Edge ext_authz policy and its tests. |
+| `infra/keycloak/` | `infrastructure/30-identity-gateway/keycloak/` | Dev chart and realm. |
+| `infra/otel/` | `infrastructure/60-observability-dr/otel/` | Collector config (Modulo keeps a dev copy in `dev/`). |
+| `infra/personal/` | `hosts/personal/` | Ansible for the owner's workstations and servers. |
+| `monitoring/` | `infrastructure/60-observability-dr/monitoring/` | Alert rules (with promtool tests), dashboards; Modulo keeps the dev Prometheus/Grafana/Loki config in `dev/monitoring/`. |
+| `tools/docker_mcp/` | `tools/ops-mcp/legacy-docker-mcp/` | To be replaced by `ops-mcp` (OIKOS-022). |
+| `scripts/*-monitor*`, `scripts/*-backup-capture*`, `scripts/*-drill*`, `scripts/homelab.env.example` | `hosts/homelab/` | Home-network monitors and backup captures (systemd user timers). |
+| `scripts/verify-{personal-infra,netcup-development,workstation-bootstrap}.py` | `hosts/personal/` | Host checks. |
+| `scripts/verify-noesis-lifecycle.py` | `clusters/netcup-compose/tests/` | Backup contract. |
+| `scripts/{deploy,test}-marketplace-*.mjs` | `apps/modulo/marketplace/` | Installs an approved plugin release with the plugin chart. |
+| `scripts/backup-manager.sh`, `scripts/state-backup.sh`, `database/backups/` | stay | Exercised by Modulo's own database tests. |
+| `Dockerfile`s, `docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.backup.yml` | stay | Build and local inner loop. |
+
+## Noesis
+
+| From | To | Note |
+|---|---|---|
+| `deploy/systemd/`, `deploy/bulk/` | `apps/noesis/host/` | Host units for maintenance and bulk releases (non-container installs). |
+| Kubernetes, Ansible, Terraform, Docker, monitoring (earlier move) | `legacy/noesis-neuronews/` | NeuroNews-era files no deployment uses (formerly `imported/`); kept for reuse, retired by OIKOS-015. |
+| `deploy/oci/Dockerfile`, `deploy/analysis/Containerfile`, `docker/vector/` | stay | Image builds and the optional local PostgreSQL search. |
+
+## Praxis
+
+`deploy/oci/Dockerfile` stays (image build). The server builds Praxis with
+the same Dockerfile (an older copy on the server was not taken over).
+
+## Metron, Techne, Laplace, Charta
+
+No deployment files. Metron's `imported/compose/` are its own legacy pipeline
+stacks (Airflow, MLflow, Spark) and stay there.
+
+## Not moved
+
+- `homelab` (private): personal host configuration with private details; it does
+  not belong in a public repository.
+- Files that exist only on the live server and hold secrets (`.env`, `secrets/`,
+  `/usr/local/sbin/knowledge-*`): never copied. The server-only scripts that were
+  copied hold no secrets; private addresses became variables.
+- The server itself: untouched. It keeps running from `/srv/knowledge/stack/modulo/deploy/oci`
+  until it is switched to an Oikos checkout (see `clusters/netcup-compose/README.md`).

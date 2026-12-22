@@ -1,0 +1,276 @@
+# Noesis (OIKOS-015): Recreate over one RWO volume holding the DuckDB warehouse and SQLite
+# control state (OIKOS-INV-04). Settings match the Compose host.
+# Open: the image does not contain noesis-packs, so no subject areas are on (NOESIS_PACKS_DIR,
+# NOESIS_AREAS); the MCP host is off as on the Compose host; NATS outbox: NOESIS-201/202.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: noesis
+  labels:
+    oikos.io/mesh: mtls
+    oikos.io/tier: apps
+    pod-security.kubernetes.io/enforce: restricted
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: noesis
+  namespace: noesis
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: noesis
+  data:
+  - secretKey: JWT_SECRET_KEY
+    remoteRef:
+      key: apis/noesis
+      property: NOESIS_JWT_SECRET
+  - secretKey: API_KEY_SALT
+    remoteRef:
+      key: apis/noesis
+      property: NOESIS_API_KEY_SALT
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: noesis-tls
+  namespace: noesis
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  secretName: noesis-tls
+  duration: 72h
+  renewBefore: 24h
+  dnsNames:
+  - noesis.noesis.svc
+  - noesis.noesis.svc.cluster.local
+  usages:
+  - server auth
+  - client auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: oikos-internal
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: noesis-data
+  namespace: noesis
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme
+  resources:
+    requests:
+      storage: 100Gi
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: noesis-models
+  namespace: noesis
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: noesis
+  namespace: noesis
+  labels: &id001
+    app: noesis
+    oikos.io/single-writer: 'true'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: noesis
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: noesis
+        image: ghcr.io/krasforge/noesis
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: NOESIS_DB_PATH
+          value: /data/noesis.duckdb
+        - name: NEURONEWS_DB_PATH
+          value: /data/noesis.duckdb
+        - name: NEURONEWS_LOG_DIR
+          value: /data/logs
+        - name: NOESIS_PACK_REGISTRY
+          value: /data/packs
+        - name: NOESIS_QUOTA_DB
+          value: /data/quota.sqlite
+        - name: NOESIS_MCP_HOST
+          value: 'off'
+        - name: NOESIS_PACKS_ADMIN
+          value: 'off'
+        - name: NEURONEWS_DEV_MODE
+          value: 'false'
+        - name: HF_HOME
+          value: /models-cache
+        envFrom:
+        - secretRef:
+            name: noesis
+        resources:
+          requests:
+            cpu: 500m
+            memory: 5Gi
+          limits:
+            memory: 5Gi
+        readinessProbe:
+          httpGet: &id002
+            path: /health
+            port: 8000
+        livenessProbe:
+          httpGet: *id002
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: models
+          mountPath: /models-cache
+        - name: tmp
+          mountPath: /tmp
+        - name: tls
+          mountPath: /etc/noesis/tls
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: noesis-data
+      - name: models
+        persistentVolumeClaim:
+          claimName: noesis-models
+      - name: tmp
+        emptyDir: {}
+      - name: tls
+        secret:
+          secretName: noesis-tls
+  strategy:
+    type: Recreate
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: noesis
+  namespace: noesis
+  annotations:
+    tailscale.com/expose: 'true'
+    tailscale.com/tags: tag:oikos-internal
+spec:
+  selector:
+    app: noesis
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: noesis-restic
+  namespace: noesis
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: noesis-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-noesis
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-noesis
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: noesis-data
+  namespace: noesis
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  sourcePVC: noesis-data
+  trigger:
+    schedule: 5 * * * *
+  restic:
+    repository: noesis-restic
+    copyMethod: Snapshot
+    storageClassName: local-nvme
+    volumeSnapshotClassName: local-nvme
+    cacheCapacity: 2Gi
+    pruneIntervalDays: 7
+    retain:
+      hourly: 24
+      daily: 14
+      weekly: 8
+      monthly: 6
+    moverSecurityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault

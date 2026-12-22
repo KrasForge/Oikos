@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "ignorePaths": ["legacy/**"],
+  "argocd": {"managerFilePatterns": ["/^infrastructure/.+\\.yaml$/", "/^clusters/prod/argocd-root/.+\\.yaml$/"]},
+  "kubernetes": {"managerFilePatterns": ["/^infrastructure/.+\\.yaml$/", "/^apps/[^/]+/[^/]+\\.yaml$/"]},
+  "packageRules": [
+    {
+      "description": "Suite images: the digest is the release (OIKOS-INV-01, OIKOS-INV-02)",
+      "matchPackageNames": ["ghcr.io/krasforge/**"],
+      "pinDigests": true,
+      "groupName": "suite images",
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "Upstream charts and platform repositories in one weekly pull request",
+      "matchManagers": ["argocd"],
+      "groupName": "platform charts",
+      "schedule": ["before 6am on monday"]
+    },
+    {
+      "description": "Major platform upgrades are reviewed one by one",
+      "matchManagers": ["argocd"],
+      "matchUpdateTypes": ["major"],
+      "groupName": null
+    },
+    {
+      "description": "Every other container image keeps a digest",
+      "matchDatasources": ["docker"],
+      "pinDigests": true
+    }
+  ]
+}

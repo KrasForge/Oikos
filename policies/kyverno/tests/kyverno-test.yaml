@@ -1,0 +1,36 @@
+# `kyverno test policies/kyverno/tests`: offline. verify-images and confine-dr-verify need a
+# registry or a real request and are exercised by `make test-kind`.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: oikos-admission
+policies:
+  - ../policies/require-image-digest.yaml
+  - ../policies/restrict-image-registries.yaml
+  - ../policies/disallow-privileged.yaml
+  - ../policies/require-user-namespaces.yaml
+  - ../policies/enforce-rwo-single-writer.yaml
+resources:
+  - good.yaml
+  - bwrap-good.yaml
+  - bwrap-bad.yaml
+  - operator-pods.yaml
+  - ../../../tests/sabotage/latest-tag.yaml
+  - ../../../tests/sabotage/unsigned-image.yaml
+  - ../../../tests/sabotage/privileged.yaml
+  - ../../../tests/sabotage/dual-replica-rwo.yaml
+variables: values.yaml
+results:
+  - {policy: require-image-digest, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: require-image-digest, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data, bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: restrict-image-registries, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: restrict-image-registries, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data, bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: disallow-privileged, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: disallow-privileged, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data, bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: enforce-rwo-single-writer, kind: Deployment, resources: [good-single-writer], result: pass, isValidatingPolicy: true}
+  - {policy: require-user-namespaces, kind: Pod, resources: [bwrap-good], result: pass, isValidatingPolicy: true}
+  - {policy: require-image-digest, kind: Deployment, resources: [sabotage-latest-tag], result: fail, isValidatingPolicy: true}
+  - {policy: restrict-image-registries, kind: Deployment, resources: [sabotage-unsigned-image], result: fail, isValidatingPolicy: true}
+  - {policy: disallow-privileged, kind: Deployment, resources: [sabotage-privileged], result: fail, isValidatingPolicy: true}
+  - {policy: enforce-rwo-single-writer, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail, isValidatingPolicy: true}
+  - {policy: require-user-namespaces, kind: Pod, resources: [bwrap-bad], result: fail, isValidatingPolicy: true}

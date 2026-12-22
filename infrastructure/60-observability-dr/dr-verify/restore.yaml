@@ -1,0 +1,249 @@
+# Applied into the scratch namespace by verify.sh; mirrors the backup settings in apps/.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: modulo-db-s3
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: modulo-db-s3
+  data:
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-cnpg
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-cnpg
+      property: secret_key
+
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: modulo-db-store
+spec:
+  configuration:
+    destinationPath: s3://cnpg-wal/modulo
+    endpointURL: http://garage.garage:3900
+    s3Credentials:
+      accessKeyId:
+        name: modulo-db-s3
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: modulo-db-s3
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: modulo-restore
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.11-standard-trixie@sha256:ea1883e8c70b548894f5c244b9bea26f18026cb1d568a3e99d4f7c9b5c4b6e4a
+  storage:
+    size: 50Gi
+    storageClass: local-nvme-scratch
+  bootstrap:
+    recovery:
+      source: modulo-db
+  externalClusters:
+  - name: modulo-db
+    plugin:
+      name: barman-cloud.cloudnative-pg.io
+      parameters:
+        barmanObjectName: modulo-db-store
+        serverName: modulo-db
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: praxis-restic
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: praxis-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-praxis
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-praxis
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: praxis-data
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme-scratch
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: praxis-data
+spec:
+  trigger:
+    manual: dr-verify
+  restic:
+    repository: praxis-restic
+    copyMethod: Direct
+    destinationPVC: praxis-data
+    cacheCapacity: 2Gi
+    storageClassName: local-nvme-scratch
+    moverSecurityContext:
+      runAsUser: 10002
+      runAsGroup: 10002
+      fsGroup: 10002
+      runAsNonRoot: true
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: noesis-restic
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: noesis-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-noesis
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-noesis
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: noesis-data
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme-scratch
+  resources:
+    requests:
+      storage: 100Gi
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: noesis-data
+spec:
+  trigger:
+    manual: dr-verify
+  restic:
+    repository: noesis-restic
+    copyMethod: Direct
+    destinationPVC: noesis-data
+    cacheCapacity: 2Gi
+    storageClassName: local-nvme-scratch
+    moverSecurityContext:
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+      runAsNonRoot: true
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: modulo-restic
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: modulo-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-modulo
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-modulo
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: modulo-uploads
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme-scratch
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: modulo-uploads
+spec:
+  trigger:
+    manual: dr-verify
+  restic:
+    repository: modulo-restic
+    copyMethod: Direct
+    destinationPVC: modulo-uploads
+    cacheCapacity: 2Gi
+    storageClassName: local-nvme-scratch
+    moverSecurityContext:
+      runAsUser: 1001
+      runAsGroup: 1001
+      fsGroup: 1001
+      runAsNonRoot: true

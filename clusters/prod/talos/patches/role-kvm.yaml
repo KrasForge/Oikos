@@ -1,0 +1,11 @@
+# Nodes with hardware virtualisation: /dev/kvm for Kata, KubeVirt and Laplace.
+machine:
+  nodeLabels:
+    oikos.io/kvm: "true"
+  kernel:
+    modules:
+      - name: kvm
+      - name: vhost_vsock
+      - name: vhost_net
+      - name: dm_thin_pool
+      - name: dm_snapshot

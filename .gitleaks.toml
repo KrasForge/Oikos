@@ -1,0 +1,15 @@
+# Reviewed on 2026-12-22: none of these is a credential.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public signing-key fingerprints of package repositories"
+paths = ['''hosts/personal/roles/(developer_workstation|private_network)/defaults/main\.yml''']
+
+[[allowlists]]
+description = "Unsigned token in the test that proves such tokens are refused"
+paths = ['''policies/opa/modulo-edge/policy_test\.rego''']
+
+[[allowlists]]
+description = "NeuroNews-era placeholders (also under the old path in the history)"
+paths = ['''(legacy/noesis-neuronews|imported)/kubernetes/noesis/(fastapi/(configmap|ingress)|secrets/app-secrets|staging/api-deployment)\.yaml''']

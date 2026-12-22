@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: good-single-writer
+  namespace: noesis
+  labels: {app: good-single-writer, oikos.io/single-writer: "true"}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: good-single-writer}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: good-single-writer, oikos.io/single-writer: "true"}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/krasforge/noesis@sha256:4a1c6f4f6e9d2b8c7a5e3f1d0b9c8a7e6f5d4c3b2a1908f7e6d5c4b3a2918070
+          securityContext: {allowPrivilegeEscalation: false}

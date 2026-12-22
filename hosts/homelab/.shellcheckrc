@@ -1,0 +1,2 @@
+# The env file is chosen at run time; ssh commands expand locally on purpose; the drill checks its values.
+disable=SC1090,SC2029,SC2155

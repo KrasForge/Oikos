@@ -1,0 +1,79 @@
+# OPA with the edge policy (policies/opa/modulo-edge). tests/edge/e2e.sh proves it behind plain
+# Envoy; it is not attached to a Gateway route yet (see the open item in apps/modulo).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opa-ext-authz
+  namespace: envoy-gateway-system
+  labels:
+    app: opa-ext-authz
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: opa-ext-authz
+  template:
+    metadata:
+      labels:
+        app: opa-ext-authz
+    spec:
+      containers:
+      - name: opa
+        image: openpolicyagent/opa:1.23.3-envoy@sha256:cd0dbfddce4186590b5e405b7ae72b736d2182322be43989f1c715334cbd7db0
+        args:
+        - run
+        - --server
+        - --addr=:8181
+        - --config-file=/config/config.yaml
+        - --ignore=*_test.rego
+        - /policies
+        ports:
+        - containerPort: 9191
+          name: grpc
+        - containerPort: 8181
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /health?plugins
+            port: 8181
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 1000
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: config
+          mountPath: /config
+        - name: policies
+          mountPath: /policies
+      volumes:
+      - name: config
+        configMap:
+          name: opa-config
+      - name: policies
+        configMap:
+          name: opa-edge-policy
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opa-ext-authz
+  namespace: envoy-gateway-system
+spec:
+  selector:
+    app: opa-ext-authz
+  ports:
+  - name: grpc
+    port: 9191
+    targetPort: 9191
+    appProtocol: grpc

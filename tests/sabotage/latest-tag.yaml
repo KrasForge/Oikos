@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sabotage-latest-tag
+  namespace: noesis
+  labels: {app: sabotage-latest-tag}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sabotage-latest-tag}}
+  template:
+    metadata:
+      labels: {app: sabotage-latest-tag}
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/krasforge/noesis:latest
+          securityContext: {allowPrivilegeEscalation: false}

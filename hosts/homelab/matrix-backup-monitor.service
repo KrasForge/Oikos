@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify Matrix backup freshness and checksums
+After=matrix-backup-capture.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/Oikos/hosts/homelab/matrix-backup-monitor.sh
+

@@ -1,0 +1,119 @@
+# Laplace (OIKOS-020): the OS runs as a KubeVirt VM on a KVM node; gdbstub :1235 and laplace-mcp
+# :1236 are reachable only from Techne/Praxis (policies/cilium/laplace). The nightly job runs
+# `make selftest` with /dev/kvm from the KubeVirt device plugin, never privileged.
+# Pod Security is `privileged` only because of KubeVirt's virt-launcher; Kyverno still applies
+# (one named exception).
+# Open: no runner or disk image is published yet; the job is suspended and the VM is manual.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: laplace
+  labels:
+    oikos.io/mesh: mtls
+    oikos.io/tier: apps
+    pod-security.kubernetes.io/enforce: privileged
+
+---
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: laplace
+  namespace: laplace
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  runStrategy: Manual
+  template:
+    metadata:
+      labels:
+        app: laplace
+    spec:
+      nodeSelector:
+        oikos.io/kvm: 'true'
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+          - name: boot
+            disk:
+              bus: virtio
+      volumes:
+      - name: boot
+        containerDisk:
+          image: ghcr.io/krasforge/laplace-disk@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: laplace
+  namespace: laplace
+spec:
+  selector:
+    app: laplace
+  ports:
+  - name: gdbstub
+    port: 1235
+    targetPort: 1235
+  - name: mcp
+    port: 1236
+    targetPort: 1236
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: laplace-selftest
+  namespace: laplace
+spec:
+  suspend: true
+  schedule: 40 2 * * *
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 7200
+      template:
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: selftest
+            image: ghcr.io/krasforge/laplace-runner
+            args:
+            - make
+            - selftest
+            resources:
+              requests:
+                cpu: '1'
+                memory: 3Gi
+                devices.kubevirt.io/kvm: '1'
+              limits:
+                memory: 3Gi
+                devices.kubevirt.io/kvm: '1'
+            securityContext:
+              allowPrivilegeEscalation: false
+              runAsNonRoot: true
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: tmp
+            emptyDir: {}
+          nodeSelector:
+            oikos.io/kvm: 'true'
+          restartPolicy: Never

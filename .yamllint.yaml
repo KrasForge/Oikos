@@ -1,0 +1,17 @@
+extends: default
+ignore: |
+  legacy/
+  .cache/
+  .terraform/
+  apps/modulo/plugin-chart/templates/
+  infrastructure/30-identity-gateway/keycloak/
+  infrastructure/60-observability-dr/monitoring/
+rules:
+  line-length: disable
+  document-start: disable
+  truthy: {check-keys: false}
+  comments: {min-spaces-from-content: 1}
+  comments-indentation: disable
+  indentation: {indent-sequences: whatever}
+  braces: {max-spaces-inside: 1}
+  empty-lines: {max: 1}

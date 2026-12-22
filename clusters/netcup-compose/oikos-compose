@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs the single-server stack with the same files and env files as the live netcup host
+# (replaces /srv/knowledge/stack/modulo-compose). Usage: ./oikos-compose up -d backend
+set -Eeuo pipefail
+cd "$(dirname "$0")"
+env_dir=${OIKOS_ENV_DIR:-/srv/knowledge/stack/env}
+project=${OIKOS_COMPOSE_PROJECT:-modulo-oci}
+env_files=()
+for f in modulo.env recovered-modulo.env recovered-noesis.env; do
+  [[ -f $env_dir/$f ]] && env_files+=(--env-file "$env_dir/$f")
+done
+files=(-f compose.yml -f overrides/local.yml -f overrides/no-static-resources.yml -f overrides/netcup.yml)
+site=${OIKOS_SITE_FILE:-$env_dir/compose.site-zt.yml}
+[[ -f $site ]] && files+=(-f "$site")
+status=0
+docker compose -p "$project" "${env_files[@]}" "${files[@]}" "$@" || status=$?
+# noesis-intake-http and modulo-embed share the backend's network namespace: recreate them
+# whenever the backend may have been recreated.
+if ((status == 0)) && [[ ${1:-} == up ]] && printf '%s\n' "$@" | grep -qx backend; then
+  docker compose -p "$project" "${env_files[@]}" "${files[@]}" up -d --no-deps --force-recreate noesis-intake-http modulo-embed
+fi
+exit "$status"

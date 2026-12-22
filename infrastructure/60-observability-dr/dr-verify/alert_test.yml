@@ -1,0 +1,14 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1h
+tests:
+  - interval: 1h
+    input_series:
+      - series: oikos_dr_verified_timestamp_seconds
+        values: '0x240'
+    alert_rule_test:
+      - {eval_time: 100h, alertname: OikosDrVerificationStale, exp_alerts: []}
+      - eval_time: 220h
+        alertname: OikosDrVerificationStale
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: No verified restore in 8 days, description: "The weekly dr-verify job has not proven a backup restorable (OIKOS-INV-05)."}

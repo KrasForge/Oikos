@@ -1,0 +1,11 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Values
+metadata:
+  name: namespaces
+namespaceSelector:
+  - {name: praxis, labels: {kubernetes.io/metadata.name: praxis}}
+  - {name: noesis, labels: {kubernetes.io/metadata.name: noesis}}
+  - {name: metron, labels: {kubernetes.io/metadata.name: metron}}
+  - {name: techne, labels: {kubernetes.io/metadata.name: techne}}
+  - {name: laplace, labels: {kubernetes.io/metadata.name: laplace}}
+  - {name: modulo, labels: {kubernetes.io/metadata.name: modulo}}

@@ -1,0 +1,72 @@
+# Netcup server layer (was compose.dev.yml on the server, 2026-11-06). Loaded after compose.yml and
+# overrides/local.yml by ./oikos-compose. Rootless Docker; host ports bound to 127.0.0.1 only.
+# Host-specific entries (extra_hosts for the CalDAV server, extra site names) go in the site file
+# named by OIKOS_SITE_FILE, which stays on the host.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:8080:80"
+    mem_limit: 128m
+  db:
+    mem_limit: 768m
+  keycloak:
+    mem_limit: 1280m
+    environment:
+      JAVA_OPTS_KC_HEAP: "-XX:InitialRAMPercentage=30 -XX:MaxRAMPercentage=65"
+  backend:
+    mem_limit: 2560m  # 1 GB heap + ~550 MB native was OOM-killed at 1536m
+    volumes:
+      # Local attachment storage (was inside an anonymous /tmp volume on the original host)
+      - modulo_uploads:/tmp/modulo-uploads
+      # Noesis intake bridge credentials (Modulo user id -> Noesis bearer token), owner springuser, 0600
+      - ${MODULO_SECRETS_DIR:-/srv/knowledge/stack/modulo/deploy/oci/secrets}/noesis-intake-backend.json:/run/secrets/noesis-intake-users.json:ro
+    environment:
+      JAVA_OPTS: "-XX:+UseContainerSupport -Xms256m -Xmx1024m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom"
+      # Server-side CalDAV sync to a server on the private network (caldav-sync plugin)
+      MODULO_REMOTE_ALLOW_PRIVATE_NETWORKS: "true"
+      # Noesis intake (2026-11-22): Knowledge Engine MCP over HTTP in the backend network namespace (loopback only)
+      NOESIS_INTAKE_MCP_URL: "http://127.0.0.1:8100/mcp"
+      NOESIS_INTAKE_CREDENTIALS_FILE: /run/secrets/noesis-intake-users.json
+      MODULO_REMOTE_CREDENTIAL_KEY: ${MODULO_REMOTE_CREDENTIAL_KEY:?set in env/modulo.env}
+  praxis:
+    mem_limit: 256m
+  # Noesis Knowledge Engine MCP for Modulos intake bridge. Shares the backends network namespace so the
+  # bridge reaches it on loopback; authenticated by a private token map; same warehouse as the stdio MCPs.
+  # Recreate it whenever the backend container is recreated (modulo-compose does this automatically).
+  noesis-intake-http:
+    image: noesis-mcp-runner:24.04
+    user: "0:0"
+    network_mode: "service:backend"
+    depends_on: [backend]
+    restart: unless-stopped
+    mem_limit: 1536m
+    volumes:
+      - ${NOESIS_MCP_DIR:-/srv/knowledge/noesis-mcp}:/srv/noesis-mcp
+    command:
+      - sh
+      - -c
+      - >-
+        . /srv/noesis-mcp/common-stdio.env;
+        unset NOESIS_MCP_PRINCIPAL NOESIS_MCP_SCOPES;
+        export NOESIS_MCP_TRANSPORT=http NOESIS_MCP_HTTP_HOST=127.0.0.1 NOESIS_MCP_HTTP_PORT=8100
+        NOESIS_MCP_AUTH_TOKENS_FILE=/srv/noesis-mcp/secrets/modulo-intake-tokens.json;
+        cd /srv/noesis-mcp/app && exec /srv/noesis-mcp/venv/bin/python tools/knowledge_engine_mcp/server.py
+  # Multilingual sentence embeddings for cross-lingual feed deduplication (2026-11-23). Shares the backends
+  # network namespace (loopback 127.0.0.1:8110, like noesis-intake-http); model from the Noesis HF cache, offline.
+  modulo-embed:
+    image: noesis-mcp-runner:24.04
+    user: "0:0"
+    network_mode: "service:backend"
+    depends_on: [backend]
+    restart: unless-stopped
+    mem_limit: 1536m
+    environment:
+      HF_HOME: /srv/noesis-mcp/models-cache
+      HF_HUB_OFFLINE: "1"
+      MODULO_EMBED_THREADS: "2"
+    volumes:
+      - ${NOESIS_MCP_DIR:-/srv/knowledge/noesis-mcp}:/srv/noesis-mcp
+      - ${OIKOS_STATE_DIR:-/srv/knowledge/stack}/embed:/srv/embed:ro
+    command: ["/srv/noesis-mcp/venv/bin/python", "/srv/embed/server.py"]
+volumes:
+  modulo_uploads:

@@ -1,0 +1,29 @@
+#!/bin/bash
+# finance-alerts: daily check of the finance record, new alerts go to ntfy (see README.md).
+set -euo pipefail
+umask 077
+DIR=/usr/local/lib/finance-alerts STATE=/var/lib/finance-alerts
+NODE_IMAGE=node:22.22.2-alpine@sha256:8ea2348b068a9544dae7317b4f3aafcdc032df1647bb7d768a05a5cad1a7683f
+NTFY=${NTFY_URL:?set NTFY_URL in /etc/default/finance-alerts}
+SERVICE_USER=${MODULO_SERVICE_USER:?set MODULO_SERVICE_USER in /etc/default/finance-alerts}
+DOCKER=(runuser -u "$SERVICE_USER" -- env DOCKER_HOST="unix:///run/user/$(id -u "$SERVICE_USER")/docker.sock" docker)
+cd /; mkdir -p "$STATE"; touch "$STATE/sent"
+exec 9>"$STATE/lock"; flock -n 9 || exit 75
+
+# shellcheck disable=SC2016 # POSTGRES_USER expands inside the database container
+record=$("${DOCKER[@]}" exec "${MODULO_DB_CONTAINER:-modulo-db-1}" sh -c 'psql -U "$POSTGRES_USER" -d modulodb -At -v ON_ERROR_STOP=1 -c "select value from plugin_state where namespace = '"'workspace-finance'"' and state_key = '"'data'"' and not deleted"')
+[[ -n $record ]] || { echo "no finance record"; exit 0; }
+# The check itself gets no network, no disk and no privileges: record in, alerts without amounts out.
+result=$(printf '%s' "$record" | "${DOCKER[@]}" run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 256m \
+  -v "$DIR/check.cjs:/check.cjs:ro" "$NODE_IMAGE" node /check.cjs "$(TZ=Europe/Berlin date +%F)")
+unset record
+[[ $(jq -r .encrypted <<<"$result") == false ]] || { echo "record is encrypted; alerts only show in Modulo"; exit 0; }
+
+fresh=$(jq -c --rawfile sent "$STATE/sent" '($sent | split("\n")) as $done | [.alerts[] | select(.id as $id | $done | index($id) | not)]' <<<"$result")
+count=$(jq length <<<"$fresh")
+echo "$(jq '.alerts | length' <<<"$result") alerts, $count new"
+(( count )) || exit 0
+priority=default; jq -e 'any(.severity == "high")' <<<"$fresh" >/dev/null && priority=high
+jq -r '.[].push' <<<"$fresh" | curl -fsS --max-time 20 -H "Title: Modulo Money: $count new" -H "Priority: $priority" -H "Tags: moneybag" --data-binary @- "$NTFY" >/dev/null
+# Remember only after delivery, so a failed send is tried again tomorrow.
+jq -r '.[].id' <<<"$fresh" >> "$STATE/sent"

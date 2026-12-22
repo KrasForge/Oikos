@@ -1,0 +1,21 @@
+# Wave 5: KubeVirt for Laplace runners. VMs only on oikos.io/kvm=true nodes (/dev/kvm).
+apiVersion: kubevirt.io/v1
+kind: KubeVirt
+metadata:
+  name: kubevirt
+  namespace: kubevirt
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  configuration:
+    developerConfiguration:
+      featureGates: []
+  workloads:
+    nodePlacement:
+      nodeSelector:
+        oikos.io/kvm: 'true'
+  infra:
+    nodePlacement:
+      nodeSelector:
+        oikos.io/role: core

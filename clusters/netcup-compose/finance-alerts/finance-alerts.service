@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the Modulo finance record and send new alerts
+Wants=network-online.target
+After=network-online.target
+OnFailure=ntfy-notify@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/default/finance-alerts
+ExecStart=/usr/local/sbin/finance-alerts
+TimeoutStartSec=10min

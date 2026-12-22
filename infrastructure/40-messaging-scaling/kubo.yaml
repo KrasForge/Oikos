@@ -1,0 +1,75 @@
+# Kubo (IPFS) pinning node for Modulo and Noesis bundles. API cluster-internal only; egress
+# limited by policies/cilium.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kubo
+  namespace: ipfs
+  labels:
+    app: kubo
+    oikos.io/single-writer: 'true'
+spec:
+  replicas: 1
+  serviceName: kubo
+  selector:
+    matchLabels:
+      app: kubo
+  template:
+    metadata:
+      labels:
+        app: kubo
+        oikos.io/single-writer: 'true'
+    spec:
+      containers:
+      - name: kubo
+        image: ipfs/kubo:v0.38.1
+        env:
+        - name: IPFS_PROFILE
+          value: server
+        ports:
+        - containerPort: 5001
+          name: api
+        - containerPort: 8080
+          name: gateway
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1000
+        volumeMounts:
+        - name: data
+          mountPath: /data/ipfs
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      storageClassName: local-nvme
+      resources:
+        requests:
+          storage: 50Gi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubo
+  namespace: ipfs
+spec:
+  selector:
+    app: kubo
+  ports:
+  - name: api
+    port: 5001
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ipfs

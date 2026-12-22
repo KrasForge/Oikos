@@ -1,0 +1,204 @@
+# Suite applications, waves 10-12. Argo Rollouts owns the canary weights of the Modulo route.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-praxis
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '10'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/praxis
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: praxis
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-noesis
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '10'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/noesis
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: noesis
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-metron
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '10'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/metron
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: metron
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-techne
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '11'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/techne
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: techne
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-laplace
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '11'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/laplace
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: laplace
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-modulo
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '12'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/modulo
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: modulo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  ignoreDifferences:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: modulo
+    jqPathExpressions:
+    - .spec.rules[].backendRefs[].weight
