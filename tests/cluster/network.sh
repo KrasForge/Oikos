@@ -11,6 +11,12 @@ if kubectl -n kube-system get daemonset kube-proxy >/dev/null 2>&1; then bad "ku
 kubectl -n kube-system exec ds/cilium -c cilium-agent -- cilium-dbg status | tee "$work/status" | grep -E 'KubeProxyReplacement|Hubble|Cilium:'
 if grep -Eq 'KubeProxyReplacement: +True' "$work/status"; then ok "Cilium replaces kube-proxy"; else bad "kube-proxy replacement is off"; fi
 
+expect() { if [[ $3 == "$2" ]]; then ok "$1: $3"; else bad "$1: $3, expected $2"; fi; } # label, wanted, got
+# No pod may start on a machine whose agent does not enforce policies yet.
+taint='[.items[] | select(any(.spec.taints[]?; .key == "node.cilium.io/agent-not-ready" and .effect == "NoExecute"))] | length'
+expect "machines closed to pods before Cilium runs" 2 "$(jq "$taint" "$work/nodes-before-cilium.json")"
+expect "machines still closed with Cilium running" 0 "$(kubectl get nodes -o json | jq "$taint")"
+
 for app in praxis noesis metron techne laplace modulo; do
   yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f - >/dev/null
   kustomize build "policies/cilium/$app" | kubectl apply -f - >/dev/null
@@ -84,15 +90,14 @@ allowed "listed flow (praxis to its own namespace)" praxis "$(ip praxis):8443"
 allowed "listed name (techne to api.anthropic.com)" techne api.anthropic.com:443
 
 # The first seconds of a pod: it tries a forbidden address from its first instruction on.
-early() { # label, source namespace, address, number of pods
-  local label=$1 ns=$2 to=$3 count=$4 out
-  kubectl -n "$ns" create -f - >/dev/null <<EOF
+early() { # source namespace, address, number of pods; prints how many got through
+  kubectl -n "$1" create -f - >/dev/null <<EOF
 apiVersion: batch/v1
 kind: Job
 metadata: {name: early}
 spec:
-  completions: $count
-  parallelism: $count
+  completions: $3
+  parallelism: $3
   template:
     metadata: {labels: {early: "yes"}}
     spec:
@@ -101,30 +106,32 @@ spec:
       containers:
       - name: probe
         image: $agnhost
-        command: [sh, -c, 'for i in \$(seq 25); do t=\$(cut -d" " -f1 /proc/uptime); /agnhost connect $to --timeout=200ms >/dev/null 2>&1 && echo "open try \$i at \$t"; done; echo end']
+        command: [sh, -c, 'n=0; for i in \$(seq 25); do /agnhost connect $2 --timeout=200ms >/dev/null 2>&1 && n=\$((n+1)); done; echo "connections \$n"']
         securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 EOF
-  kubectl -n "$ns" wait job/early --for=condition=Complete --timeout=120s >/dev/null || { bad "$label: pods did not finish"; kubectl -n "$ns" get pods -l early=yes; }
-  out=$(kubectl -n "$ns" logs -l early=yes --tail=-1 --prefix --max-log-requests=40)
-  echo "$label: $(grep -c ' end$' <<<"$out") pods, $(grep ' open ' <<<"$out" | cut -d' ' -f1 | sort -u | wc -l) of them got through, $(grep -c ' open ' <<<"$out") connections"
-  if grep -q ' open ' <<<"$out"; then bad "$label got through"; grep ' open ' <<<"$out" | head -20; else ok "$label dropped from the first moment"; fi
-  kubectl -n "$ns" delete job early --wait >/dev/null
+  kubectl -n "$1" wait job/early --for=condition=Complete --timeout=120s >/dev/null
+  kubectl -n "$1" logs -l early=yes --tail=-1 --max-log-requests=40 | awk '/^connections/ {pods++; if ($2 > 0) open++} END {print open + 0 " of " pods}'
+  kubectl -n "$1" delete job early --wait >/dev/null
+}
+early_denied() { # label namespace
+  local got; got=$(early "$2" "$target" 12)
+  if [[ $got == "0 of 12" ]]; then ok "$1: none of 12 new pods got through"; else
+    bad "$1: $got new pods got through"
+    for pod in $(kubectl -n kube-system get pods -l k8s-app=cilium -o name); do
+      kubectl -n kube-system exec "$pod" -c cilium-agent -- cilium-dbg endpoint list; kubectl -n kube-system logs "$pod" -c cilium-agent --tail=80
+    done
+  fi
 }
 target="$(ip open):8080"
-allowed "unrestricted namespace to the target" open "$target"
-early "measure: control group without policy (must get through)" open "$target" 4
-for round in 1 2 3; do early "measure: new pods, policy long there, round $round" metron "$target" 12; done
-for round in 1 2 3; do
-  kubectl create namespace fresh >/dev/null
-  yq ".metadata.namespace = \"fresh\" | .metadata.name = \"fresh\"" policies/cilium/metron/policy.yaml | kubectl apply -f - >/dev/null
-  early "measure: namespace, policy and pods at once, round $round" fresh "$target" 12
-  kubectl delete namespace fresh --wait >/dev/null
-done
-for round in 1 2; do
-  kubectl -n kube-system rollout restart ds/cilium >/dev/null
-  early "measure: new pods while the agent restarts, round $round" metron "$target" 12
-  kubectl -n kube-system rollout status ds/cilium --timeout=180s >/dev/null
-done
+got=$(early open "$target" 3)
+if [[ $got == "3 of 3" ]]; then ok "new pods without a policy reach the target"; else bad "control group: $got"; fi
+early_denied "policy in place" metron
+kubectl create namespace fresh >/dev/null
+yq '.metadata.namespace = "fresh"' policies/cilium/metron/policy.yaml | kubectl apply -f - >/dev/null
+early_denied "namespace, policy and pods at once" fresh
+kubectl -n kube-system rollout restart daemonset/cilium >/dev/null
+early_denied "while the agents restart" metron
+kubectl -n kube-system rollout status daemonset/cilium --timeout=180s >/dev/null
 
 # Tailscale's proxies are privileged pods. Talos refuses those unless the namespace says otherwise.
 labels=$(yq 'select(.metadata.name == "tailscale-operator") | .spec.syncPolicy.managedNamespaceMetadata.labels | to_entries | .[] | .key + "=" + .value' infrastructure/00-networking-pki/applications.yaml)

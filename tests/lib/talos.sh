@@ -77,8 +77,10 @@ start_talos() {
   tofu_prod output -raw talosconfig > "$TALOSCONFIG"
   chmod 600 "$KUBECONFIG" "$TALOSCONFIG"
   timeout 600 bash -c 'until [[ $(kubectl get nodes -o name 2>/dev/null | wc -l) == 2 ]]; do sleep 5; done' || { echo "the nodes never registered"; return 1; }
+  kubectl get nodes -o json > "$work/nodes-before-cilium.json"
   install cilium
   kubectl wait node --all --for=condition=Ready --timeout=180s
+  kubectl -n kube-system rollout status daemonset/cilium --timeout=180s
 }
 
 # Runs a command in the host's namespaces, with the command from the cold-bootstrap runbook.

@@ -5,6 +5,13 @@ machine:
     user.max_user_namespaces: "65535"
   kubelet:
     defaultRuntimeSeccompProfileEnabled: true
+    extraConfig:
+      # Kubernetes calls a new machine ready before Cilium enforces policies on it. No pod may start
+      # there until Cilium removes this taint. Cilium's operator sets it again while the agent is down.
+      registerWithTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoExecute
   seccompProfiles:
     # Techne workers (seccompProfile Localhost profiles/oikos-bwrap.json): RuntimeDefault blocks the
     # namespace and mount calls Bubblewrap needs. This profile allows those and denies the
