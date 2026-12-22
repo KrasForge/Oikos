@@ -62,9 +62,13 @@ YAML
   if [[ ${CI:-} ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null; fi
 }
 
-allow_user_namespaces() { # kind hides the machine's DMI names with mounts on /sys; the kernel then refuses a fresh
-  # sysfs to a pod with its own user namespace. A Talos node has no such mounts.
-  docker exec "$cluster-control-plane" sh -c "awk '\$5 ~ \"/dmi/\" {print \$5}' /proc/self/mountinfo | xargs -rn1 umount"
+allow_user_namespaces() { # undoes how kind hides the machine's DMI names; a Talos node has nothing like it
+  local node=$cluster-control-plane
+  # The kernel refuses a fresh sysfs to a pod with its own user namespace while parts of /sys are covered,
+  docker exec "$node" sh -c "awk '\$5 ~ \"/dmi/\" {print \$5}' /proc/self/mountinfo | xargs -rn1 umount"
+  # and the root of such a pod may not run the hook that covers them again in every container.
+  docker exec "$node" cat /etc/containerd/cri-base.json | jq 'del(.hooks)' > "$work/cri-base.json"
+  docker exec -i "$node" sh -c 'cat > /etc/containerd/cri-base.json && systemctl restart containerd' < "$work/cri-base.json"
 }
 
 install_cilium() { # the chart, version and values of production; only the API server address is Talos' own
