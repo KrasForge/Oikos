@@ -15,6 +15,9 @@ spec:
   - fromEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: envoy-gateway-system
+    # k6 and ZAP, before a release.
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: release-gates
     toPorts:
     - ports:
       - port: '8080'
@@ -75,7 +78,7 @@ spec:
         k8s:io.kubernetes.pod.namespace: praxis
     toPorts:
     - ports:
-      - port: '8000'
+      - port: '8443'
         protocol: TCP
   - toEndpoints:
     - matchLabels:
@@ -83,6 +86,9 @@ spec:
     toPorts:
     - ports:
       - port: '8000'
+        protocol: TCP
+      # MCP
+      - port: '8443'
         protocol: TCP
   - toEndpoints:
     - matchLabels:

@@ -24,9 +24,9 @@ spec:
       ports:
         - port: {{ .Values.networkPolicy.egress.corePort }}
     - to:
-        - podSelector:
+        - namespaceSelector:
             matchLabels:
-              app: nats
+              kubernetes.io/metadata.name: nats
       ports:
         - port: {{ .Values.networkPolicy.egress.natsPort }}
     - ports:
