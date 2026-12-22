@@ -18,8 +18,8 @@ metadata:
   name: metron-state
   namespace: metron
 spec:
-  # Each snapshot is a full copy of its table. A table of 3 million rows takes some tens of megabytes
-  # and is kept for 90 days, so this is room for a few such tables that change every day.
+  # Each snapshot is a full copy of its table: 13 MB for the 3 million plain rows of the cluster test,
+  # more for rows of text. It stays for 90 days, so this is room for a few such tables that change daily.
   accessModes:
   - ReadWriteOnce
   storageClassName: local-nvme
