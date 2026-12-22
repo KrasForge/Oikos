@@ -181,8 +181,8 @@ cat "$work/stats"
 if python3 - "$work/stats" <<'PY'
 import re, sys
 text = open(sys.argv[1]).read()
-count = sum(map(int, re.findall(r"upstream_rq_completed: (\d+)", text)))
-p95 = [float(v) for v in re.findall(r"upstream_rq_time: .*?P95\([^,]*,([\d.]+)\)", text)]
+count = sum(map(int, re.findall(r"extauth/\d+\.upstream_rq_completed: (\d+)", text)))
+p95 = [float(v) for v in re.findall(r"extauth/\d+\.upstream_rq_time: .*?P95\([^,]*,([\d.]+)\)", text)]
 print(f"{count} decisions, p95 {p95} ms")
 sys.exit(not (count >= 5000 and p95 and max(p95) < 20))
 PY
@@ -195,8 +195,16 @@ opa_ip=$(kubectl -n envoy-gateway-system get pod -l app=opa-ext-authz -o jsonpat
 if docker exec edge-control-plane curl -s --max-time 5 "http://$opa_ip:8181/v1/policies" >/dev/null; then bad "OPA's API is open to the cluster"; else ok "OPA's API is closed to the cluster"; fi
 
 kubectl -n envoy-gateway-system scale deployment/opa-ext-authz --replicas=0 >/dev/null
-settled 403 /api/health
-expect "OPA gone, valid token"     403 "${bearer[@]}" /api/me
-expect "OPA gone, no token"        403 /api/me
+# Envoy Gateway answers 5xx itself once the Service has no endpoints; before, Envoy says 403.
+for _ in $(seq 30); do code=$(edge -o /dev/null -w '%{http_code}' /api/health || true); [[ $code != 200 ]] && break; sleep 2; done
+for _ in $(seq 20); do
+  for path in /api/health /api/me /ws; do
+    edge -o "$work/body" -D "$work/headers" -w '%{http_code}\n' "${bearer[@]}" "$path" >> "$work/closed" || true
+    if served backend; then echo "backend answered $path" >> "$work/closed"; fi
+  done
+  sleep 1
+done
+sort "$work/closed" | uniq -c
+if grep -qvE '^(403|500|503)$' "$work/closed"; then bad "without OPA something gets through"; else ok "without OPA nothing reaches the backend, not even with a valid token"; fi
 expect "OPA gone, static files"    200 /
 finish

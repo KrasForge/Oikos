@@ -21,6 +21,7 @@ notes, ids, lock, seen = {}, itertools.count(1), threading.Lock(), {}
 
 class Api(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    wbufsize = -1  # one packet per answer; two would wait 40 ms for an acknowledgement
 
     def reply(self, status, body=b"", kind="application/json"):
         if not isinstance(body, bytes):

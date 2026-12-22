@@ -36,7 +36,7 @@ if ! yq 'select(.metadata.name == "apps") | .spec.destinations[].namespace' clus
 fi
 
 # Argo CD reads the commit under test from GitHub, as in production.
-sync() { # stub image tag, destination port of the site: syncs once and prints the phase
+sync() { # stub image tag, kustomize patches: syncs once and prints the phase
   kubectl -n argocd delete application dast --ignore-not-found --wait >/dev/null
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: argoproj.io/v1alpha1
@@ -66,9 +66,9 @@ if [[ $phase == Succeeded ]]; then ok "clean site: sync succeeded after the scan
 sync site-leak
 if [[ $phase == Failed ]] && kubectl -n release-gates logs job/modulo-zap-baseline | grep -q '^HIGH 10062'; then ok "finding of high risk: sync failed"
 else bad "finding of high risk: sync $phase"; fi
-sync site-leak "[{target: {kind: ConfigMap, name: modulo-dast}, patch: '[{op: replace, path: /data/false-positives.tsv, value: \"10062\\t^http://site.release-gates.svc:8080(/.*)?\$\\ttest\"}]'}]"
+sync site-leak '[{target: {kind: ConfigMap, name: modulo-dast}, patch: "[{\"op\": \"replace\", \"path\": \"/data/false-positives.tsv\", \"value\": \"10062\\t^http://site.release-gates.svc:8080(/.*)?$\\ttest\"}]"}]'
 if [[ $phase == Succeeded ]] && kubectl -n release-gates logs job/modulo-zap-baseline | grep -q '^reviewed, not counted: 10062'; then ok "reviewed finding: sync succeeded"
 else bad "reviewed finding: sync $phase"; fi
-sync site "[{target: {kind: Service, name: site}, patch: '[{op: replace, path: /spec/ports/0/port, value: 9999}]'}]"
+sync site '[{target: {kind: Service, name: site}, patch: "[{\"op\": \"replace\", \"path\": \"/spec/ports/0/port\", \"value\": 9999}]"}]'
 if [[ $phase == Failed ]]; then ok "site not reachable: sync failed"; else bad "site not reachable: sync $phase"; fi
 finish

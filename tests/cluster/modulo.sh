@@ -13,11 +13,30 @@ local_nvme
   stub_image unmeasured --build-arg FAULT=unmeasured; stub_image leak --build-arg FAULT=leak; stub_image better; } & a=$!
 install_envoy_gateway & b=$!
 install argo-rollouts & c=$!
-# Metrics take the platform's way: pod annotations, Alloy with its real configuration, VictoriaMetrics.
-{ install victoria-metrics
-  kustomize build infrastructure/60-observability-dr | yq 'select(.kind == "ConfigMap" and .metadata.name == "alloy-config")' > "$work/alloy.yaml"
-  sed 's/^\( *\)targets    = discovery.relabel.pods.output/&\n\1scrape_interval = "5s"\n\1scrape_timeout = "4s"/' "$work/alloy.yaml" | kubectl apply -f -
-  install alloy; } & d=$!
+# VictoriaMetrics under its real name. It scrapes by the pod annotations and sets the labels that
+# the Alloy configuration sets on the platform (tests/cluster/observability.sh proves that one).
+{ metrics=$(yq 'select(.metadata.name == "victoria-metrics") | .spec.source' infrastructure/60-observability-dr/applications.yaml)
+  yq '.helm.valuesObject' <<<"$metrics" > "$work/metrics.yaml"
+  cat > "$work/scrape.yaml" <<'YAML'
+server:
+  scrape:
+    enabled: true
+    config:
+      global: {scrape_interval: 5s}
+      scrape_configs:
+        - job_name: pods
+          kubernetes_sd_configs: [{role: pod}]
+          relabel_configs:
+            - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape], regex: "true", action: keep}
+            - {source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port], separator: ":", target_label: __address__}
+            - {source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path], regex: (.+), target_label: __metrics_path__}
+            - {source_labels: [__meta_kubernetes_namespace], target_label: namespace}
+            - {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+            - {source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash], target_label: rollouts_pod_template_hash}
+YAML
+  helm install victoria-metrics "$(yq .chart <<<"$metrics")" --repo "$(yq .repoURL <<<"$metrics")" --version "$(yq .targetRevision <<<"$metrics")" \
+    --namespace observability --create-namespace -f "$work/metrics.yaml" -f "$work/scrape.yaml" --wait --timeout 6m >/dev/null
+  echo "installed victoria-metrics"; } & d=$!
 wait "$a"; wait "$b"; wait "$c"; wait "$d"
 stub_idp
 deploy_edge

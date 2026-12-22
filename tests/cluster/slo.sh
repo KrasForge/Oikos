@@ -7,7 +7,12 @@ source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/edge.sh"
 start_kind slo
 { stub_image good; stub_image slow --build-arg FAULT=slow; stub_image errors --build-arg FAULT=errors; } & a=$!
-install k6-operator & b=$!
+# install() creates the namespace, and so does this chart unless told not to; Argo CD copes with both.
+{ operator=$(yq 'select(.metadata.name == "k6-operator") | .spec' infrastructure/60-observability-dr/applications.yaml)
+  yq '.source.helm.valuesObject // {}' <<<"$operator" > "$work/k6-operator.yaml"
+  helm install k6-operator k6-operator --repo "$(yq .source.repoURL <<<"$operator")" --version "$(yq .source.targetRevision <<<"$operator")" \
+    --namespace "$(yq .destination.namespace <<<"$operator")" --create-namespace -f "$work/k6-operator.yaml" --set namespace.create=false --wait --timeout 6m >/dev/null
+  echo "installed k6-operator"; } & b=$!
 wait "$a"; wait "$b"
 stub_idp
 deploy_release_gates
