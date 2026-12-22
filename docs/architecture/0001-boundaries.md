@@ -1,0 +1,22 @@
+# ADR 0001: What belongs in Oikos
+
+**Status:** accepted, 2026-12-21
+
+Oikos holds everything that deploys or operates an environment: cluster and server
+definitions, network, identity, storage, monitoring, backups, admission policy. Application
+repositories keep what builds their image and what their own offline development needs
+(local Compose files and the config those mount). Application CI never changes a cluster; it
+publishes a signed image, and Oikos takes the new digest through a pull request.
+
+## Decisions that differ from the roadmap
+
+| Roadmap | Here | Why |
+|---|---|---|
+| VolSync with Kopia | VolSync with restic | Upstream VolSync has no Kopia mover. Restic encrypts too and the Compose host already uses it. |
+| Kata through `kata-deploy` | Talos extension `siderolabs/kata-containers` | Talos' host is read-only; `kata-deploy` cannot install there. |
+| Zitadel | Keycloak operator | Modulo's realm, clients and theme already live in Keycloak. |
+| MCP and API ports 8100, 8150, 8443 | The ports the applications use (Praxis and Noesis: 8000) | The others do not exist yet. |
+| Chora, Morphe, Logos | No manifests | There are no such repositories yet. |
+
+`clusters/netcup-compose` is the environment that runs today. `clusters/prod` is the target
+and has never been deployed: it needs a machine with at least 16 cores and 64 GB of memory.

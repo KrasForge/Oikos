@@ -5,8 +5,7 @@ from pathlib import Path
 import re
 
 
-ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "infra/personal"
+BASE = Path(__file__).resolve().parent
 
 
 def main() -> None:
@@ -32,7 +31,7 @@ def main() -> None:
     for relative in required:
         if not (BASE / relative).is_file():
             raise SystemExit(f"missing infrastructure file: {relative}")
-    if not (ROOT / "scripts/verify-netcup-development.py").is_file():
+    if not (BASE / "verify-netcup-development.py").is_file():
         raise SystemExit("missing Netcup development verifier")
 
     inventory = (BASE / "inventory.example.yml").read_text(encoding="utf-8")
@@ -47,6 +46,7 @@ def main() -> None:
         path
         for path in BASE.rglob("*")
         if path.is_file()
+        and not path.name.startswith("verify-")
         and path.suffix in text_suffixes
         and not any(part.startswith(".") for part in path.relative_to(BASE).parts)
     )

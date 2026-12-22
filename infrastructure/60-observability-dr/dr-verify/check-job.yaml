@@ -1,0 +1,22 @@
+# Template: verify.sh fills in IMAGE and APP.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: check-APP}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: check
+          image: "IMAGE"
+          command: [python, /check/check_data.py]
+          volumeMounts:
+            - {name: data, mountPath: /restore}
+            - {name: check, mountPath: /check}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: APP-data}
+        - name: check
+          configMap: {name: dr-verify-check}

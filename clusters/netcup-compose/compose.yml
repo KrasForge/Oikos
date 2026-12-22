@@ -187,7 +187,6 @@ services:
     networks:
       - internal
 
-
   noesis:
     image: ${NOESIS_IMAGE:-modulo-oci-noesis}
     build:

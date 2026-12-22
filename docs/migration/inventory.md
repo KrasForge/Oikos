@@ -24,6 +24,11 @@ working without Oikos (OIKOS-INV-06).
 | `infra/personal/` | `hosts/personal/` | Ansible for the owner's workstations and servers. |
 | `monitoring/` | `infrastructure/60-observability-dr/monitoring/` | Alert rules (with promtool tests), dashboards; Modulo keeps the dev Prometheus/Grafana/Loki config in `dev/monitoring/`. |
 | `tools/docker_mcp/` | `tools/ops-mcp/legacy-docker-mcp/` | To be replaced by `ops-mcp` (OIKOS-022). |
+| `scripts/*-monitor*`, `scripts/*-backup-capture*`, `scripts/*-drill*`, `scripts/homelab.env.example` | `hosts/homelab/` | Home-network monitors and backup captures (systemd user timers). |
+| `scripts/verify-{personal-infra,netcup-development,workstation-bootstrap}.py` | `hosts/personal/` | Host checks. |
+| `scripts/verify-noesis-lifecycle.py` | `clusters/netcup-compose/tests/` | Backup contract. |
+| `scripts/{deploy,test}-marketplace-*.mjs` | `apps/modulo/marketplace/` | Installs an approved plugin release with the plugin chart. |
+| `scripts/backup-manager.sh`, `scripts/state-backup.sh`, `database/backups/` | stay | Exercised by Modulo's own database tests. |
 | `Dockerfile`s, `docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.backup.yml` | stay | Build and local inner loop. |
 
 ## Noesis
@@ -37,7 +42,7 @@ working without Oikos (OIKOS-INV-06).
 ## Praxis
 
 `deploy/oci/Dockerfile` stays (image build). The server builds Praxis with
-`clusters/netcup-compose/praxis.Dockerfile`, now in Oikos.
+the same Dockerfile (an older copy on the server was not taken over).
 
 ## Metron, Techne, Laplace, Charta
 

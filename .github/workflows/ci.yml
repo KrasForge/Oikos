@@ -1,0 +1,42 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-edge, test-kind]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: python3 -c 'import yaml' || pip install --user pyyaml==6.0.3
+      - run: make ${{ matrix.target }}
+  restore-drill:
+    name: Compose restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: clusters/netcup-compose/tests/restore-drill-integration.sh
+  secrets:
+    name: No plaintext secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --no-banner

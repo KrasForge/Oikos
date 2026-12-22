@@ -1,0 +1,7 @@
+[Unit]
+Description=Home network reachability probe
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/Oikos/hosts/homelab/home-network-monitor.sh

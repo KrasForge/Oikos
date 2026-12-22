@@ -1,0 +1,7 @@
+.cache/
+.terraform/
+*.tfstate*
+terraform.tfvars
+.env
+__pycache__/
+secrets.dec.yaml

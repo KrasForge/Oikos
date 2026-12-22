@@ -1,0 +1,158 @@
+# Techne workers (OIKOS-017): `praxis-harness serve` in a user-namespaced pod (hostUsers: false)
+# with the bwrap seccomp profile, so Bubblewrap can nest namespaces without privileges. 120 s
+# grace lets a lease drain on SIGTERM.
+# Open: the repository has no Dockerfile (replicas stay 0 until an image exists); KEDA scaling
+# needs a queue metric Praxis does not export yet (praxis_dispatch_queue_pending); the Noesis
+# MCP server is not reachable over the API port yet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: techne
+  labels:
+    oikos.io/mesh: mtls
+    oikos.io/tier: apps
+    pod-security.kubernetes.io/enforce: restricted
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: techne-worker
+  namespace: techne
+data:
+  worker.toml: |
+    worker_id = "harness-k8s"
+    data_dir = "/var/lib/praxis-harness"
+    registry_url = "http://praxis.praxis.svc:8000"
+    registry_token_env = "PRAXIS_HARNESS_REGISTRY_TOKEN"
+    kernel_token_env = "PRAXIS_HARNESS_KERNEL_TOKEN"
+    capacity = 1
+    heartbeat_seconds = 5
+    lease_seconds = 30
+    default_model = "anthropic/claude-sonnet-5-5"
+
+    [server]
+    host = "0.0.0.0"
+    port = 8710
+
+    [providers.anthropic]
+    kind = "anthropic"
+    api_key_env = "ANTHROPIC_API_KEY"
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: techne
+  namespace: techne
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: techne
+  data:
+  - secretKey: PRAXIS_HARNESS_REGISTRY_TOKEN
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_HARNESS_REGISTRY_TOKEN
+  - secretKey: PRAXIS_HARNESS_KERNEL_TOKEN
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_HARNESS_KERNEL_TOKEN
+  - secretKey: ANTHROPIC_API_KEY
+    remoteRef:
+      key: apis/anthropic
+      property: ANTHROPIC_API_KEY
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: techne-worker
+  namespace: techne
+  labels:
+    app: techne-worker
+    oikos.io/sandbox: bwrap
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: techne-worker
+  template:
+    metadata:
+      labels:
+        app: techne-worker
+        oikos.io/sandbox: bwrap
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: worker
+        image: ghcr.io/krasforge/techne
+        args:
+        - praxis-harness
+        - serve
+        - --config
+        - /etc/techne/worker.toml
+        ports:
+        - containerPort: 8710
+          name: http
+        envFrom:
+        - secretRef:
+            name: techne
+        resources:
+          requests:
+            cpu: 500m
+            memory: 2Gi
+          limits:
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: Localhost
+            localhostProfile: oikos/bwrap.json
+        volumeMounts:
+        - name: config
+          mountPath: /etc/techne
+        - name: data
+          mountPath: /var/lib/praxis-harness
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        configMap:
+          name: techne-worker
+      - name: data
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+      hostUsers: false
+      terminationGracePeriodSeconds: 120
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: techne-worker
+  namespace: techne
+spec:
+  selector:
+    app: techne-worker
+  ports:
+  - name: kernel
+    port: 8710
+    targetPort: 8710

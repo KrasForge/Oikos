@@ -1,0 +1,591 @@
+# Modulo (OIKOS-021): CNPG PostgreSQL (2 instances, pgvector, WAL to Garage via the barman
+# plugin), backend as an Argo Rollouts canary 10% -> 50% -> 100% gated on 5xx < 1% and p95
+# read < 180 ms / write < 450 ms, frontend, public route with JWT verification at the gateway.
+# Third-party gRPC plugins run under runtimeClassName kata-clh (plugin-chart-apps/). Uploads sit
+# on one RWO volume, so backend pods share a node.
+# Open: OPA ext_authz on this route needs the verified JWT payload forwarded into the
+# ext_authz metadata context, which Envoy Gateway does not expose yet; until then the
+# backend's own JWT checks enforce authorization (as on the Compose host).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: modulo
+  labels:
+    oikos.io/mesh: mtls
+    oikos.io/tier: apps
+    pod-security.kubernetes.io/enforce: restricted
+    oikos.io/public: 'true'
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: modulo
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: modulo
+  data:
+  - secretKey: MODULO_SECURITY_JWT_SECRET
+    remoteRef:
+      key: apis/modulo
+      property: MODULO_SECURITY_JWT_SECRET
+  - secretKey: MODULO_SECURITY_API_KEY
+    remoteRef:
+      key: apis/modulo
+      property: MODULO_SECURITY_API_KEY
+  - secretKey: MODULO_SECURITY_ENCRYPTION_KEY
+    remoteRef:
+      key: apis/modulo
+      property: MODULO_SECURITY_ENCRYPTION_KEY
+  - secretKey: MODULO_REMOTE_CREDENTIAL_KEY
+    remoteRef:
+      key: apis/modulo
+      property: MODULO_REMOTE_CREDENTIAL_KEY
+  - secretKey: PRAXIS_API_TOKEN
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_API_TOKEN
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: modulo-db-s3
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: modulo-db-s3
+  data:
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-cnpg
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-cnpg
+      property: secret_key
+
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: modulo-db-store
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://cnpg-wal/modulo
+    endpointURL: http://garage.garage:3900
+    s3Credentials:
+      accessKeyId:
+        name: modulo-db-s3
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: modulo-db-s3
+        key: AWS_SECRET_ACCESS_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: modulo-db
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.11-standard-trixie@sha256:ea1883e8c70b548894f5c244b9bea26f18026cb1d568a3e99d4f7c9b5c4b6e4a
+  primaryUpdateStrategy: unsupervised
+  storage:
+    size: 50Gi
+    storageClass: local-nvme
+  postgresql:
+    parameters:
+      max_connections: '200'
+  bootstrap:
+    initdb:
+      database: modulodb
+      owner: modulo
+      postInitApplicationSQL:
+      - CREATE EXTENSION IF NOT EXISTS vector
+  plugins:
+  - name: barman-cloud.cloudnative-pg.io
+    isWALArchiver: true
+    parameters:
+      barmanObjectName: modulo-db-store
+
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: modulo-db-daily
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  schedule: 0 15 2 * * *
+  cluster:
+    name: modulo-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: modulo-backend
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: modulo-backend
+  template:
+    metadata:
+      labels:
+        app: modulo-backend
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '8081'
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: backend
+        image: ghcr.io/krasforge/modulo-backend
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: docker
+        - name: SERVER_SERVLET_CONTEXT_PATH
+          value: /
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:postgresql://modulo-db-rw:5432/modulodb
+        - name: SPRING_DATASOURCE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: modulo-db-app
+              key: username
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: modulo-db-app
+              key: password
+        - name: MODULO_SECURITY_KEYCLOAK_ISSUER_URI
+          value: https://modulo.oikos.example/auth/realms/modulo
+        - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+          value: https://modulo.oikos.example/auth/realms/modulo
+        - name: MODULO_SECURITY_KEYCLOAK_JWK_SET_URI
+          value: http://keycloak-service.keycloak:8080/auth/realms/modulo/protocol/openid-connect/certs
+        - name: MODULO_SECURITY_RATE_LIMIT_REQUESTS_PER_MINUTE
+          value: '900'
+        - name: MODULO_SECURITY_RATE_LIMIT_BURST_CAPACITY
+          value: '900'
+        - name: NOESIS_BRIEF_URL
+          value: http://noesis.noesis.svc:8000
+        - name: MODULO_PRAXIS_ENABLED
+          value: 'true'
+        - name: MODULO_PRAXIS_URL
+          value: http://praxis.praxis.svc:8000
+        - name: MODULO_INTEGRATIONS_IPFS_ENABLED
+          value: 'false'
+        - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+          value: health,info,prometheus
+        - name: MODULO_UPLOAD_DIR
+          value: /uploads
+        - name: OTEL_SDK_DISABLED
+          value: 'false'
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://alloy.observability:4318
+        - name: JAVA_OPTS
+          value: -XX:+UseContainerSupport -XX:MaxRAMPercentage=60 -XX:+UseG1GC
+        envFrom:
+        - secretRef:
+            name: modulo
+        resources:
+          requests:
+            cpu: 500m
+            memory: 2Gi
+          limits:
+            memory: 2Gi
+        readinessProbe:
+          httpGet: &id001
+            path: /api/health
+            port: 8080
+        livenessProbe:
+          httpGet: *id001
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: uploads
+          mountPath: /uploads
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: uploads
+        persistentVolumeClaim:
+          claimName: modulo-uploads
+  strategy:
+    canary:
+      canaryService: modulo-backend-canary
+      stableService: modulo-backend
+      trafficRouting:
+        plugins:
+          argoproj-labs/gatewayAPI:
+            httpRoute: modulo
+            namespace: modulo
+      analysis:
+        templates:
+        - templateName: modulo-slo
+        startingStep: 2
+        args:
+        - name: canary-hash
+          valueFrom:
+            podTemplateHashValue: Latest
+      steps:
+      - setWeight: 10
+      - pause:
+          duration: 10m
+      - setWeight: 50
+      - pause:
+          duration: 10m
+      - setWeight: 100
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: modulo-slo
+  namespace: modulo
+spec:
+  args:
+  - name: canary-hash
+  metrics:
+  - name: error-rate
+    interval: 1m
+    failureLimit: 1
+    successCondition: len(result) == 0 || isNaN(result[0]) || result[0] < 0.01
+    provider:
+      prometheus:
+        address: http://victoria-metrics-victoria-metrics-single-server.observability:8428
+        query: sum(rate(http_server_requests_seconds_count{namespace="modulo",rollouts_pod_template_hash="{{args.canary-hash}}",status=~"5.."}[2m])) / sum(rate(http_server_requests_seconds_count{namespace="modulo",rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
+  - name: read-latency-p95
+    interval: 1m
+    failureLimit: 1
+    successCondition: len(result) == 0 || isNaN(result[0]) || result[0] < 0.18
+    provider:
+      prometheus:
+        address: http://victoria-metrics-victoria-metrics-single-server.observability:8428
+        query: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="modulo",rollouts_pod_template_hash="{{args.canary-hash}}",method="GET"}[5m])))
+  - name: write-latency-p95
+    interval: 1m
+    failureLimit: 1
+    successCondition: len(result) == 0 || isNaN(result[0]) || result[0] < 0.45
+    provider:
+      prometheus:
+        address: http://victoria-metrics-victoria-metrics-single-server.observability:8428
+        query: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="modulo",rollouts_pod_template_hash="{{args.canary-hash}}",method=~"POST|PUT|PATCH|DELETE"}[5m])))
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modulo-backend
+  namespace: modulo
+spec:
+  selector:
+    app: modulo-backend
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modulo-backend-canary
+  namespace: modulo
+spec:
+  selector:
+    app: modulo-backend
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modulo-frontend
+  namespace: modulo
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: modulo-frontend
+  template:
+    metadata:
+      labels:
+        app: modulo-frontend
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: frontend
+        image: ghcr.io/krasforge/modulo-frontend
+        ports:
+        - containerPort: 80
+          name: http
+        env:
+        - name: MODULO_OIDC_ISSUER
+          value: https://modulo.oikos.example/auth/realms/modulo
+        resources:
+          requests:
+            cpu: 50m
+            memory: 160Mi
+          limits:
+            memory: 160Mi
+        readinessProbe:
+          httpGet: &id001
+            path: /health
+            port: 80
+        livenessProbe:
+          httpGet: *id001
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modulo-frontend
+  namespace: modulo
+spec:
+  selector:
+    app: modulo-frontend
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: modulo
+  namespace: modulo
+spec:
+  parentRefs:
+  - name: public
+    namespace: envoy-gateway-system
+    sectionName: https
+  hostnames:
+  - modulo.oikos.example
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    - path:
+        type: PathPrefix
+        value: /ws
+    backendRefs:
+    - name: modulo-backend
+      port: 8080
+    - name: modulo-backend-canary
+      port: 8080
+      weight: 0
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /
+    backendRefs:
+    - name: modulo-frontend
+      port: 80
+
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: modulo-jwt
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '3'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: modulo
+  jwt:
+    optional: true
+    providers:
+    - name: keycloak
+      issuer: https://modulo.oikos.example/auth/realms/modulo
+      remoteJWKS:
+        uri: https://modulo.oikos.example/auth/realms/modulo/protocol/openid-connect/certs
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: modulo-uploads
+  namespace: modulo
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme
+  resources:
+    requests:
+      storage: 50Gi
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: modulo-restic
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: modulo-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-modulo
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-modulo
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: modulo-uploads
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  sourcePVC: modulo-uploads
+  trigger:
+    schedule: 25 * * * *
+  restic:
+    repository: modulo-restic
+    copyMethod: Snapshot
+    storageClassName: local-nvme
+    volumeSnapshotClassName: local-nvme
+    cacheCapacity: 2Gi
+    pruneIntervalDays: 7
+    retain:
+      hourly: 24
+      daily: 14
+      weekly: 8
+      monthly: 6
+    moverSecurityContext:
+      runAsUser: 1001
+      runAsGroup: 1001
+      fsGroup: 1001
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: modulo
+  annotations:
+    oikos.io/why: frontend/nginx.conf proxies to http://backend:8080 and does not start without the name
+spec:
+  selector:
+    app: modulo-backend
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080

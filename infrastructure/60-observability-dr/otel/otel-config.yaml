@@ -5,7 +5,7 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
-        
+
   # Receive logs from applications
   fluentforward:
     endpoint: 0.0.0.0:8006
@@ -14,7 +14,7 @@ processors:
   batch:
     timeout: 1s
     send_batch_size: 1024
-    
+
   # Add service metadata and correlation IDs
   attributes:
     actions:
@@ -27,12 +27,12 @@ processors:
       - key: environment
         from_attribute: deployment.environment
         action: upsert
-        
+
   # Add resource detection
   resourcedetection:
     detectors: [env, system]
     timeout: 2s
-    
+
   # Filter sensitive data
   filter/audit:
     traces:
@@ -44,7 +44,7 @@ processors:
         - 'IsMatch(body, ".*password.*")'
         - 'IsMatch(body, ".*secret.*")'
         - 'IsMatch(body, ".*token.*")'
-        
+
   # Generate span metrics for monitoring
   spanmetrics:
     metrics_exporter: prometheus
@@ -76,17 +76,17 @@ exporters:
     endpoint: jaeger:4317
     tls:
       insecure: true
-      
+
   # Prometheus for metrics
   prometheus:
     endpoint: "0.0.0.0:8889"
     const_labels:
       service: "otel-collector"
-      
+
   # OTLP HTTP for log aggregation to Loki
   otlphttp:
     endpoint: "http://loki:3100/otlp"
-    
+
   # Elasticsearch for searchable audit logs
   elasticsearch:
     endpoints: ["http://elasticsearch:9200"]
@@ -102,13 +102,13 @@ service:
       receivers: [otlp]
       processors: [resourcedetection, attributes, filter/audit, spanmetrics, batch]
       exporters: [otlp]
-      
+
     # Metrics pipeline for authorization monitoring
     metrics:
       receivers: [otlp]
       processors: [resourcedetection, attributes, batch]
       exporters: [prometheus]
-      
+
     # Logs pipeline for audit trail
     logs:
       receivers: [otlp, fluentforward]
@@ -117,13 +117,13 @@ service:
 
   # Extensions for health and monitoring
   extensions: [health_check, pprof, zpages]
-  
+
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
-    
+
   pprof:
     endpoint: 0.0.0.0:1777
-    
+
   zpages:
     endpoint: 0.0.0.0:55679

@@ -26,6 +26,6 @@ spec:
                     operator: AnyNotIn
                     value:
                       - "ghcr.io/krasforge/*"
-                      - "docker.io/library/postgres@*"
-                      - "ghcr.io/cloudnative-pg/postgresql@*"
-                      - "quay.io/keycloak/keycloak@*"
+                      # pods that operators start inside application namespaces
+                      - "ghcr.io/cloudnative-pg/*@sha256:*"
+                      - "quay.io/backube/volsync@sha256:*"

@@ -1,0 +1,5 @@
+# Talos Image Factory schematic (factory.talos.dev): the extensions every node carries.
+customization:
+  systemExtensions:
+    officialExtensions:
+      - siderolabs/kata-containers

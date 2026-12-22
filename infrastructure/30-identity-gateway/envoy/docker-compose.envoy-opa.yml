@@ -22,7 +22,7 @@ services:
       - "9191:9191"  # gRPC for Envoy
     volumes:
       - ../../../policies/opa/modulo-edge:/policies:ro
-    command: 
+    command:
       - "run"
       - "--server"
       - "--config-file=/policies/config.yaml"

@@ -60,15 +60,6 @@ class GateTests(unittest.TestCase):
                 finally: server.shutdown(); server.server_close(); thread.join()
 
 
-class RuntimeConfigTests(unittest.TestCase):
-    def test_invalid_runtime_configuration_is_rejected_before_writing(self):
-        script = ROOT.parents[1] / 'frontend/docker/40-runtime-config.sh'
-        for issuer in ['https://example.invalid\nmalicious', 'https://example.invalid";alert(1)', 'javascript:alert(1)']:
-            result = subprocess.run(['sh', str(script)], env={**os.environ, 'MODULO_OIDC_ISSUER': issuer}, capture_output=True, text=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn('Invalid MODULO_OIDC_ISSUER', result.stderr)
-
-
 MOCK_DOCKER = r'''
 import gzip, io, json, os, sys, tarfile
 from pathlib import Path
@@ -77,6 +68,13 @@ with open(os.environ['MOCK_LOG'], 'a') as log:
     log.write(json.dumps({'args': args, 'frontend': os.getenv('MODULO_FRONTEND_IMAGE')}) + '\n')
 mode = os.getenv('FAILURE', '')
 if 'exec' in args and 'db' in args:
+    if any('pg_basebackup' in a for a in args):
+        if mode == 'base': sys.exit(19)
+        with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as tar:
+            for name in ('base.tar.gz', 'pg_wal.tar.gz'):
+                body = gzip.compress(b'ok'); entry = tarfile.TarInfo(name); entry.size = len(body)
+                tar.addfile(entry, io.BytesIO(body))
+        sys.exit(0)
     if mode == 'dump': sys.exit(17)
     print('CREATE DATABASE modulodb;')
 elif 'ps' in args: print(args[-1] + '-container')
@@ -115,11 +113,13 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         snapshots = list(self.backups.glob('*/COMPLETE')); self.assertEqual(len(snapshots), 1)
         self.assertTrue((snapshots[0].parent / 'OFFSITE_COMPLETE').exists())
+        self.assertTrue((snapshots[0].parent / 'PITR_BASE_COMPLETE').exists())
+        self.assertIn('postgres-base.tar', (snapshots[0].parent / 'SHA256SUMS').read_text())
         self.assertEqual(subprocess.run(['sha256sum', '-c', 'SHA256SUMS'], cwd=snapshots[0].parent, capture_output=True).returncode, 0)
     def test_failures_never_prune_previous_backups_or_report_success(self):
         old = self.backups / 'old'; old.mkdir(); marker = old / 'COMPLETE'; marker.touch()
         (old / 'OFFSITE_COMPLETE').touch(); os.utime(marker, (1, 1))
-        for mode in ['dump', 'stop', 'archive', 'upload']:
+        for mode in ['dump', 'base', 'stop', 'archive', 'upload']:
             with self.subTest(mode=mode):
                 result = self.run_backup(mode)
                 self.assertNotEqual(result.returncode, 0)

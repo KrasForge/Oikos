@@ -83,9 +83,13 @@ target="$backup_root/$stamp"
 if ! $local_only; then
   system_state="$backup_root/system-state"
   mkdir -p "$system_state"
-  dpkg-query -W -f='${binary:Package}\t${Version}\n' > "$system_state/packages.tsv"
-  systemctl list-unit-files --no-pager > "$system_state/system-unit-files.txt"
-  systemctl list-timers --all --no-pager > "$system_state/system-timers.txt"
+  if command -v dpkg-query >/dev/null; then
+    dpkg-query -W -f='${binary:Package}\t${Version}\n' > "$system_state/packages.tsv"
+  fi
+  if [[ -d /run/systemd/system ]]; then
+    systemctl list-unit-files --no-pager > "$system_state/system-unit-files.txt"
+    systemctl list-timers --all --no-pager > "$system_state/system-timers.txt"
+  fi
   docker ps -a --no-trunc > "$system_state/docker-containers.txt"
   docker image ls --digests --no-trunc > "$system_state/docker-images.txt"
   # EXTRA_BACKUP_PATHS: space-separated host paths to include (for example an OpenBao snapshot directory).

@@ -1,0 +1,70 @@
+# Applications may create only their own namespaces; everything cluster-wide belongs to the platform.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-10'
+spec:
+  description: Waves 0-6
+  sourceRepos:
+  - docker.io/envoyproxy
+  - https://aquasecurity.github.io/helm-charts
+  - https://argoproj.github.io/argo-helm
+  - https://backube.github.io/helm-charts
+  - https://charts.external-secrets.io
+  - https://charts.jetstack.io
+  - https://cloudnative-pg.github.io/charts
+  - https://git.deuxfleurs.fr/Deuxfleurs/garage.git
+  - https://github.com/KrasForge/Oikos.git
+  - https://github.com/keycloak/keycloak-k8s-resources.git
+  - https://github.com/kubernetes-csi/external-snapshotter.git
+  - https://github.com/kubernetes-sigs/gateway-api.git
+  - https://grafana-community.github.io/helm-charts
+  - https://grafana.github.io/helm-charts
+  - https://helm.cilium.io
+  - https://kedacore.github.io/charts
+  - https://kubernetes-sigs.github.io/external-dns
+  - https://kyverno.github.io/kyverno
+  - https://nats-io.github.io/k8s/helm/charts
+  - https://pkgs.tailscale.com/helmcharts
+  - https://topolvm.github.io/topolvm
+  - https://victoriametrics.github.io/helm-charts
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: '*'
+  clusterResourceWhitelist:
+  - group: '*'
+    kind: '*'
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-10'
+spec:
+  description: 'Waves 10-13: suite applications'
+  sourceRepos:
+  - https://github.com/KrasForge/Oikos.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: praxis
+  - server: https://kubernetes.default.svc
+    namespace: noesis
+  - server: https://kubernetes.default.svc
+    namespace: metron
+  - server: https://kubernetes.default.svc
+    namespace: techne
+  - server: https://kubernetes.default.svc
+    namespace: laplace
+  - server: https://kubernetes.default.svc
+    namespace: modulo
+  - server: https://kubernetes.default.svc
+    namespace: argocd
+  clusterResourceWhitelist:
+  - group: ''
+    kind: Namespace

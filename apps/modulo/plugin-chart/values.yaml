@@ -60,6 +60,9 @@ serviceAccount:
   create: true
   annotations: {}
 
+# Third-party plugin code runs in a Kata micro-VM on the cluster (OIKOS-INV-03).
+runtimeClassName: ""
+
 imagePullSecrets: []
 nodeSelector: {}
 tolerations: []

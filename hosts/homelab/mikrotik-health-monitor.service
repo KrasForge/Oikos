@@ -1,0 +1,8 @@
+[Unit]
+Description=Read-only MikroTik health probe
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/Oikos/hosts/homelab/mikrotik-health-monitor.sh
+

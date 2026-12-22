@@ -1,0 +1,65 @@
+# All nodes: user namespaces for sandboxes, Cilium instead of flannel and kube-proxy, encrypted
+# state, no scheduling restriction (one server may carry both roles).
+machine:
+  sysctls:
+    user.max_user_namespaces: "65535"
+  kubelet:
+    defaultRuntimeSeccompProfileEnabled: true
+  seccompProfiles:
+    # Techne workers (seccompProfile Localhost oikos/bwrap.json): RuntimeDefault blocks the
+    # namespace and mount calls Bubblewrap needs. This profile allows those and denies the
+    # kernel, module, tracing and io_uring calls; the pod's user namespace does the rest.
+    - name: oikos/bwrap.json
+      value:
+        defaultAction: SCMP_ACT_ALLOW
+        architectures: [SCMP_ARCH_X86_64, SCMP_ARCH_AARCH64]
+        syscalls:
+          - names:
+              - acct
+              - add_key
+              - bpf
+              - delete_module
+              - fanotify_init
+              - finit_module
+              - init_module
+              - io_uring_enter
+              - io_uring_register
+              - io_uring_setup
+              - ioperm
+              - iopl
+              - kexec_file_load
+              - kexec_load
+              - keyctl
+              - lookup_dcookie
+              - nfsservctl
+              - open_by_handle_at
+              - perf_event_open
+              - process_vm_readv
+              - process_vm_writev
+              - ptrace
+              - quotactl
+              - reboot
+              - request_key
+              - settimeofday
+              - swapoff
+              - swapon
+              - syslog
+              - userfaultfd
+              - vhangup
+            action: SCMP_ACT_ERRNO
+  systemDiskEncryption:
+    state:
+      provider: luks2
+      keys:
+        - slot: 0
+          tpm: {}
+    ephemeral:
+      provider: luks2
+      keys:
+        - slot: 0
+          tpm: {}
+cluster:
+  allowSchedulingOnControlPlanes: true
+  network:
+    cni: {name: none}
+  proxy: {disabled: true}

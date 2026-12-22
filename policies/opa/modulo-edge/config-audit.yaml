@@ -11,7 +11,7 @@ services:
     headers:
       Authorization: Bearer ${AUDIT_SERVICE_TOKEN}
       Content-Type: application/json
-    
+
 # Policies are loaded from the mounted /policies directory (see the OPA
 # `run ... /policies` command), so no remote bundle service is configured.
 

@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [resources.yaml]
+configMapGenerator:
+  - name: dr-verify-script
+    namespace: observability
+    files: [verify.sh, restore.yaml, check-job.yaml, check_data.py]
+  - name: dr-verify-alerts
+    namespace: observability
+    files: [dr-verify.yml=alerts.yml]
+    options:
+      labels: {oikos.io/alert-rules: "true"}
+generatorOptions: {disableNameSuffixHash: true}

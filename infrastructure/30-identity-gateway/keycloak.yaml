@@ -1,0 +1,86 @@
+# Keycloak under /auth on Modulo's host, as on the Compose host. Only the realm and theme
+# paths are public; the admin console stays on the tailnet. Import Modulo's realm
+# (Modulo keycloak/realm-modulo.json) once: docs/runbooks/01-cold-bootstrap.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keycloak
+  labels:
+    oikos.io/public: 'true'
+    oikos.io/mesh: mtls
+
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: keycloak-db
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+spec:
+  instances: 1
+  storage:
+    size: 5Gi
+    storageClass: local-nvme
+  bootstrap:
+    initdb:
+      database: keycloak
+      owner: keycloak
+
+---
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  instances: 1
+  http:
+    httpEnabled: true
+  ingress:
+    enabled: false
+  proxy:
+    headers: xforwarded
+  hostname:
+    hostname: https://modulo.oikos.example/auth
+  additionalOptions:
+  - name: http-relative-path
+    value: /auth
+  db:
+    vendor: postgres
+    host: keycloak-db-rw
+    database: keycloak
+    usernameSecret:
+      name: keycloak-db-app
+      key: username
+    passwordSecret:
+      name: keycloak-db-app
+      key: password
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  parentRefs:
+  - name: public
+    namespace: envoy-gateway-system
+    sectionName: https
+  hostnames:
+  - modulo.oikos.example
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /auth/realms
+    - path:
+        type: PathPrefix
+        value: /auth/resources
+    backendRefs:
+    - name: keycloak-service
+      port: 8080

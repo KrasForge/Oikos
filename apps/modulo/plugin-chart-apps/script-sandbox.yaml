@@ -1,0 +1,31 @@
+# The script sandbox (#393) as the first external Modulo plugin, deployed through the reusable
+# plugin chart in apps/modulo/plugin-chart. A further plugin is a copy with another name/image.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: modulo-plugin-script-sandbox
+  namespace: argocd
+  annotations: {argocd.argoproj.io/sync-wave: "13"}
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    targetRevision: main
+    path: apps/modulo/plugin-chart
+    helm:
+      valuesObject:
+        pluginName: script-sandbox
+        image:
+          repository: ghcr.io/krasforge/modulo-script-sandbox
+          digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+        runtimeClassName: kata-clh
+        env:
+          SANDBOX_ENGINE: wasm
+        resources:
+          requests: {cpu: 100m, memory: 192Mi}
+          limits: {cpu: "1", memory: 512Mi}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: modulo
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

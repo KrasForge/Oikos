@@ -1,0 +1,239 @@
+# Praxis host (OIKOS-014): one replica over an RWO volume (SQLite, single writer), hourly restic
+# snapshots, internal certificate mounted for the mTLS listener (PRAXIS-209 adds hitless reload;
+# today the server listens on HTTP :8000 inside the mesh, as in deploy/oci/Dockerfile).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: praxis
+  labels:
+    oikos.io/mesh: mtls
+    oikos.io/tier: apps
+    pod-security.kubernetes.io/enforce: restricted
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: praxis
+  namespace: praxis
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: praxis
+  data:
+  - secretKey: PRAXIS_API_TOKEN
+    remoteRef:
+      key: apis/praxis
+      property: PRAXIS_API_TOKEN
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: praxis-tls
+  namespace: praxis
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  secretName: praxis-tls
+  duration: 72h
+  renewBefore: 24h
+  dnsNames:
+  - praxis.praxis.svc
+  - praxis.praxis.svc.cluster.local
+  usages:
+  - server auth
+  - client auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: oikos-internal
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: praxis-data
+  namespace: praxis
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: local-nvme
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: praxis
+  namespace: praxis
+  labels: &id001
+    app: praxis
+    oikos.io/single-writer: 'true'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: praxis
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10002
+        runAsGroup: 10002
+        fsGroup: 10002
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: praxis
+        image: ghcr.io/krasforge/praxis
+        ports:
+        - containerPort: 8000
+          name: http
+        env:
+        - name: PRAXIS_DATA
+          value: /data
+        envFrom:
+        - secretRef:
+            name: praxis
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 256Mi
+        readinessProbe:
+          timeoutSeconds: 5
+          exec: &id002
+            command:
+            - sh
+            - -c
+            - 'curl -fsS -H "Authorization: Bearer $PRAXIS_API_TOKEN" http://localhost:8000/v1/health'
+        livenessProbe:
+          timeoutSeconds: 5
+          exec: *id002
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        - name: tmp
+          mountPath: /tmp
+        - name: tls
+          mountPath: /etc/praxis/tls
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: praxis-data
+      - name: tmp
+        emptyDir: {}
+      - name: tls
+        secret:
+          secretName: praxis-tls
+  serviceName: praxis
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: praxis
+  namespace: praxis
+  annotations:
+    tailscale.com/expose: 'true'
+    tailscale.com/tags: tag:oikos-internal
+spec:
+  selector:
+    app: praxis
+  ports:
+  - name: http
+    port: 8000
+    targetPort: 8000
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: praxis-restic
+  namespace: praxis
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: praxis-restic
+  data:
+  - secretKey: RESTIC_REPOSITORY
+    remoteRef:
+      key: infra/oikos/volsync-praxis
+      property: repository
+  - secretKey: RESTIC_PASSWORD
+    remoteRef:
+      key: infra/oikos/volsync-praxis
+      property: password
+  - secretKey: AWS_ACCESS_KEY_ID
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: access_key
+  - secretKey: AWS_SECRET_ACCESS_KEY
+    remoteRef:
+      key: infra/oikos/garage-volsync
+      property: secret_key
+
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: praxis-data
+  namespace: praxis
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  sourcePVC: praxis-data
+  trigger:
+    schedule: 5 * * * *
+  restic:
+    repository: praxis-restic
+    copyMethod: Snapshot
+    storageClassName: local-nvme
+    volumeSnapshotClassName: local-nvme
+    cacheCapacity: 2Gi
+    pruneIntervalDays: 7
+    retain:
+      hourly: 24
+      daily: 14
+      weekly: 8
+      monthly: 6
+    moverSecurityContext:
+      runAsUser: 10002
+      runAsGroup: 10002
+      fsGroup: 10002
+      runAsNonRoot: true
+      seccompProfile:
+        type: RuntimeDefault

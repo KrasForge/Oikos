@@ -14,6 +14,7 @@ resources:
   - good.yaml
   - bwrap-good.yaml
   - bwrap-bad.yaml
+  - operator-pods.yaml
   - ../../../tests/sabotage/latest-tag.yaml
   - ../../../tests/sabotage/unsigned-image.yaml
   - ../../../tests/sabotage/privileged.yaml
@@ -31,3 +32,6 @@ results:
   - {policy: enforce-rwo-single-writer, rule: recreate-strategy, kind: Deployment, resources: [sabotage-dual-replica-rwo], result: fail}
   - {policy: require-user-namespaces, rule: sandboxes-use-user-namespaces, kind: Pod, resources: [bwrap-good], result: pass}
   - {policy: require-user-namespaces, rule: sandboxes-use-user-namespaces, kind: Pod, resources: [bwrap-bad], result: fail}
+  - {policy: require-image-digest, rule: containers-use-digests, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data], result: pass}
+  - {policy: restrict-image-registries, rule: allowed-registries, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data], result: pass}
+  - {policy: disallow-privileged, rule: no-privileged-containers, kind: Pod, resources: [modulo-db-1, volsync-src-noesis-data], result: pass}

@@ -1,0 +1,16 @@
+# Pods the operators create inside application namespaces must pass.
+apiVersion: v1
+kind: Pod
+metadata: {name: modulo-db-1, namespace: modulo}
+spec:
+  initContainers:
+    - {name: bootstrap, image: "ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0@sha256:4a1c6f4f6e9d2b8c7a5e3f1d0b9c8a7e6f5d4c3b2a1908f7e6d5c4b3a2918070", securityContext: {allowPrivilegeEscalation: false, privileged: false}}
+  containers:
+    - {name: postgres, image: "ghcr.io/cloudnative-pg/postgresql:16.11-standard-trixie@sha256:4a1c6f4f6e9d2b8c7a5e3f1d0b9c8a7e6f5d4c3b2a1908f7e6d5c4b3a2918070", securityContext: {allowPrivilegeEscalation: false, privileged: false}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: volsync-src-noesis-data, namespace: noesis}
+spec:
+  containers:
+    - {name: restic, image: "quay.io/backube/volsync@sha256:4a1c6f4f6e9d2b8c7a5e3f1d0b9c8a7e6f5d4c3b2a1908f7e6d5c4b3a2918070", securityContext: {allowPrivilegeEscalation: false}}
