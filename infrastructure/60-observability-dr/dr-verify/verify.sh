@@ -37,7 +37,15 @@ restored() { # claim
     state=$(kubectl -n "$ns" get replicationdestination "$1" \
       -o jsonpath='{.status.lastManualSync} {.status.latestMoverStatus.result}')
     case $state in
-      "dr-verify Successful") echo "restored $1"; return 0 ;;
+      "dr-verify Successful")
+        # VolSync also calls it a success when the repository holds no snapshot at all.
+        if kubectl -n "$ns" get replicationdestination "$1" -o jsonpath='{.status.latestMoverStatus.logs}' |
+          grep -q 'No data will be restored'; then
+          echo "volume $1 has no snapshot to restore" >&2
+          return 1
+        fi
+        echo "restored $1"
+        return 0 ;;
       *Failed) break ;;
     esac
     tries=$((tries - 1))

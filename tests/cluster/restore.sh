@@ -7,7 +7,8 @@ source "$(dirname "$0")/../lib/storage.sh"
 start_storage restore
 install kyverno & a=$!; install victoria-metrics & b=$!
 wait "$a"; wait "$b"
-kubectl apply -f policies/kyverno/policies/confine-dr-verify.yaml
+# The webhook's Service can lag a few seconds behind its ready pod.
+for _ in {1..12}; do kubectl apply -f policies/kyverno/policies/confine-dr-verify.yaml && break; sleep 5; done
 kubectl wait validatingpolicies.policies.kyverno.io/confine-dr-verify --for=jsonpath='{.status.conditionStatus.ready}'=true --timeout=120s
 kubectl apply -k infrastructure/60-observability-dr/dr-verify >/dev/null
 
@@ -140,21 +141,12 @@ damaged() { # name, message expected in the log
   gone || bad "$1: scratch namespace left behind"
 }
 
-echo "--- a snapshot of a damaged database"
-kubectl -n praxis exec praxis-0 -- python -c '
-import sqlite3
-sqlite3.connect("/data/praxis.db").execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
-with open("/data/praxis.db", "r+b") as f:
-    f.seek(40 * 4096); f.write(b"\xff" * 8192)'
-snapshot praxis praxis-data damaged
-damaged damaged-data "data of praxis is damaged"
-
-echo "--- a damaged object in the bucket"
-# Clear the first alert as the next good run would, so the second one has to raise it again.
-echo 'oikos_dr_verify_success 1' | kubectl create --raw \
-  "/api/v1/namespaces/observability/services/victoria-metrics-victoria-metrics-single-server:8428/proxy/api/v1/import/prometheus" -f - >/dev/null
-eventually "null null" alert OikosDrVerificationFailed || bad "the alert does not clear"
-# Overwrites every pack of the Praxis repository, as a failing disk or a bad copy would.
+# As the next good run would, so that every case has to raise the alert itself.
+clear_alert() {
+  echo 'oikos_dr_verify_success 1' | kubectl create --raw \
+    "/api/v1/namespaces/observability/services/victoria-metrics-victoria-metrics-single-server:8428/proxy/api/v1/import/prometheus" -f - >/dev/null
+  eventually "null null" alert OikosDrVerificationFailed || bad "the alert does not clear"
+}
 kubectl -n garage run s3 --image=rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 \
   --overrides='{"spec": {"securityContext": {"runAsNonRoot": true, "runAsUser": 1000, "seccompProfile": {"type": "RuntimeDefault"}}, "containers": [{"name": "s3",
     "image": "rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134", "command": ["sleep", "infinity"],
@@ -164,6 +156,24 @@ kubectl -n garage run s3 --image=rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b
       {"name": "RCLONE_CONFIG_S_ACCESS_KEY_ID", "valueFrom": {"secretKeyRef": {"name": "garage-keys", "key": "volsync.id"}}},
       {"name": "RCLONE_CONFIG_S_SECRET_ACCESS_KEY", "valueFrom": {"secretKeyRef": {"name": "garage-keys", "key": "volsync.secret"}}}]}]}}' >/dev/null
 kubectl -n garage wait pod/s3 --for=condition=Ready --timeout=3m
+
+echo "--- a repository without snapshots"
+kubectl -n garage exec s3 -- rclone delete s:volsync-restic/modulo/snapshots
+damaged missing-snapshot "volume modulo-uploads has no snapshot"
+
+echo "--- a snapshot of a damaged database"
+clear_alert
+kubectl -n praxis exec praxis-0 -- python -c '
+import sqlite3
+sqlite3.connect("/data/praxis.db").execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+with open("/data/praxis.db", "r+b") as f:
+    f.seek(40 * 4096); f.write(b"\xff" * 8192)'
+snapshot praxis praxis-data damaged
+damaged damaged-data "data of praxis is damaged"
+
+echo "--- a damaged object in the bucket"
+clear_alert
+# Overwrites every pack of the Praxis repository, as a failing disk or a bad copy would.
 # shellcheck disable=SC2016 # expands in the container
 kubectl -n garage exec s3 -- sh -euc '
   rclone lsf -R --files-only s:volsync-restic/praxis/data | while read -r pack; do
