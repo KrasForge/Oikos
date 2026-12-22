@@ -13,6 +13,10 @@
 - **Application secrets.** Change them in OpenBao; External Secrets follows within an hour, or at
   once with `kubectl -n NAMESPACE annotate externalsecret NAME force-sync=$(date +%s) --overwrite`.
   Pods read environment variables only at start, so restart them.
+- **Metron's receipt key** (`infra/oikos/metron-receipts`) is generated once. Do not rotate it as
+  routine: every receipt signed with the old key counts as forged afterwards, and a branch built
+  before the change cannot be promoted. If it leaked, change it in OpenBao, restart Metron, and
+  note the time: `metron audit` can confirm only the receipts written after it.
 - **OpenBao access.** The cluster holds no OpenBao credential: External Secrets logs in with a
   ten-minute service account token. After a change of the Kubernetes CA or API address run
   `infrastructure/10-security-policy/openbao/configure.sh` again. To cut the cluster off:

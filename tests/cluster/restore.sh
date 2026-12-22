@@ -3,10 +3,13 @@
 # that confines it) against real backups in Garage. A healthy run finishes by itself, publishes
 # the gauge and leaves nothing behind. Damaged backups make it fail and raise the critical alert.
 source "$(dirname "$0")/../lib/cluster.sh"
+source "$root/tests/lib/apps.sh"
 source "$(dirname "$0")/../lib/storage.sh"
 start_storage restore
+# shellcheck disable=SC2154 # refs.sh
+build_image metron Metron "$metron_ref" & c=$!
 install kyverno & a=$!; install victoria-metrics & b=$!
-wait "$a"; wait "$b"
+wait "$a"; wait "$b"; wait "$c"
 # The webhook's Service can lag a few seconds behind its ready pod.
 for _ in {1..12}; do kubectl apply -f policies/kyverno/policies/confine-dr-verify.yaml && break; sleep 5; done
 kubectl wait validatingpolicies.policies.kyverno.io/confine-dr-verify --for=jsonpath='{.status.conditionStatus.ready}'=true --timeout=120s
@@ -70,6 +73,58 @@ create table flyway_schema_history (installed_rank int primary key, version text
 insert into flyway_schema_history select n, n::text, true from generate_series(1, 42) n;
 create table notes as select n as id, repeat('note ', 40) as body from generate_series(1, 20000) n;
 SQL
+
+echo "--- the real Metron, backed up while it writes"
+# Everything of apps/metron but the network policy; the assets come from the writer below.
+app_objects metron '.kind != "CiliumNetworkPolicy" and .kind != "ReplicationSource"' | sed -E 's#ghcr\.io/krasforge/metron@sha256:0{64}#oikos.test/metron:ci#' |
+  yq '(select(.kind == "Deployment") | .spec.template.spec.containers[0].env) |= map(select(.name != "METRON_NATS_URL")
+    | select(.name == "METRON_ASSETS").value = "/tmp/none")' | kubectl apply -f - >/dev/null
+kubectl -n metron rollout status deployment/metron --timeout=5m
+metron() { kubectl -n metron exec -i deployment/metron -c metron -- "$@"; }
+# shellcheck disable=SC2024
+metron python - /state < tests/lib/metron_writer.py > "$work/writer.log" 2>&1 & writer=$!
+for _ in {1..60}; do (($(wc -l < "$work/writer.log") > 20)) && break; sleep 1; done
+expect "VolSync copies a snapshot and not the live volume" Snapshot "$(app_objects metron '.kind == "ReplicationSource"' | yq .spec.restic.copyMethod)"
+# One backup may be consistent by luck, so five more snapshots of the same kind.
+instants=(1 2 3 4 5)
+for n in "${instants[@]}"; do
+  kubectl -n metron apply -f - >/dev/null <<YAML
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata: {name: instant-$n}
+spec: {volumeSnapshotClassName: local-nvme, source: {persistentVolumeClaimName: metron-state}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: instant-$n}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-nvme-scratch
+  dataSource: {apiGroup: snapshot.storage.k8s.io, kind: VolumeSnapshot, name: instant-$n}
+  resources: {requests: {storage: 50Gi}}
+YAML
+  kubectl -n metron wait "volumesnapshot/instant-$n" --for=jsonpath='{.status.readyToUse}'=true --timeout=2m >/dev/null
+done
+snapshot metron metron-state good
+if kill -0 "$writer" 2>/dev/null; then ok "Metron wrote all the time: $(wc -l < "$work/writer.log") tables, the last one $(tail -1 "$work/writer.log")"; else bad "the writer stopped"; tail "$work/writer.log"; fi
+metron python -c 'import os, signal
+for pid in filter(str.isdigit, os.listdir("/proc")):
+    if b"python\0-\0/state" in open(f"/proc/{pid}/cmdline", "rb").read(): os.kill(int(pid), signal.SIGKILL)'
+wait "$writer" || true
+printf '%s\n' "${instants[@]}" | jq -Rnc '{apiVersion: "v1", kind: "Pod", metadata: {name: "instants"}, spec: {
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: "RuntimeDefault"}},
+  containers: [{name: "check", image: "oikos.test/metron:ci", command: ["sleep", "infinity"],
+    securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}, volumeMounts: ([inputs] | map({name: "v\(.)", mountPath: "/instants/\(.)"}))}]}}
+  | .spec.volumes = [.spec.containers[0].volumeMounts[] | {name, persistentVolumeClaim: {claimName: ("instant-" + .name[1:])}}]' | kubectl -n metron apply -f - >/dev/null
+kubectl -n metron wait pod/instants --for=condition=Ready --timeout=4m || kubectl -n metron describe pod/instants | tail -20
+for n in "${instants[@]}"; do
+  wal=$(kubectl -n metron exec instants -- sh -c "cd /instants/$n && stat -c %s catalog.db-wal orchestrator.db-wal" | paste -sd' ')
+  if [[ $wal =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]] && out=$(kubectl -n metron exec instants -- metron --root "/instants/$n" doctor 2>&1); then ok "instant $n, with $wal bytes in the two -wal files: $out"
+  else bad "instant $n (-wal: $wal): $out"; fi
+done
+kubectl -n metron delete pod/instants --wait >/dev/null
+kubectl -n metron delete pvc,volumesnapshot "${instants[@]/#/instant-}" >/dev/null
+
 snapshot praxis praxis-data good
 snapshot noesis noesis-data good
 snapshot modulo modulo-uploads good
@@ -125,6 +180,7 @@ gone() { kubectl wait namespace/dr-verify --for=delete --timeout=4m >/dev/null 2
 echo "--- healthy backups"
 start=$(date +%s)
 if verify healthy; then ok "healthy run completed unattended in $(($(date +%s) - start)) s"; else bad "healthy run failed"; kubectl -n dr-verify get all,replicationdestination,externalsecret 2>/dev/null; finish; fi
+if kubectl -n observability logs job/healthy | grep -E 'checked metron: .* 4 published, 0 problems'; then ok "metron doctor finds nothing wrong in the restored lakehouse"; else bad "metron doctor was not run"; fi
 if kubectl -n observability logs job/healthy | grep -q '(43 migrations)'; then ok "the newest WAL was replayed"; else bad "the last transaction is missing"; fi
 for _ in {1..24}; do verified=$(gauge oikos_dr_verified_timestamp_seconds); [[ $verified ]] && break; sleep 5; done
 if [[ $verified && ${verified%.*} -ge $start ]]; then ok "gauge oikos_dr_verified_timestamp_seconds updated"; else bad "gauge is '$verified'"; fi
@@ -160,8 +216,21 @@ echo "--- a repository without snapshots"
 kubectl -n garage exec s3 -- rclone delete s:volsync-restic/modulo/snapshots
 damaged missing-snapshot "volume modulo-uploads has no snapshot"
 
-echo "--- a snapshot of a damaged database"
 snapshot modulo modulo-uploads again
+
+echo "--- a snapshot of a damaged table"
+clear_alert
+# One bit in the data of a Parquet file. Both databases are whole, and DuckDB still counts its rows.
+metron python -c '
+import pathlib, duckdb
+path = sorted(pathlib.Path("/state/t0/snapshots").glob("*/data.parquet"))[-1]
+with open(path, "r+b") as file:
+    file.seek(100); byte = file.read(1)[0]; file.seek(100); file.write(bytes([byte ^ 1]))
+print(duckdb.execute(f"SELECT count(*) FROM read_parquet(\"{path}\")".replace(chr(34), chr(39))).fetchall()[0][0], "rows")'
+snapshot metron metron-state damaged
+damaged damaged-table "is not the file of its receipt"
+
+echo "--- a snapshot of a damaged database"
 clear_alert
 kubectl -n praxis exec praxis-0 -- python -c '
 import sqlite3
