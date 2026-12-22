@@ -17,6 +17,13 @@ taint='[.items[] | select(any(.spec.taints[]?; .key == "node.cilium.io/agent-not
 expect "machines closed to pods before Cilium runs" 2 "$(jq "$taint" "$work/nodes-before-cilium.json")"
 expect "machines still closed with Cilium running" 0 "$(kubectl get nodes -o json | jq "$taint")"
 
+for app in praxis noesis metron techne laplace modulo; do
+  yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f - >/dev/null
+  kustomize build "policies/cilium/$app" | kubectl apply -f - >/dev/null
+done
+# A namespace without any policy: what the same probe does when nothing forbids it.
+kubectl create namespace open
+
 pod() { # namespace name port node-selector
   kubectl apply -f - >/dev/null <<EOF
 apiVersion: v1
@@ -32,36 +39,46 @@ spec:
     securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 EOF
 }
-
 kvm_node='oikos.io/kvm: "true"' core_node='oikos.io/role: core'
+pod praxis probe 8443 "$kvm_node"; pod noesis probe 8443 "$kvm_node"
+pod techne probe 8710 "$core_node"; pod metron probe 9999 "$core_node"
+pod open probe 8080 "$core_node"
+for ns in praxis noesis techne metron open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
 ip() { kubectl -n "$1" get pod probe -o jsonpath='{.status.podIP}'; }
-now() { date -u +%T.%3N; }
-agents=$(kubectl -n kube-system get pods -l k8s-app=cilium -o name)
-flows() { for a in $agents; do echo "-- flows $1 -> $2 on $a"; kubectl -n kube-system exec "$a" -c cilium-agent -- hubble observe --from-namespace "$1" --to-namespace "$2" --last 60 -o compact 2>&1 | grep -v 'EVENTS LOST' | tail -30; done; }
-endpoints() { for a in $agents; do echo "-- endpoints on $a"; kubectl -n kube-system exec "$a" -c cilium-agent -- cilium-dbg endpoint list 2>&1 | grep -E "POLICY|ENFORCEMENT|namespace=(metron|techne|praxis)|io.kubernetes.pod.namespace|abled" | cut -c1-170; done; }
-# shellcheck disable=SC2086
-round() {
-  local n=$1 t out code
-  for app in praxis noesis metron techne laplace modulo; do
-    yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f - >/dev/null
-    kustomize build "policies/cilium/$app" | kubectl apply -f - >/dev/null
+probe() { kubectl -n "$1" exec probe -- /agnhost connect "$2" --timeout=5s 2>&1; } # namespace host:port
+
+hubble_drop() { # label, hubble filters: a dropped flow must be recorded
+  local label=$1 pod out; shift
+  for _ in 1 2 3 4 5; do
+    for pod in $(kubectl -n kube-system get pods -l k8s-app=cilium -o name); do
+      out=$(kubectl -n kube-system exec "$pod" -c cilium-agent -- hubble observe --verdict DROPPED --last 200 -o compact "$@" 2>/dev/null | tail -1)
+      if [[ $out ]]; then ok "$label in Hubble: $out"; return; fi
+    done
+    sleep 2
   done
-  kubectl create namespace open >/dev/null
-  echo "round $n: policies applied $(now)"
-  pod praxis probe 8443 "$kvm_node"; pod noesis probe 8443 "$kvm_node"
-  pod techne probe 8710 "$core_node"; pod metron probe 9999 "$core_node"; pod open probe 8080 "$core_node"
-  for ns in techne metron; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s >/dev/null; done
-  t=$(ip techne); echo "round $n: metron $(ip metron), techne $t ready $(now)"
-  leaks=0
-  for try in 1 2 3; do
-    code=0; out=$(kubectl -n metron exec probe -- sh -c "echo began; /agnhost connect $t:8710 --timeout=1s; echo code \$?" 2>&1) || code=$?
-    echo "round $n try $try $(now): kubectl $code, inside: $(tr '\n' ' ' <<<"$out")"
-    grep -q "code 0" <<<"$out" && leaks=$((leaks+1))
-  done
-  # The original form, once more, on a second pair of eyes: exit code only.
-  if out=$(kubectl -n metron exec probe -- /agnhost connect "$t:8710" --timeout=1s 2>&1); then echo "round $n: plain exec says open"; leaks=$((leaks+1)); fi
-  if ((leaks)); then bad "round $n: $leaks connections"; endpoints; flows metron techne; kubectl -n metron get ciliumendpoints,cnp -o wide; kubectl -n techne get ciliumendpoints,cnp -o wide; else ok "round $n closed"; fi
-  kubectl delete namespace praxis noesis metron techne laplace modulo open --wait >/dev/null 2>&1
+  bad "$label: no dropped flow in Hubble"
 }
-for n in 1 2 3 4 5 6; do round $n; done
+denied() { # label, namespace, host:port, hubble filters
+  local label=$1 from=$2 to=$3 out; shift 3
+  if out=$(probe "$from" "$to"); then
+    bad "$label got through, exec said: '$out' at $(date -u +%T.%3N)"
+    for try in 1 2 3; do echo "again $try: $(kubectl -n "$from" exec probe -- sh -c "/agnhost connect $to --timeout=1s; echo code \$?" 2>&1 | tr '\n' ' ') $(date -u +%T.%3N)"; done
+    for pod in $(kubectl -n kube-system get pods -l k8s-app=cilium -o name); do
+      echo "-- $pod: every flow between the two"
+      kubectl -n kube-system exec "$pod" -c cilium-agent -- hubble observe --from-namespace "$from" --last 100 -o compact 2>&1 | tail -40
+      kubectl -n kube-system exec "$pod" -c cilium-agent -- cilium-dbg endpoint list 2>&1 | cut -c1-150
+      kubectl -n kube-system logs "$pod" -c cilium-agent --since=90s | tail -120 | cut -c1-260
+    done
+    return
+  fi
+  if [[ $out == *TIMEOUT* ]]; then ok "$label dropped"; else bad "$label failed, but not as a drop: $out"; fi
+  hubble_drop "$label" --from-namespace "$from" "$@"
+}
+allowed() { if out=$(probe "$2" "$3"); then ok "$1 allowed"; else bad "$1: $out"; fi; } # label namespace host:port
+
+# The control group: the targets are up and reachable where no policy stands in the way.
+allowed "unrestricted namespace to the internet" open 1.1.1.1:443
+allowed "unrestricted namespace to another pod" open "$(ip open):8080"
+
+denied "pod to pod, no flow listed (metron to techne)" metron "$(ip techne):8710" --to-namespace techne
 finish
