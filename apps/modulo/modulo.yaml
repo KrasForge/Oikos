@@ -273,6 +273,9 @@ spec:
         # Modulo refuses to start with a plain http address here; the token is PRAXIS_MODULO_TOKEN.
         - name: MODULO_PRAXIS_ENABLED
           value: 'true'
+        # Modulo refuses executors it does not know. "harness" is Techne's (apps/praxis/host.toml).
+        - name: MODULO_PRAXIS_EXECUTORFEATURES_HARNESS
+          value: cancel,streaming
         - name: MODULO_PRAXIS_URL
           value: https://praxis.praxis.svc:8443
         - name: MODULO_PRAXIS_CA_FILE

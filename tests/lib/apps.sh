@@ -48,6 +48,24 @@ deploy() { # app [filter]: its kustomization with the test images, minus what ot
   kubectl apply -f "$work/$1.yaml" >/dev/null
 }
 
+scripted_model_files() { # more files...: what scripted_worker mounts at /model
+  local files=(--from-file=tests/lib/scripted_model.py) file
+  for file; do files+=("--from-file=$file"); done
+  kubectl create namespace techne --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n techne create configmap scripted-model "${files[@]}" >/dev/null
+}
+
+scripted_worker() { # a filter for `deploy techne`: a scripted model next to the worker instead of a paid one
+  yq '(select(.kind == "ConfigMap") | .data."worker.toml") |= (sub("default_model = \"[^\"]*\"", "default_model = \"scripted/test\"") + "\n[providers.scripted]\nkind = \"openai_chat\"\nbase_url = \"http://127.0.0.1:8001/v1\"\n")
+    | (select(.kind == "StatefulSet") | .spec.template.spec) |= (
+        .volumes += [{"name": "model", "configMap": {"name": "scripted-model"}}]
+        | .containers[0].volumeMounts += [{"name": "model", "mountPath": "/model"}]
+        | .initContainers = [{"name": "model", "image": "oikos.test/techne:ci", "restartPolicy": "Always",
+            "command": ["python", "/model/scripted_model.py"], "volumeMounts": [{"name": "model", "mountPath": "/model"}],
+            "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}])
+    | (select(.kind == "StatefulSet") | .spec.template.spec.containers[0].resources) = {"requests": {"cpu": "100m", "memory": "256Mi"}}'
+}
+
 seccomp_and_no_cni() { # file: a kind configuration with the nodes' Bubblewrap profile and room for Cilium
   yq '.machine.seccompProfiles[] | select(.name | test("bwrap")) | .value' -o json clusters/prod/talos/patches/common.yaml > "$work/bwrap.json"
   cat > "$1" <<YAML
