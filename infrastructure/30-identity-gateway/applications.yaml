@@ -1,32 +1,4 @@
-# Wave 3: Keycloak (operator; Modulo's realm already lives in Keycloak, see ADR 0001),
-# Envoy Gateway with OPA ext_authz, Argo Rollouts.
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: keycloak-operator
-  namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: '-1'
-  finalizers:
-  - resources-finalizer.argocd.argoproj.io
-spec:
-  project: platform
-  source:
-    repoURL: https://github.com/keycloak/keycloak-k8s-resources.git
-    path: kubernetes
-    targetRevision: 26.8.3
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: keycloak
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
-    syncOptions:
-    - CreateNamespace=true
-    - ServerSideApply=true
-
----
+# Wave 3: Envoy Gateway with OPA ext_authz, Argo Rollouts. Sign-in is authelia.yaml, without a chart.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

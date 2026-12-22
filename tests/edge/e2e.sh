@@ -3,7 +3,7 @@
 # with a stub identity provider serving a JWKS. Proves that forged, wrongly signed and
 # expired tokens never reach the backend, that roles map to paths as policy.rego says, that
 # nothing passes without OPA or the keys, and that tokens stay out of OPA's logs.
-# tests/cluster/edge.sh proves the same policy behind Envoy Gateway with a real Keycloak.
+# tests/cluster/edge.sh proves the same policy behind Envoy Gateway with the real Authelia.
 set -Eeuo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 envoy_image=${ENVOY_IMAGE:-envoyproxy/envoy:v1.37-latest@sha256:7765ad61185fca9c9a770c9e2cad640d085d708ae9c22f3741345e88331472a4}
@@ -18,7 +18,7 @@ trap cleanup EXIT
 python3 "$root/tests/edge/tokens.py" "$work"
 
 docker network create "$net" >/dev/null
-docker run -d --name "$net-idp" --network "$net" --network-alias keycloak-service.keycloak.svc -v "$work:/tokens:ro" \
+docker run -d --name "$net-idp" --network "$net" --network-alias authelia.authelia.svc -v "$work:/tokens:ro" \
   -v "$root/tests/edge/stub:/stub:ro" "$py_image" python /stub/idp.py >/dev/null
 # The stub backend answers 200 to any path.
 docker run -d --name "$net-backend" --network "$net" --network-alias backend -e ROLE=frontend -e PORT=8080 \
@@ -44,7 +44,10 @@ check "forged alg=none admin token"        401 /api/plugins forged_none
 check "admin token signed by another key"  401 /api/plugins wrong_key
 check "expired admin token"                401 /api/plugins expired
 check "token for another client"           401 /api/plugins other_client
-check "token of another realm"             401 /api/plugins other_realm
+check "token of another issuer"            401 /api/plugins other_issuer
+check "account without a group"            403 /api/notes nobody
+check "release gate writes a note"         200 /api/notes gate POST
+check "release gate on /api/plugins"       403 /api/plugins gate
 check "viewer on /api/me"                  200 /api/me viewer
 check "viewer with a query string"         200 "/api/notes?page=2" viewer
 check "viewer may not POST a note"         403 /api/notes viewer POST
@@ -60,7 +63,7 @@ check "editor encodes a slash"             307 /api%2Fplugins editor
 check "admin on /api/plugins"              200 /api/plugins admin
 
 # Headers that claim an identity change nothing.
-code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' -H 'x-jwt-payload: {"realm_access":{"roles":["admin"]}}' -H 'x-roles: admin' "http://127.0.0.1:$port/api/plugins")
+code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' -H 'x-jwt-payload: {"groups":["admin"]}' -H 'x-roles: admin' "http://127.0.0.1:$port/api/plugins")
 if [[ $code == 401 ]]; then echo "ok   identity headers from the client -> 401"; else echo "FAIL identity headers -> $code"; fail=1; fi
 
 # The signature part of a token must not show up in the decision log, the decisions must.

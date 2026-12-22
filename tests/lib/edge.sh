@@ -65,15 +65,15 @@ stub_image() { # tag [build arguments]: builds the stub and loads it into the cl
   kind load docker-image "oikos-stub:$tag" --name "$cluster" >/dev/null 2>&1
 }
 
-# The stub Keycloak under the name of the real one: key set and token endpoint.
+# The stub Authelia under the name of the real one: key set and token endpoint.
 stub_idp() {
   python3 tests/edge/tokens.py "$work"
-  kubectl create namespace keycloak >/dev/null 2>&1 || true
-  kubectl -n keycloak create secret generic stub-tokens --from-file="$work/jwks.json" --from-file="$work/tokens.json" >/dev/null
+  kubectl create namespace authelia >/dev/null 2>&1 || true
+  kubectl -n authelia create secret generic stub-tokens --from-file="$work/jwks.json" --from-file="$work/tokens.json" >/dev/null
   kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: stub-idp, namespace: keycloak}
+metadata: {name: stub-idp, namespace: authelia}
 spec:
   selector: {matchLabels: {app: stub-idp}}
   template:
@@ -89,12 +89,12 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: keycloak-service, namespace: keycloak}
+metadata: {name: authelia, namespace: authelia}
 spec:
   selector: {app: stub-idp}
   ports: [{port: 8080}]
 YAML
-  kubectl -n keycloak rollout status deployment/stub-idp --timeout=2m
+  kubectl -n authelia rollout status deployment/stub-idp --timeout=2m
 }
 
 token() { jq -r ".$1" "$work/tokens.json"; }

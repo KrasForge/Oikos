@@ -1,7 +1,22 @@
 # Single-origin routing for the Pi deployment (#386).
 # MODULO_DOMAIN comes from .env via the compose file:
-#   "modulo.lan:80"        → plain HTTP on the LAN / tailnet
-#   "modulo.example.com"   → automatic HTTPS via Let's Encrypt (needs public DNS + open 80/443)
+#   "modulo.local"         a certificate from Caddy's own authority, to be trusted once per device
+#   "modulo.example.com"   a public certificate (needs public DNS and open ports 80 and 443)
+# Always HTTPS: Authelia refuses anything else.
+(authelia) {
+	reverse_proxy authelia:9091 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {$MODULO_DOMAIN}
+	}
+}
+
+# Not published: the backend fetches Authelia's signing keys here.
+http://caddy:8081 {
+	handle /sso/jwks.json {
+		import authelia
+	}
+}
+
 {$MODULO_DOMAIN} {
 	encode gzip
 
@@ -15,9 +30,8 @@
 		reverse_proxy backend:8080
 	}
 
-	# Keycloak — served under /auth (see --http-relative-path in the compose file).
-	handle /auth/* {
-		reverse_proxy keycloak:8080
+	handle /sso* {
+		import authelia
 	}
 
 	# Everything else — the built frontend.

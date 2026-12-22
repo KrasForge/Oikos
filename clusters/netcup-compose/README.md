@@ -1,6 +1,6 @@
 # Single-server deployment (Docker Compose)
 
-The live stack: Caddy, Modulo (frontend, backend), Keycloak, PostgreSQL with pgvector,
+The live stack: Caddy, Modulo (frontend, backend), Authelia (sign-in), PostgreSQL with pgvector,
 Noesis, Praxis, plus on the netcup host the Noesis intake MCP and the embeddings sidecar.
 It moved here from `Modulo/deploy/oci` (and the files that existed only on the server)
 on 2026-12-21; `docs/migration/inventory.md` lists every file.
@@ -11,10 +11,11 @@ The Compose files build from source checkouts next to this repository:
 
 | Variable | Default | What |
 |---|---|---|
-| `MODULO_CONTEXT` | `../../../Modulo` | Frontend, backend, Keycloak themes and realm, database init |
+| `MODULO_CONTEXT` | `../../../Modulo` | Frontend, backend, database init |
 | `NOESIS_CONTEXT` | `../../../Noesis` | Noesis image (`deploy/oci/Dockerfile`) |
 | `PRAXIS_CONTEXT` | `../../../Praxis` | Praxis image (`deploy/oci/Dockerfile`) |
 | `OIKOS_STATE_DIR` | `/srv/knowledge/stack` | Media cache, WAL archive, embeddings model server |
+| `SIGN_IN_DIR` | `./generated/sign-in` | Authelia's account and secrets, from `init.sh` |
 | `NOESIS_MCP_DIR`, `MODULO_SECRETS_DIR` | current netcup paths | Intake MCP runtime and its token files (netcup layer only) |
 
 ## Layers
@@ -55,16 +56,14 @@ From `/srv/oikos/clusters/netcup-compose`:
 
 ```sh
 ./init-env.sh https://modulo.example.com
-./render-realm.sh
+../../infrastructure/30-identity-gateway/authelia/init.sh generated/sign-in USER EMAIL "FULL NAME"
 docker compose -f compose.yml config --quiet
 docker compose -f compose.yml up -d --build
 MODULO_URL=https://modulo.example.com ./status.sh
 ```
 
-For pre-DNS validation, use `http://SERVER_IP` as the URL. Do not enter
-credentials over this temporary plaintext endpoint. If the realm was already
-imported, changing the URL later also requires updating the existing realm and
-client in Keycloak; startup imports intentionally do not overwrite them.
+The address has to be HTTPS. Caddy gets a public certificate for a DNS name that points here; for a
+private name see [Certificate for a private name](#certificate-for-a-private-name).
 
 Reach Noesis from a trusted workstation:
 
@@ -85,6 +84,67 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now modulo-backup.timer
 ```
 
+## Sign-in
+
+[Authelia](https://www.authelia.com) signs in one person, under `/sso` on Modulo's address, with the
+settings in [`infrastructure/30-identity-gateway/authelia`](../../infrastructure/30-identity-gateway/authelia).
+Account and secrets are files in `SIGN_IN_DIR`; passkeys and sign-ins that last are in the database
+`authelia`. The nightly backup covers both, as long as `SIGN_IN_DIR` is below this directory.
+
+- **New password:** run `init.sh` again with the same values. It applies at once and keeps the secrets.
+- **Passkey:** open `/sso/settings`, *Two-Factor Authentication*, *WebAuthn Credentials*. The one-time code it asks for:
+  `docker compose exec authelia cat /tmp/one-time-code.txt`. Passkeys belong to one host name.
+- **Lost password and passkey:** `init.sh`, from a shell on this host.
+- **Close an account at once:** add `disabled: true` to it in `users.yml`. Tokens already issued last 15 minutes.
+- Restarting Authelia ends its sessions, so open tabs ask for the password within 15 minutes. Android and
+  the MCP client stay signed in.
+
+### Certificate for a private name
+
+For names like `modulo.localhost` Caddy signs the certificate with its own authority. Browsers must
+trust that authority once, or sign-in and passkeys do not work:
+
+```sh
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > modulo-ca.crt
+sudo cp modulo-ca.crt /etc/pki/ca-trust/source/anchors/ && sudo update-ca-trust   # Fedora
+```
+
+Firefox and Chrome have their own store (Settings, Certificates, Authorities). Python tools such as the
+MCP client read `SSL_CERT_FILE`.
+
+### From Keycloak to Authelia
+
+The Modulo version that supports Authelia ignores the old Keycloak settings, so both change together.
+Everything until step 5 leaves the running system alone.
+
+1. Let every device synchronise. What a device keeps offline belongs to the old sign-in, and the
+   address in the browser changes too.
+2. `./backup.sh`, and an extra copy of Keycloak: `docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" keycloak' | gzip > keycloak.sql.gz`.
+3. Note the account's subject, the value that ties your data to you:
+   `docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -Atc "SELECT username, email, keycloak_sub FROM users WHERE keycloak_sub IS NOT NULL"'`.
+4. Add `MODULO_HOST` and `AUTHELIA_DB_PASSWORD` (`openssl rand -hex 32`) to the env file, set `MODULO_URL` to the
+   HTTPS address, and run `init.sh`. On the netcup host the site file's `MODULO_SITE` becomes
+   `https://modulo.localhost, http://modulo.zt`, and the SSH tunnel forwards port 8443 as well.
+5. Create the database and start Authelia. The container of the database has to know the new password,
+   so it restarts:
+   ```sh
+   ./oikos-compose up -d db
+   ./oikos-compose exec -T db sh /docker-entrypoint-initdb.d/10-authelia.sh
+   ./oikos-compose up -d authelia
+   ./oikos-compose exec authelia authelia storage user identifiers add USER --identifier SUBJECT
+   ```
+   Do this before the first sign-in: afterwards the account has a subject of its own.
+6. Bring up the new Modulo images and Caddy: `./oikos-compose up -d frontend backend caddy`.
+7. Trust the certificate (above), sign in, and check that your notes are there and that the number
+   of users did not grow.
+8. Sign in again wherever a session was stored: Android (new app version), the MCP client
+   (`login.py start`), and scripts with a token of their own.
+9. Keep Keycloak's container and database until you are sure. Then stop the container
+   (`docker stop modulo-oci-keycloak-1`), and remove container, database and role by hand.
+
+Going back before step 9: undo Modulo's migration V37 as its runbook "Changing the sign-in provider"
+says, then start the previous images with the previous files.
+
 ## Validated releases and rollback
 
 Existing Hibernate-managed installations must complete the explicit adoption in
@@ -98,7 +158,7 @@ references with the deployment record; do not substitute `latest` tags.
 
 Export `MODULO_URL` and `MODULO_SMOKE_TOKEN_FILE`. The latter points to a mode-0600
 file containing a short-lived bearer token for a dedicated test user permitted
-to create/read/delete notes. Obtain it through your normal Keycloak login flow;
+to create/read/delete notes. Obtain it through your normal login;
 no password grant or permanent admin credential is required. Verification creates
 one uniquely named temporary note and deletes it, including on read-back failure.
 
@@ -131,7 +191,7 @@ python3 verify-deployment.py --url https://modulo.example.com --token-file /secu
 
 The frontend image reads its login issuer at startup from Compose's
 `MODULO_OIDC_ISSUER`, so the same tested image can be promoted between hosts.
-Changing the Keycloak issuer still requires updating the realm/client settings.
+Authelia follows `MODULO_HOST` at its next start.
 
 ## Encrypted backups and restore drills
 
@@ -169,6 +229,6 @@ queries must succeed; the Noesis archive receives checksum and archive-integrity
 checks. These archive checks do not prove Noesis can boot after a restore. Alerts can use the nonzero systemd service result; inspect runs with
 `journalctl -u modulo-backup -u modulo-restore-drill`.
 
-Backups cover PostgreSQL (including Keycloak's database) and Noesis data. Keep deployment secrets, realm configuration, external attachment stores,
+Backups cover PostgreSQL (including Authelia's database), Noesis data and this directory. Keep deployment secrets kept elsewhere, external attachment stores,
 and device-local workspace exports backed up separately. Nightly dumps provide
 roughly a one-day recovery point, not continuous point-in-time recovery.

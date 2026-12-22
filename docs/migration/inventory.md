@@ -19,7 +19,7 @@ working without Oikos (OIKOS-INV-06).
 | `argocd/` | `apps/modulo/argocd-legacy/` (legacy App-of-Apps) | Superseded by `clusters/prod/argocd-root/`. |
 | `k8s/nats/` | `legacy/modulo-nats/` | Core NATS for the plugin event bridge. |
 | `infra/envoy/`, `infra/opa/`, `docker-compose.envoy-opa.yml` | `policies/opa/`, `infrastructure/30-identity-gateway/envoy/` | Edge ext_authz policy and its tests. |
-| `infra/keycloak/` | `infrastructure/30-identity-gateway/keycloak/` | Dev chart and realm. |
+| `infra/keycloak/` | removed on 2026-12-22 | Dev chart and realm. Authelia replaced Keycloak. |
 | `infra/otel/` | `legacy/modulo-monitoring/` | Collector config, replaced by Alloy (Modulo keeps a dev copy in `dev/`). |
 | `infra/personal/` | `hosts/personal/` | Ansible for the owner's workstations and servers. |
 | `monitoring/` | `infrastructure/60-observability-dr/monitoring/` | Alert rules (with promtool tests), dashboards; Modulo keeps the dev Prometheus/Grafana/Loki config in `dev/monitoring/`. |

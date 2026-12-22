@@ -8,6 +8,7 @@ services:
       - "443:443"
     environment:
       MODULO_SITE: ${MODULO_SITE:?set MODULO_SITE in .env}
+      MODULO_HOST: ${MODULO_HOST:?set MODULO_HOST in .env}
       NOESIS_SITE: ${NOESIS_SITE:?set NOESIS_SITE in .env}
       PRAXIS_SITE: ${PRAXIS_SITE:?set PRAXIS_SITE in .env}
     volumes:
@@ -20,7 +21,7 @@ services:
         condition: service_healthy
       backend:
         condition: service_started
-      keycloak:
+      authelia:
         condition: service_healthy
     mem_limit: 128m
     restart: unless-stopped
@@ -31,15 +32,14 @@ services:
   frontend:
     image: ${MODULO_FRONTEND_IMAGE:-modulo-oci-frontend}
     environment:
-      MODULO_OIDC_ISSUER: ${MODULO_URL}/auth/realms/modulo
+      MODULO_OIDC_ISSUER: ${MODULO_URL}/sso
       MODULO_OIDC_CLIENT_ID: modulo-frontend
+      MODULO_OIDC_LOGOUT_URL: ${MODULO_URL}/sso/logout?rd=${MODULO_URL}/
     build:
       context: ${MODULO_CONTEXT:-../../../Modulo}
       dockerfile: frontend/Dockerfile
       args:
         VITE_API_URL: ${MODULO_URL:?set MODULO_URL in .env}
-        VITE_KEYCLOAK_URL: ${MODULO_URL}/auth/realms/modulo
-        VITE_KEYCLOAK_CLIENT_ID: modulo-frontend
     labels:
       com.modulo.component: frontend
       com.modulo.source-revision: ${MODULO_RELEASE_SOURCE_REVISION:-unmanaged}
@@ -77,9 +77,8 @@ services:
       MODULO_SECURITY_JWT_SECRET: ${MODULO_SECURITY_JWT_SECRET:?set MODULO_SECURITY_JWT_SECRET in .env}
       MODULO_SECURITY_API_KEY: ${MODULO_SECURITY_API_KEY:?set MODULO_SECURITY_API_KEY in .env}
       MODULO_SECURITY_ENCRYPTION_KEY: ${MODULO_SECURITY_ENCRYPTION_KEY:?set MODULO_SECURITY_ENCRYPTION_KEY in .env}
-      MODULO_SECURITY_KEYCLOAK_JWK_SET_URI: http://keycloak:8080/auth/realms/modulo/protocol/openid-connect/certs
-      MODULO_SECURITY_KEYCLOAK_ISSUER_URI: ${MODULO_URL}/auth/realms/modulo
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${MODULO_URL}/auth/realms/modulo
+      MODULO_SECURITY_OIDC_JWK_SET_URI: http://caddy:8081/sso/jwks.json
+      MODULO_SECURITY_OIDC_ISSUER_URI: ${MODULO_URL}/sso
       # Workspace startup handshakes every open namespace, then reads it. Keep this
       # below the 1000/min global cap while allowing the authenticated startup fan-out.
       MODULO_SECURITY_RATE_LIMIT_REQUESTS_PER_MINUTE: "900"
@@ -95,8 +94,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      keycloak:
-        condition: service_healthy
     mem_limit: 1536m
     restart: unless-stopped
     healthcheck:
@@ -109,54 +106,34 @@ services:
       - internal
       - egress
 
-  keycloak:
-    build:
-      context: .
-      dockerfile: keycloak.Containerfile
-    command:
-      - start
-      - --optimized
-      - --import-realm
-      - --http-enabled=true
-      - --http-relative-path=/auth
-      - --hostname=${MODULO_URL}/auth
-      - --proxy-headers=xforwarded
-      - --proxy-trusted-addresses=172.28.0.0/24
-      - --server-async-bootstrap=false
-      - --cache=local
+  # Sign-in. ../../infrastructure/30-identity-gateway/authelia/init.sh writes the account and the secrets.
+  authelia:
+    image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:?set KEYCLOAK_ADMIN in .env}
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
-      KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
-      KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
-      KC_HEALTH_ENABLED: "true"
-      KC_SPI_THEME_CACHE_THEMES: "false"
-      KC_SPI_THEME_CACHE_TEMPLATES: "false"
-      KC_SPI_THEME_STATIC_MAX_AGE: "-1"
-      JAVA_OPTS_KC_HEAP: -XX:InitialRAMPercentage=30 -XX:MaxRAMPercentage=65
+      PUID: "0" # reads files that only their owner may read
+      PGID: "0"
+      X_AUTHELIA_CONFIG: /settings/configuration.yml
+      X_AUTHELIA_CONFIG_FILTERS: template
+      SIGN_IN_HOST: ${MODULO_HOST:?set MODULO_HOST in .env}
+      AUTHELIA_STORAGE_POSTGRES_ADDRESS: tcp://db:5432
+      AUTHELIA_STORAGE_POSTGRES_DATABASE: authelia
+      AUTHELIA_STORAGE_POSTGRES_USERNAME: authelia
+      AUTHELIA_STORAGE_POSTGRES_PASSWORD: ${AUTHELIA_DB_PASSWORD:?set AUTHELIA_DB_PASSWORD in .env}
     volumes:
-      - ./generated/realm-modulo.json:/opt/keycloak/data/import/realm-modulo.json:ro
-      - ${MODULO_CONTEXT:-../../../Modulo}/keycloak/themes:/opt/keycloak/themes:ro
+      - ../../infrastructure/30-identity-gateway/authelia/configuration.yml:/settings/configuration.yml:ro
+      - ${SIGN_IN_DIR:-./generated/sign-in}/secrets:/secrets:ro
+      - ${SIGN_IN_DIR:-./generated/sign-in}/users:/users:ro
     depends_on:
       db:
         condition: service_healthy
-    mem_limit: 1280m
+    mem_limit: 512m # 190 MB in use; every check of a password takes 64 MB more
     restart: unless-stopped
     healthcheck:
-      test:
-        - CMD
-        - bash
-        - -ec
-        - >-
-          exec 3<>/dev/tcp/127.0.0.1/9000;
-          printf 'GET /auth/health/ready HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3;
-          grep -q '200 OK' <&3
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9091/sso/api/health"]
       interval: 30s
-      timeout: 10s
-      retries: 8
-      start_period: 45s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - internal
 
@@ -172,12 +149,12 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-modulodb}
       POSTGRES_USER: ${POSTGRES_USER:-modulo}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      AUTHELIA_DB_PASSWORD: ${AUTHELIA_DB_PASSWORD:?set AUTHELIA_DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ${OIKOS_STATE_DIR:-/srv/knowledge/stack}/backups/wal:/var/lib/postgresql/wal-archive
       - ./postgres-archive-wal.sh:/usr/local/bin/modulo-archive-wal.sh:ro
-      - ./postgres-init/10-keycloak.sh:/docker-entrypoint-initdb.d/10-keycloak.sh:ro
+      - ./postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
       - ${MODULO_CONTEXT:-../../../Modulo}/database/init/02-plugin-registry.sql:/docker-entrypoint-initdb.d/20-plugin-registry.sql:ro
     mem_limit: 768m
     restart: unless-stopped
