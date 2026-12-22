@@ -41,7 +41,7 @@ workload() { # app, seed arguments
       | .volumeMounts |= (map(select(.name == "data" or .name == "tmp")) + [{"name": "seed", "mountPath": "/seed"}]))
     | .spec.template.spec.volumes |= (map(select(.name == "data" or .name == "tmp")) + [{"name": "seed", "configMap": {"name": "seed"}}])' |
     kubectl apply -f - >/dev/null
-  kubectl -n "$1" wait pod -l "app=$1" --for=condition=Ready --timeout=4m >/dev/null || { kubectl -n "$1" describe pods | tail -30; return 1; }
+  kubectl -n "$1" rollout status "$(kubectl -n "$1" get statefulset,deployment -l "app=$1" -o name)" --timeout=4m >/dev/null || { kubectl -n "$1" describe pods | tail -30; return 1; }
 }
 workload praxis sqlite /data/praxis.db
 workload noesis duckdb /data/noesis.duckdb

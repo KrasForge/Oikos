@@ -3,7 +3,7 @@
 # KEDA scaler 0 -> 1 -> 0; the IPFS node stores content for Modulo and Noesis and has no egress.
 source "$(dirname "$0")/../lib/cluster.sh"
 start_kind messaging
-trap 'rc=$?; if [[ $rc != 0 ]]; then kubectl get pods,pvc,streams,consumers,scaledobject -A; kubectl get events -A --field-selector type=Warning | tail -20; fi; cleanup' EXIT
+trap 'if [[ $? != 0 ]]; then kubectl get pods,pvc,streams,consumers,scaledobject -A; kubectl get events -A --field-selector type=Warning | tail -20; fi; cleanup' EXIT
 messaging=infrastructure/40-messaging-scaling
 # The disk behind the class does not matter here (tests/cluster/storage.sh covers it).
 kubectl get storageclass standard -o yaml | yq '.metadata = {"name": "local-nvme"}' | kubectl apply -f - >/dev/null
@@ -95,7 +95,7 @@ kubectl -n ipfs rollout status statefulset/kubo --timeout=4m
 cid=$(kubectl -n noesis exec box -- sh -c 'echo "a bundle" > /tmp/b && curl -fsS -F file=@/tmp/b "http://kubo.ipfs:5001/api/v0/add?pin=true"' | jq -r .Hash)
 kubectl -n ipfs delete pod kubo-0 >/dev/null
 kubectl -n ipfs rollout status statefulset/kubo --timeout=4m >/dev/null
-if [[ $cid && $(kubectl -n noesis exec box -- curl -fsS "http://kubo.ipfs:8080/ipfs/$cid") == "a bundle" ]]; then ok "bundle $cid survives a restart of the node"; else bad "bundle '$cid' lost"; fi
+if [[ $cid && $(kubectl -n noesis exec box -- curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "http://kubo.ipfs:8080/ipfs/$cid") == "a bundle" ]]; then ok "bundle $cid survives a restart of the node"; else bad "bundle '$cid' lost"; fi
 reach='nc -w 5 1.1.1.1 443 </dev/null'
 if ! kubectl -n noesis exec box -- sh -c "$reach"; then bad "control: this runner has no internet access, egress is not testable"
 elif kubectl -n ipfs exec kubo-0 -- sh -c "$reach" 2>/dev/null; then bad "the IPFS node reaches the internet"
