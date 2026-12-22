@@ -1,5 +1,5 @@
-# `kyverno test policies/kyverno/tests`: offline. verify-images and confine-dr-verify need a
-# registry or a real request and are exercised by `make test-kind`.
+# `kyverno test policies/kyverno/tests`: offline. verify-images needs signed images in a registry
+# (tests/supply/admission.sh) and confine-dr-verify a real request (`make test-kind`).
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:

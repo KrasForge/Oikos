@@ -112,6 +112,10 @@ spec:
     helm:
       releaseName: trivy-operator
       valuesObject:
+        # Alloy scrapes pods that ask for it; without this the reports never reach a dashboard.
+        podAnnotations:
+          prometheus.io/scrape: 'true'
+          prometheus.io/port: '8080'
         operator:
           scanJobsConcurrentLimit: 2
           vulnerabilityScannerScanOnlyCurrentRevisions: true

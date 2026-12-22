@@ -1,0 +1,52 @@
+# Proves that admission accepts exactly what the publish workflow signs. Separate from ci.yml
+# because it needs a token that can push and sign; nothing else runs with one.
+name: Supply chain
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/publish-image.yml
+      - .github/workflows/supply-chain.yml
+      - policies/kyverno/**
+      - infrastructure/10-security-policy/**
+      - scripts/*-image.sh
+      - tests/supply/**
+      - tests/lib/**
+      - .mise.toml
+permissions: {}
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # On a pull request this only builds. On main it publishes with the production identity.
+  image:
+    permissions: {contents: read, packages: write, id-token: write}
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      image: oikos-admission-test
+      context: tests/supply
+      file: tests/supply/Dockerfile
+      test: docker run --rm "$IMAGE"
+  admission:
+    name: Admission of signed images
+    needs: image
+    # A fork gets no token that can push or sign.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: {contents: read, packages: write, id-token: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        env: {GITHUB_TOKEN: '${{ github.token }}'}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with: {cosign-release: v3.1.7}
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: {syft-version: v1.58.0}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: {registry: ghcr.io, username: '${{ github.actor }}', password: '${{ github.token }}'}
+      - run: mise exec -- tests/supply/admission.sh
+        env:
+          PUBLISHED_DIGEST: ${{ needs.image.outputs.digest }}
