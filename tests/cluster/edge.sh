@@ -16,7 +16,7 @@ wait "$a"; wait "$b"; wait "$c"; wait "$d"
 deploy_edge
 
 # --- Authelia: its database, and the account and secrets that External Secrets would bring ---
-kubectl create namespace authelia >/dev/null
+yq 'select(.kind == "Namespace" and .metadata.name == "authelia")' "$work/identity.yaml" | kubectl apply -f - # its label opens the gateway
 password=$(openssl rand -hex 16)
 SIGN_IN_PASSWORD=$password infrastructure/30-identity-gateway/authelia/init.sh "$work/sign-in" passkey-user passkey-user@modulo.example 'Pass Key' --platform
 kubectl -n authelia create secret generic authelia --from-file=users="$work/sign-in/users/users.yml" --from-file="$work/sign-in/secrets" >/dev/null
@@ -64,7 +64,10 @@ sign_in '!= "ExternalSecret"'
 if ! kubectl -n authelia rollout status deployment/authelia --timeout=4m; then
   kubectl -n authelia describe pod -l app=authelia; kubectl -n authelia logs deployment/authelia --all-containers --tail=60; exit 1
 fi
-settled 200 /sso/.well-known/openid-configuration
+# The frontend answers unknown paths with 200 too, so look at the content.
+issuer() { edge "$@" /sso/.well-known/openid-configuration | jq -r .issuer 2>/dev/null || true; }
+for _ in $(seq 45); do [[ $(issuer) == "https://$host/sso" ]] && break; sleep 2; done
+if [[ $(issuer) == "https://$host/sso" ]]; then ok "the gateway publishes Authelia"; else kubectl get httproute -A -o yaml; bad "the gateway does not publish Authelia"; fi
 
 # --- Tokens from Authelia, fetched as the release gate does ---
 kubectl -n authelia port-forward service/authelia 18080:8080 >/dev/null & forward=$!
@@ -107,7 +110,7 @@ done
 
 # --- Signing in ---
 # A visitor cannot make Authelia believe that it has another name.
-name=$(edge -H 'X-Forwarded-Host: evil.example' /sso/.well-known/openid-configuration | jq -r .issuer)
+name=$(issuer -H 'X-Forwarded-Host: evil.example')
 if [[ $name == "https://$host/sso" ]]; then ok "a forged X-Forwarded-Host changes nothing"; else bad "Authelia believes to be $name"; fi
 login() { # client redirect-uri scope: status and target of the request that starts a sign-in
   edge -o /dev/null -w '%{http_code} %{redirect_url}' -G -d "client_id=$1" --data-urlencode "redirect_uri=$2" -d response_type=code -d "scope=openid $3" -d state=0123456789 \
