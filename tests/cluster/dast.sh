@@ -58,16 +58,17 @@ YAML
     sleep 3
   done
   kubectl -n argocd get application dast -o json | jq -r '.status.operationState | "     \(.phase): \(.message)", (.syncResult.resources[]? | select(.hookType) | "     \(.hookType) \(.kind)/\(.name): \(.hookPhase) \(.message)")'
-  kubectl -n release-gates logs job/modulo-zap-baseline --tail=8 2>/dev/null || true
+  kubectl -n release-gates logs job/modulo-zap-baseline > "$work/zap.log" 2>/dev/null || true
+  tail -8 "$work/zap.log"
 }
 
 sync site
 if [[ $phase == Succeeded ]]; then ok "clean site: sync succeeded after the scan"; else bad "clean site: sync $phase"; fi
 sync site-leak
-if [[ $phase == Failed ]] && kubectl -n release-gates logs job/modulo-zap-baseline | grep -q '^HIGH 10062'; then ok "finding of high risk: sync failed"
+if [[ $phase == Failed ]] && grep -q '^HIGH 10062' "$work/zap.log"; then ok "finding of high risk: sync failed"
 else bad "finding of high risk: sync $phase"; fi
 sync site-leak '[{target: {kind: ConfigMap, name: modulo-dast}, patch: "[{\"op\": \"replace\", \"path\": \"/data/false-positives.tsv\", \"value\": \"10062\\t^http://site.release-gates.svc:8080(/.*)?$\\ttest\"}]"}]'
-if [[ $phase == Succeeded ]] && kubectl -n release-gates logs job/modulo-zap-baseline | grep -q '^reviewed, not counted: 10062'; then ok "reviewed finding: sync succeeded"
+if [[ $phase == Succeeded ]] && grep -q '^reviewed, not counted: 10062' "$work/zap.log"; then ok "reviewed finding: sync succeeded"
 else bad "reviewed finding: sync $phase"; fi
 sync site '[{target: {kind: Service, name: site}, patch: "[{\"op\": \"add\", \"path\": \"/spec/ports/0/targetPort\", \"value\": 9999}]"}]'
 if [[ $phase == Failed ]]; then ok "site not reachable: sync failed"; else bad "site not reachable: sync $phase"; fi

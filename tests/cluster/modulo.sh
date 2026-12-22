@@ -55,7 +55,7 @@ yq 'select(.metadata.namespace == "modulo") | select(.kind == "Service" or .kind
 yq 'select(.kind == "AnalysisTemplate")
   | (.spec.metrics[] | select(.interval) | .interval) = "10s"
   | (.spec.args[] | select(.name == "delay") | .value) = "45s" | (.spec.args[] | select(.name == "window") | .value) = "3m"
-  | (.spec.metrics[] | select(.name == "k6") | .provider.job.spec.template.spec.containers[0].env) += [{"name": "DURATION", "value": "60s"}]' "$work/modulo.yaml" | kubectl apply -f -
+  | (.spec.metrics[] | select(.name == "k6") | .provider.job.spec.template.spec.containers[0].env) += [{"name": "DURATION", "value": "90s"}]' "$work/modulo.yaml" | kubectl apply -f -
 rollout() { # stub tag: the release under test
   tag=$1 yq 'select(.kind == "Rollout")
     | .spec.template.spec.containers[0].image = "oikos-stub:" + strenv(tag)
@@ -90,8 +90,9 @@ bad_release() { # tag, metric that has to fail
   rollout "$tag"
   if ! wait_for 600 '.status.abort == true'; then bad "release $tag was not aborted"; state | jq .status; analyses; return; fi
   echo "     aborted after $(($(date +%s) - since)) s: $(state | jq -r .status.message)"; analyses
-  if analyses | grep -q "$metric=\(Failed\|Error\)"; then ok "release $tag aborted by $metric"; else bad "release $tag aborted, but not by $metric"; fi
-  if awk -v s="$since" '$1 >= s' "$work/traffic" | grep -q "backend $tag"; then ok "release $tag had real traffic before"; else bad "release $tag never had traffic"; fi
+  if [[ $(analyses) =~ $metric=(Failed|Error) ]]; then ok "release $tag aborted by $metric"; else bad "release $tag aborted, but not by $metric"; fi
+  awk -v s="$since" '$1 >= s' "$work/traffic" > "$work/before"
+  if grep -q "backend $tag" "$work/before"; then ok "release $tag had real traffic before"; else bad "release $tag never had traffic"; fi
   sleep 3; stop=$(date +%s)
   if [[ $(weights) == "modulo-backend=100 modulo-backend-canary=0" ]]; then ok "route is back at 100/0"; else bad "route is at $(weights)"; fi
   sleep 15

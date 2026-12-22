@@ -197,7 +197,8 @@ PY
 then ok "p95 of OPA's decision below 20 ms"; else bad "p95 of OPA's decision"; fi
 
 # --- Nothing leaks, nothing opens ---
-if kubectl -n envoy-gateway-system logs -l app=opa-ext-authz --tail=-1 | tee "$work/opa.log" | grep -qF "$(cut -d. -f2 <<<"$access")"; then bad "a token is in OPA's log"
+kubectl -n envoy-gateway-system logs -l app=opa-ext-authz --tail=-1 > "$work/opa.log"
+if grep -qF "$(cut -d. -f2 <<<"$access")" "$work/opa.log"; then bad "a token is in OPA's log"
 elif grep -q 'Decision Log' "$work/opa.log"; then ok "OPA logs decisions without tokens"; else bad "OPA logs no decisions"; fi
 opa_ip=$(kubectl -n envoy-gateway-system get pod -l app=opa-ext-authz -o jsonpath='{.items[0].status.podIP}')
 if docker exec edge-control-plane curl -s --max-time 5 "http://$opa_ip:8181/v1/policies" >/dev/null; then bad "OPA's API is open to the cluster"; else ok "OPA's API is closed to the cluster"; fi

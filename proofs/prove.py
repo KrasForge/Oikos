@@ -80,7 +80,7 @@ def edge_statements(r, allow):
 # Who may open a connection to a pod of the application, on any port (plan, section 3.2).
 MAY_CONNECT = {
     "modulo": {"modulo", "envoy-gateway-system", "observability", "cnpg-system", "release-gates"},
-    "praxis": {"praxis", "techne", "modulo", "metron", "tailscale"},
+    "praxis": {"praxis", "techne", "modulo", "metron", "tailscale", "keda", "observability"},  # the last two read /metrics
     "noesis": {"noesis", "praxis", "techne", "modulo", "tailscale"},
     "metron": {"metron"},
     "techne": {"praxis"},
