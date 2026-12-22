@@ -101,13 +101,17 @@ kubectl -n techne wait pod "$worker" --for=condition=Ready --timeout=60s
 sandboxed() { kubectl -n techne exec "$worker" -c worker -- python /model/egress_probe.py "$1" "$2" 2>&1; }
 pod_connects() { kubectl -n techne exec "$worker" -c worker -- python -c "
 import socket
-try: socket.create_connection(('$1', 443), 8); print('connected')
-except OSError as e: print('dropped' if isinstance(e, TimeoutError) else e)"; }
+s = socket.socket(socket.AF_INET); s.settimeout(8)   # the cluster has no IPv6
+try: s.connect(('$1', 443)); print('connected')
+except TimeoutError: print('dropped')
+except OSError as e: print(e)"; }
 like() { if [[ $3 == *"$2"* ]]; then ok "$1: $3"; else bad "$1: wanted '$2', got '$3'"; fi; }
 like "granted and approved: the request arrives" "status " "$(sandboxed api.anthropic.com https://api.anthropic.com/v1/models)"
 like "not granted: the harness proxy refuses" "403" "$(sandboxed api.anthropic.com https://example.com/)"
 like "granted but not approved: Cilium drops it behind the proxy" "502" "$(sandboxed example.com https://example.com/)"
 expect "the worker itself reaches the model API" connected "$(pod_connects api.anthropic.com)"
 expect "the worker itself reaches nothing else" dropped "$(pod_connects example.com)"
+if kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --from-namespace techne --last 100 2>/dev/null \
+  | grep -q "techne/$worker.*:443.*Policy denied"; then ok "Cilium reports the drop as a policy decision"; else bad "no policy drop in Hubble"; fi
 ((fail == 0)) || diagnose praxis techne
 finish

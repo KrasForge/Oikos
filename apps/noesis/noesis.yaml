@@ -222,6 +222,8 @@ spec:
           value: /etc/noesis/tls/tls.key
         - name: NOESIS_TLS_CLIENT_CA_FILE
           value: /etc/noesis/ca/oikos-internal-ca.pem
+        # Sends the events of watches that belong to modulo. Scope "operator", because the worker is
+        # the server itself and has to pass every watch's own access check.
         - name: NOESIS_DELIVERY_CONFIG
           value: /etc/noesis/server/delivery.json
         - name: NOESIS_NATS_URL

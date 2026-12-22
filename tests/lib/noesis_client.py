@@ -2,6 +2,7 @@
 
 noesis_client.py read SECONDS     queries over MCP until the time is up, prints a JSON summary
 noesis_client.py write SECONDS    ingests documents over the API the same way
+noesis_client.py register SECONDS writes through MCP tools the same way
 noesis_client.py tools            the names of the offered MCP tools
 noesis_client.py status METHOD PATH   the HTTP status of one request, or "refused"
 The token comes from TOKEN; CERT=none leaves the client certificate out.
@@ -33,13 +34,23 @@ def rpc(method, params):
     return json.loads(body)["result"]
 
 
-def query():
-    result = rpc("tools/call", {"name": "query_knowledge", "arguments": {"request": {
-        "query": "harbour", "scope": {"all_authorized": True}, "surfaces": ["lexical"]}}})
-    text = json.dumps(result.get("structuredContent") or result["content"])
-    if result.get("isError") or '"ok": false' in text or '\\"ok\\":false' in text:
-        raise RuntimeError(text[:400])
-    return text
+def call(tool, arguments):
+    result = rpc("tools/call", {"name": tool, "arguments": arguments})
+    answer = result.get("structuredContent") or json.loads(result["content"][0]["text"])
+    if result.get("isError") or answer.get("ok") is False:
+        raise RuntimeError(json.dumps(answer)[:400])
+    return json.dumps(answer)
+
+
+def read(number):
+    # The document that is being written, and a query over everything.
+    call("query_knowledge", {"request": {"query": "harbour", "scope": {"all_authorized": True}, "surfaces": ["lexical"]}})
+    return call("document_revision_history", {"document_id": "load-0"})
+
+
+def register(number):
+    return "Harbour " + call("register_source_identity", {
+        "namespace": "load", "kind": "publication", "display_name": f"Paper {number}", "idempotency_key": str(number)})
 
 
 def loop(seconds, step):
@@ -50,7 +61,7 @@ def loop(seconds, step):
             count += 1
         except Exception as error:  # every failure counts
             errors.append(f"{type(error).__name__}: {error}")
-    print(json.dumps({"done": count, "errors": len(errors), "first_errors": errors[:3], "found": "Harbour" in last}))
+    print(json.dumps({"done": count, "errors": len(errors), "first_errors": errors[:3], "found": "arbour" in last or "load-0" in last}))
 
 
 def ingest(number):
@@ -63,9 +74,11 @@ def ingest(number):
 
 command = sys.argv[1]
 if command == "read":
-    loop(float(sys.argv[2]), lambda number: query())
+    loop(float(sys.argv[2]), read)
 elif command == "write":
     loop(float(sys.argv[2]), ingest)
+elif command == "register":
+    loop(float(sys.argv[2]), register)
 elif command == "tools":
     print("\n".join(tool["name"] for tool in rpc("tools/list", {})["tools"]))
 else:

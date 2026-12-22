@@ -18,7 +18,7 @@ bao_put apis/noesis "$(jq -n --arg p "$praxis" --arg t "$techne" --arg m "$modul
   '{NOESIS_JWT_SECRET: $j, NOESIS_API_KEY_SALT: $s, NOESIS_MCP_TOKEN_PRAXIS: $p, NOESIS_MCP_TOKEN_TECHNE: $t, NOESIS_MCP_TOKEN_MODULO: $m, PRAXIS_NOESIS_TOKEN: $a}')"
 bao_apply
 
-# For the test: a watch event that waits in the outbox when Noesis starts, and less memory than the models need.
+# For the test: a watch event that waits in the outbox when Noesis starts, a caller that may write, and less memory than the models need.
 kubectl create namespace noesis --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n noesis create configmap test-event --from-file=tests/lib/noesis_event.py
 # shellcheck disable=SC2329 # deploy calls it
@@ -29,8 +29,10 @@ noesis_patch() {
       | .initContainers += [{"name": "event", "image": "oikos.test/noesis:ci", "command": ["python", "/event/noesis_event.py"],
           "env": .containers[0].env, "securityContext": .containers[0].securityContext,
           "volumeMounts": [{"name": "event", "mountPath": "/event"}, {"name": "data", "mountPath": "/data"}, {"name": "tmp", "mountPath": "/tmp"}]}])
+    | (select(.kind == "ConfigMap") | .data."mcp-tokens.json") |= sub("^{", "{\"" + strenv(writer) + "\": {\"client_id\": \"test-writer\", \"scopes\": [\"knowledge:source-identity:read\", \"knowledge:source-identity:write\", \"namespace:load:read\", \"namespace:load:write\", \"operator\"]},")
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
+writer=$(token); export writer
 deploy noesis noesis_patch
 kubectl -n noesis rollout status deployment/noesis --timeout=400s
 ok "Noesis serves API and MCP from one process"
@@ -55,11 +57,13 @@ if grep -qx list_weather_station_matches <<<"$tools"; then bad "an area that is 
 
 echo "--- three clients query for 60 seconds while documents are written"
 client praxis "$api" write 60 > "$work/write" & w=$!
+client praxis "$writer" register 60 > "$work/register" & r=$!
+sleep 2
 client praxis "$praxis" read 60 > "$work/praxis" & a=$!
 client techne "$techne" read 60 > "$work/techne" & b=$!
 client modulo "$modulo" read 60 > "$work/modulo" & c=$!
-wait "$w"; wait "$a"; wait "$b"; wait "$c"
-for who in write praxis techne modulo; do
+wait "$w"; wait "$r"; wait "$a"; wait "$b"; wait "$c"
+for who in write register praxis techne modulo; do
   cat "$work/$who"
   if jq -e '.errors == 0 and .done >= 10 and .found' "$work/$who" >/dev/null; then ok "$who: $(jq .done "$work/$who") requests, no error"; else bad "$who"; fi
 done
