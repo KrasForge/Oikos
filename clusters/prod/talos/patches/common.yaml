@@ -5,11 +5,19 @@ machine:
     user.max_user_namespaces: "65535"
   kubelet:
     defaultRuntimeSeccompProfileEnabled: true
+    extraConfig:
+      # Kubernetes calls a new machine ready before Cilium enforces policies on it. No pod may start
+      # there until Cilium removes this taint. Cilium's operator sets it again while the agent is down.
+      registerWithTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoExecute
   seccompProfiles:
-    # Techne workers (seccompProfile Localhost oikos/bwrap.json): RuntimeDefault blocks the
+    # Techne workers (seccompProfile Localhost profiles/oikos-bwrap.json): RuntimeDefault blocks the
     # namespace and mount calls Bubblewrap needs. This profile allows those and denies the
     # kernel, module, tracing and io_uring calls; the pod's user namespace does the rest.
-    - name: oikos/bwrap.json
+    # Talos writes it to /var/lib/kubelet/seccomp/profiles/ and cannot create a directory below.
+    - name: oikos-bwrap.json
       value:
         defaultAction: SCMP_ACT_ALLOW
         architectures: [SCMP_ARCH_X86_64, SCMP_ARCH_AARCH64]
@@ -47,19 +55,32 @@ machine:
               - userfaultfd
               - vhangup
             action: SCMP_ACT_ERRNO
-  systemDiskEncryption:
-    state:
-      provider: luks2
-      keys:
-        - slot: 0
-          tpm: {}
-    ephemeral:
-      provider: luks2
-      keys:
-        - slot: 0
-          tpm: {}
+  kernel:
+    modules:
+      - name: dm_thin_pool # TopoLVM's volumes
 cluster:
   allowSchedulingOnControlPlanes: true
   network:
     cni: {name: none}
   proxy: {disabled: true}
+---
+# The disk key is sealed in the TPM and opens only for a signed Talos image under Secure Boot.
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: STATE
+encryption:
+  provider: luks2
+  keys:
+    - slot: 0
+      tpm:
+        checkSecurebootStatusOnEnroll: true
+---
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+encryption:
+  provider: luks2
+  keys:
+    - slot: 0
+      tpm:
+        checkSecurebootStatusOnEnroll: true
