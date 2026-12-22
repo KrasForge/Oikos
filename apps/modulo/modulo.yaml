@@ -351,6 +351,16 @@ spec:
         - name: canary-hash
           valueFrom:
             podTemplateHashValue: Latest
+        - name: window
+          value: 2m
+        - name: delay
+          value: 0s
+        - name: count
+          value: '0'
+        - name: failures
+          value: '1'
+        - name: no-data-is-fine
+          value: 'true'
       steps:
       - setWeight: 10
       # Loads the canary with k6, so that there is something to measure.
@@ -365,16 +375,6 @@ spec:
           - name: canary-hash
             valueFrom:
               podTemplateHashValue: Latest
-          - name: window
-            value: 10m
-          - name: delay
-            value: 2m
-          - name: count
-            value: '1'
-          - name: failures
-            value: '0'
-          - name: no-data-is-fine
-            value: 'false'
       - analysis:
           templates:
           - templateName: modulo-dast
@@ -397,17 +397,18 @@ metadata:
 spec:
   args:
   - name: canary-hash
-  # Defaults for the background run: every minute until the rollout ends, two failures abort.
+  # By default one strict reading over everything the load has left behind. The background run
+  # overrides this: every minute until the rollout ends, two failures abort.
   - name: window
-    value: 2m
+    value: 10m
   - name: delay
-    value: 0s
+    value: 2m
   - name: count
-    value: '0'
-  - name: failures
     value: '1'
+  - name: failures
+    value: '0'
   - name: no-data-is-fine
-    value: 'true'
+    value: 'false'
   metrics:
   - name: requests
     initialDelay: '{{args.delay}}'
@@ -687,14 +688,15 @@ spec:
 
 ---
 # The API and the event socket: OPA decides on every request (policies/opa/modulo-edge). The
-# policy is created before the route, so the route is never open.
+# policy exists before the route, so the route is never open, and the route before the Rollout,
+# which sets its weights.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
   name: modulo-authz
   namespace: modulo
   annotations:
-    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-wave: '0'
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   targetRefs:
@@ -718,7 +720,7 @@ metadata:
   name: modulo
   namespace: modulo
   annotations:
-    argocd.argoproj.io/sync-wave: '3'
+    argocd.argoproj.io/sync-wave: '1'
 spec:
   parentRefs:
   - name: public
@@ -750,7 +752,7 @@ metadata:
   name: modulo-frontend
   namespace: modulo
   annotations:
-    argocd.argoproj.io/sync-wave: '3'
+    argocd.argoproj.io/sync-wave: '1'
 spec:
   parentRefs:
   - name: public

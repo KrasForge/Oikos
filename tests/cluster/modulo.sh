@@ -54,13 +54,12 @@ deploy_release_gates
 yq 'select(.metadata.namespace == "modulo") | select(.kind == "Service" or .kind == "HTTPRoute" or .kind == "SecurityPolicy" or .kind == "PersistentVolumeClaim")' "$work/modulo.yaml" | kubectl apply -f -
 yq 'select(.kind == "AnalysisTemplate")
   | (.spec.metrics[] | select(.interval) | .interval) = "10s"
+  | (.spec.args[] | select(.name == "delay") | .value) = "45s" | (.spec.args[] | select(.name == "window") | .value) = "3m"
   | (.spec.metrics[] | select(.name == "k6") | .provider.job.spec.template.spec.containers[0].env) += [{"name": "DURATION", "value": "60s"}]' "$work/modulo.yaml" | kubectl apply -f -
 rollout() { # stub tag: the release under test
   tag=$1 yq 'select(.kind == "Rollout")
     | .spec.template.spec.containers[0].image = "oikos-stub:" + strenv(tag)
-    | (.spec.strategy.canary.steps[] | select(.pause) | .pause.duration) = "20s"
-    | (.spec.strategy.canary.steps[] | select(.analysis) | .analysis.args[] | select(.name == "delay") | .value) = "45s"
-    | (.spec.strategy.canary.steps[] | select(.analysis) | .analysis.args[] | select(.name == "window") | .value) = "3m"' "$work/modulo.yaml" | kubectl apply -f - >/dev/null
+    | (.spec.strategy.canary.steps[] | select(.pause) | .pause.duration) = "20s"' "$work/modulo.yaml" | kubectl apply -f - >/dev/null
 }
 state() { kubectl -n modulo get rollout modulo-backend -o json; }
 weights() { kubectl -n modulo get httproute modulo -o json | jq -r '[.spec.rules[0].backendRefs[] | "\(.name)=\(.weight)"] | join(" ")'; }
