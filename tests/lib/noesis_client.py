@@ -65,6 +65,7 @@ def loop(seconds, step):
 
 
 def ingest(number):
+    time.sleep(0.7)  # the API's firewall allows 100 requests a minute from one address
     answer = client.post("/documents/ingest", json={
         "document_id": f"load-{number}", "source_type": "news", "title": f"Harbour {number}",
         "content": f"The harbour opened gate {number}. " * 50})

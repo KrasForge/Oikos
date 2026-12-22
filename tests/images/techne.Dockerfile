@@ -1,6 +1,7 @@
 # Throwaway image for tests/cluster/app-*.sh. The context is a checkout of KrasForge/Techne; the
 # published image comes from that repository.
-FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+# 3.13 like the published image: it checks certificate chains more strictly than 3.12.
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 RUN apt-get update -q && apt-get install -yq --no-install-recommends bubblewrap git && rm -rf /var/lib/apt/lists/*
 RUN pip install uv==0.8.22
 COPY . /src

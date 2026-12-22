@@ -31,6 +31,15 @@ id = "monitoring"
 token_sha256 = "{{ .monitoring | sha256sum }}"
 roles = ["health"]
 
+# Context for processes comes from Noesis, and verified results can be published there.
+[noesis]
+base_url = "https://noesis.noesis.svc:8443"
+token_file = "/etc/praxis/config/noesis-token"
+ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/praxis/tls/tls.crt"
+client_keyfile = "/etc/praxis/tls/tls.key"
+publication = "manual"
+
 [limits]
 requests_per_minute = 120
 client_requests_per_minute = 1200

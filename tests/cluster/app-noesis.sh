@@ -49,6 +49,10 @@ expect "MCP without a token" 401 "$(client praxis "" status POST /mcp)"
 expect "MCP with a wrong token" 401 "$(client praxis "$(token)" status POST /mcp)"
 expect "ingest with a wrong API key" 401 "$(client praxis "nn_$(token)" status POST /documents/ingest)"
 
+# The route and key of Praxis' context provider (praxis/knowledge/noesis.py).
+expect "Praxis reads a domain with its API key" 200 "$(client praxis "$api" status GET '/api/v1/kb/news/search?q=harbour&limit=5')"
+expect "a wrong key reads nothing" 401 "$(client praxis "nn_$(token)" status GET '/api/v1/kb/news/search?q=harbour&limit=5')"
+
 tools=$(client techne "$techne" tools)
 for tool in query_knowledge list_election_contests list_vulnerability_components; do
   if grep -qx "$tool" <<<"$tools"; then ok "tool $tool is offered"; else bad "tool $tool is missing"; fi

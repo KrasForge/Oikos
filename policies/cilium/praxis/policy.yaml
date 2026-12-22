@@ -66,6 +66,13 @@ spec:
         protocol: TCP
   - toEndpoints:
     - matchLabels:
+        k8s:io.kubernetes.pod.namespace: noesis
+    toPorts:
+    - ports:
+      - port: '8443'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
         k8s:io.kubernetes.pod.namespace: garage
     toPorts:
     - ports:

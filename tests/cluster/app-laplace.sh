@@ -22,8 +22,8 @@ yq 'select(.kind != "KubeVirt")' "$work/kubevirt.yaml" | kubectl apply --server-
 kubectl wait crd/kubevirts.kubevirt.io --for=condition=Established --timeout=60s
 yq 'select(.kind == "KubeVirt")' "$work/kubevirt.yaml" | kubectl apply --server-side -f -
 # shellcheck disable=SC2329 # called by eventually
-offers_kvm() { [[ $(kubectl get node -o jsonpath='{.items[0].status.allocatable.devices\.kubevirt\.io/kvm}') -gt 0 ]]; }
-eventually "the node offers /dev/kvm to pods" 420 offers_kvm
+offers_kvm() { kubectl get node -o json | jq -e '.items[0].status.allocatable["devices.kubevirt.io/kvm"] // "0" | . != "0"' >/dev/null; } # "1k"
+eventually "the node offers /dev/kvm to pods" 420 offers_kvm || diagnose kubevirt
 
 token=$(openssl rand -hex 24)
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$token\"}"

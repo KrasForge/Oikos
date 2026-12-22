@@ -35,6 +35,7 @@ spec:
             templateAs: Values
       data:
         dispatch-token: '{{ .dispatch }}'
+        noesis-token: '{{ .noesis }}'
   data:
   - secretKey: modulo
     remoteRef:
@@ -56,6 +57,10 @@ spec:
     remoteRef:
       key: apis/praxis
       property: PRAXIS_HARNESS_KERNEL_TOKEN
+  - secretKey: noesis
+    remoteRef:
+      key: apis/noesis
+      property: PRAXIS_NOESIS_TOKEN
 
 ---
 apiVersion: cert-manager.io/v1
@@ -219,6 +224,8 @@ spec:
           items:
           - key: host.toml
             path: host.toml
+          - key: noesis-token
+            path: noesis-token
       - name: reload
         configMap:
           name: praxis-host

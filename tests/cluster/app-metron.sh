@@ -79,7 +79,8 @@ metron_patch() {
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
 deploy metron metron_patch
-kubectl -n metron run stream --image=oikos.test/metron:ci --restart=Never --command -- python -c "
+# Production declares the stream with NACK.
+kubectl -n nats run stream --image=oikos.test/metron:ci --restart=Never --command -- python -c "
 import asyncio, nats
 async def main():
     c = await nats.connect('nats://nats.nats.svc:4222'); await c.jetstream().add_stream(name='METRON_ASSET', subjects=['metron.asset.*']); await c.close()

@@ -20,7 +20,7 @@ modulo=$(token) monitoring=$(token)
 bao_put apis/praxis "$(jq -n --arg m "$modulo" --arg n "$monitoring" --arg o "$(token)" --arg r "$(token)" --arg k "$(token)" \
   '{PRAXIS_MODULO_TOKEN: $m, PRAXIS_OPS_TOKEN: $o, PRAXIS_MONITORING_TOKEN: $n, PRAXIS_HARNESS_REGISTRY_TOKEN: $r, PRAXIS_HARNESS_KERNEL_TOKEN: $k}')"
 bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
-bao_put apis/noesis "{\"NOESIS_MCP_TOKEN_TECHNE\": \"$(token)\"}"
+bao_put apis/noesis "{\"NOESIS_MCP_TOKEN_TECHNE\": \"$(token)\", \"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\"}"
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_apply
 deploy praxis
