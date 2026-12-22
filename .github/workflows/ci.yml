@@ -10,14 +10,41 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.find.outputs.tests }}
+      only: ${{ steps.find.outputs.only }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Every script in tests/cluster/ is a job. While working on a branch, "[only: a b]" in the
+      # last commit message runs just those cluster tests; the "Complete run" job then fails, so
+      # such a commit cannot count as green.
+      - id: find
+        run: |
+          only=$(git log -1 --format=%B | sed -nE 's/.*\[only: ([a-z0-9 -]+)\].*/\1/p' | head -1)
+          list=$(if [ -n "$only" ]; then tr ' ' '\n' <<<"$only"; else ls tests/cluster/*.sh | xargs -n1 basename -s .sh; fi)
+          echo "tests=$(jq -Rnc '[inputs | select(length > 0)]' <<<"$list")" >> "$GITHUB_OUTPUT"
+          echo "only=$only" >> "$GITHUB_OUTPUT"
+  complete:
+    name: Complete run
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - run: test -z "${{ needs.plan.outputs.only }}"
   check:
     name: ${{ matrix.target }}
+    needs: plan
+    if: needs.plan.outputs.only == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-edge, test-kind]
+        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-edge]
     steps:
       - uses: actions/checkout@v5
       - uses: jdx/mise-action@v3
@@ -25,6 +52,40 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: python3 -c 'import yaml' || pip install --user pyyaml==6.0.3
       - run: make ${{ matrix.target }}
+  macos:
+    name: make check on macOS
+    needs: plan
+    if: needs.plan.outputs.only == ''
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: python3 -c 'import yaml' || pip3 install --user --break-system-packages pyyaml==6.0.3
+      - run: make -k check
+  cluster:
+    name: cluster ${{ matrix.test }}
+    needs: plan
+    # A pull request into another branch is one part of a chain; the chain is tested as a whole.
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(needs.plan.outputs.tests) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: mise exec -- tests/cluster/${{ matrix.test }}.sh
   restore-drill:
     name: Compose restore drill
     runs-on: ubuntu-latest
