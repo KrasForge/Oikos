@@ -17,7 +17,7 @@ working without Oikos (OIKOS-INV-06).
 | `deploy/finance-alerts/` | `clusters/netcup-compose/finance-alerts/` | Host timer calling the Modulo API. |
 | `helm/plugin/` | `apps/modulo/plugin-chart/` | Reusable chart for external Modulo plugins. |
 | `argocd/` | `apps/modulo/argocd-legacy/` (legacy App-of-Apps) | Superseded by `clusters/prod/argocd-root/`. |
-| `k8s/nats/` | `infrastructure/40-messaging-scaling/nats/` | Core NATS for the plugin event bridge. |
+| `k8s/nats/` | `legacy/modulo-nats/` | Core NATS for the plugin event bridge. |
 | `infra/envoy/`, `infra/opa/`, `docker-compose.envoy-opa.yml` | `policies/opa/`, `infrastructure/30-identity-gateway/envoy/` | Edge ext_authz policy and its tests. |
 | `infra/keycloak/` | `infrastructure/30-identity-gateway/keycloak/` | Dev chart and realm. |
 | `infra/otel/` | `infrastructure/60-observability-dr/otel/` | Collector config (Modulo keeps a dev copy in `dev/`). |
