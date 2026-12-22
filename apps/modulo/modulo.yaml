@@ -115,6 +115,11 @@ spec:
     remoteRef:
       key: infra/oikos/garage-cnpg
       property: secret_key
+  # Barman does not encrypt; Garage does with this key (SSE-C). Without it no backup can be read.
+  - secretKey: SSE_CUSTOMER_KEY
+    remoteRef:
+      key: infra/oikos/cnpg-encryption
+      property: key
 
 ---
 apiVersion: barmancloud.cnpg.io/v1
@@ -137,6 +142,9 @@ spec:
       secretAccessKey:
         name: modulo-db-s3
         key: AWS_SECRET_ACCESS_KEY
+      sseCustomerKey:
+        name: modulo-db-s3
+        key: SSE_CUSTOMER_KEY
     wal:
       compression: gzip
     data:

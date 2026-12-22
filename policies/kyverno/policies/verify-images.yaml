@@ -17,7 +17,7 @@ spec:
   matchConstraints:
     namespaceSelector:
       matchExpressions:
-        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, techne, laplace, modulo]}
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, techne, laplace, modulo, ops-mcp]}
     resourceRules:
       - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
   matchImageReferences:

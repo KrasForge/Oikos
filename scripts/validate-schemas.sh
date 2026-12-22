@@ -18,6 +18,6 @@ check() {
 }
 export -f check
 # shellcheck disable=SC2016 # $1 expands in the child shell
-for dir in clusters/prod/argocd-root infrastructure/[0-9]* apps/*; do
+for dir in clusters/prod/argocd-root infrastructure/[0-9]* infrastructure/[0-9]*/* apps/*; do
   [[ -f $dir/kustomization.yaml ]] && printf '%s\0' "$dir"
 done | xargs -0 -P 6 -I{} bash -c 'check "$1"' _ {}

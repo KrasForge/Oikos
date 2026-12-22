@@ -113,18 +113,10 @@ backup_objects='.kind == "Namespace" or .kind == "ObjectStore" or .kind == "Clus
   or (.kind == "PersistentVolumeClaim" and .metadata.name != "noesis-models")
   or (.kind == "ExternalSecret" and (.metadata.name | test("-(restic|db-s3)$")))'
 
-# apps/modulo has to name the encryption key of the backups; the same change is prepared for it in
-# this file until it is merged there (then this function changes nothing).
-encrypted() {
-  yq '(select(.kind == "ObjectStore") | .spec.configuration.s3Credentials.sseCustomerKey) = {"name": "modulo-db-s3", "key": "SSE_CUSTOMER_KEY"}
-    | (select(.kind == "ExternalSecret" and .metadata.name == "modulo-db-s3") | .spec.data) |= ((. // []) | map(select(.secretKey != "SSE_CUSTOMER_KEY"))
-      + [{"secretKey": "SSE_CUSTOMER_KEY", "remoteRef": {"key": "infra/oikos/cnpg-encryption", "property": "key"}}])'
-}
-
 apply_backups() { # applications...
   local app
   for app in "$@"; do
-    app_objects "$app" "$backup_objects" | encrypted | kubectl apply -f - >/dev/null
+    app_objects "$app" "$backup_objects" | kubectl apply -f - >/dev/null
     kubectl -n "$app" wait externalsecret --all --for=condition=Ready --timeout=3m
   done
 }
