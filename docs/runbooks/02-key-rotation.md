@@ -4,8 +4,27 @@
 - **Intermediate CA** renews 30 days before its 90 days end. Forced: `cmctl renew -n cert-manager oikos-internal-ca`.
 - **Root CA.** Create the new root offline, publish old and new together in the `oikos-internal-ca`
   bundle, replace the secret `oikos-root-ca`, renew the intermediate, wait for all leaves to
-  renew, then remove the old root from the bundle.
-- **Age key.** Add the new recipient to `.sops.yaml`, run `sops updatekeys` on every encrypted
-  file, commit, then remove the old recipient the same way.
-- **Application secrets.** Change them in OpenBao; External Secrets follows within an hour.
+  renew, then remove the old root from the bundle. Metron's MCP server reads the bundle only
+  at start: restart the Deployment `metron` after each change of the bundle.
+- **Age key.** Only `infrastructure/10-security-policy/bootstrap.sops.yaml` is encrypted with it.
+  Add the new recipient next to the old one in `.sops.yaml` (`age: OLD,NEW`), run
+  `sops updatekeys` on the file and commit. Check that the new key decrypts it, then remove the old
+  recipient the same way. The old key still opens every earlier commit: if it leaked, also replace
+  the secrets in the file.
+- **Application secrets.** Change them in OpenBao; External Secrets follows within an hour, or at
+  once with `kubectl -n NAMESPACE annotate externalsecret NAME force-sync=$(date +%s) --overwrite`.
   Pods read environment variables only at start, so restart them.
+- **Metron's receipt key** (`infra/oikos/metron-receipts`) is generated once. Do not rotate it as
+  routine: every receipt signed with the old key counts as forged afterwards, and a branch built
+  before the change cannot be promoted. If it leaked, change it in OpenBao, restart Metron, and
+  note the time: `metron audit` can confirm only the receipts written after it.
+- **OpenBao access.** The cluster holds no OpenBao credential: External Secrets logs in with a
+  ten-minute service account token. After a change of the Kubernetes CA or API address run
+  `infrastructure/10-security-policy/openbao/configure.sh` again. To cut the cluster off:
+  `bao delete auth/kubernetes/role/external-secrets`.
+- **OpenBao's certificate** must be issued by the internal CA for `openbao.oikos.internal`; it lies
+  outside the cluster, so nothing renews it there.
+- **Image signatures** have no key. The identity is the publish workflow on Oikos' main branch.
+  Renaming `.github/workflows/publish-image.yml` changes it: republish every image first, then change
+  `policies/kyverno/policies/verify-images.yaml` and all digests in one commit. With the policy
+  alone, running workloads could not be recreated.
