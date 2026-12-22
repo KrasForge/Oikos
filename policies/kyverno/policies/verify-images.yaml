@@ -1,6 +1,8 @@
-# OIKOS-INV-02: suite images carry a keyless Cosign signature from a KrasForge GitHub Actions
-# workflow on main or a release tag, and a signed CycloneDX SBOM. Checked at admission (needs the
-# registry and Rekor); `make test-kind` proves an unsigned image is refused.
+# OIKOS-INV-02: suite images carry a keyless Cosign signature and a signed CycloneDX SBOM, both
+# made by Oikos' publish workflow for a commit on main. The certificate's subject is the reusable
+# workflow, not its caller, so the caller's branch is checked through githubWorkflowRef.
+# tests/supply/admission.sh proves it with really signed images. One identity only: Kyverno
+# refuses several for the signature format Cosign 3 writes.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
@@ -15,7 +17,7 @@ spec:
   matchConstraints:
     namespaceSelector:
       matchExpressions:
-        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, techne, laplace, modulo]}
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, techne, laplace, modulo, ops-mcp]}
     resourceRules:
       - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
   matchImageReferences:
@@ -30,7 +32,9 @@ spec:
         keyless:
           identities:
             - issuer: https://token.actions.githubusercontent.com
-              subjectRegExp: ^https://github\.com/KrasForge/[A-Za-z0-9_.-]+/\.github/workflows/.+@refs/(heads/main|tags/v.+)$
+              subject: https://github.com/KrasForge/Oikos/.github/workflows/publish-image.yml@refs/heads/main
+          additionalExtensions:
+            githubWorkflowRef: refs/heads/main
         ctlog:
           url: https://rekor.sigstore.dev
   attestations:
@@ -41,7 +45,7 @@ spec:
     - expression: >-
         (images.containers + images.?initContainers.orValue([]) + images.?ephemeralContainers.orValue([]))
         .all(image, verifyImageSignatures(image, [attestors.github]) > 0)
-      message: Suite images must be signed by a KrasForge GitHub Actions workflow (OIKOS-INV-02).
+      message: Suite images must be signed by the Oikos publish workflow on main (OIKOS-INV-02).
     - expression: >-
         (images.containers + images.?initContainers.orValue([]) + images.?ephemeralContainers.orValue([]))
         .all(image, verifyAttestationSignatures(image, attestations.sbom, [attestors.github]) > 0)
