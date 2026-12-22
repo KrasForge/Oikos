@@ -28,7 +28,7 @@ kubectl create namespace argocd >/dev/null; kubectl create namespace tailscale >
 argo=$(helm show chart argo-cd --repo https://argoproj.github.io/argo-helm \
   --version "$(yq 'select(.metadata.name == "argocd") | .spec.source.targetRevision' clusters/prod/argocd-root/platform.yaml)" | yq .appVersion)
 kubectl apply --server-side -f "https://raw.githubusercontent.com/argoproj/argo-cd/$argo/manifests/crds/application-crd.yaml" >/dev/null
-kubectl wait crd/applications.argoproj.io --for=condition=Established --timeout=60s >/dev/null
+timeout 60 sh -c 'until kubectl -n argocd get applications.argoproj.io >/dev/null 2>&1; do sleep 1; done'
 
 # The internal CA as pki.yaml builds it, with a root made for this test.
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=test-root -days 2 \
