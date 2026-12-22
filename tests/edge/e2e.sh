@@ -1,76 +1,77 @@
 #!/usr/bin/env bash
-# End-to-end check of the edge: Envoy jwt_authn + OPA ext_authz in front of a stub backend,
+# End-to-end check of the edge policy: plain Envoy + OPA ext_authz in front of a stub backend,
 # with a stub identity provider serving a JWKS. Proves that forged, wrongly signed and
-# expired tokens never reach the backend and that roles map to paths as policy.rego says.
+# expired tokens never reach the backend, that roles map to paths as policy.rego says, that
+# nothing passes without OPA or the keys, and that tokens stay out of OPA's logs.
+# tests/cluster/edge.sh proves the same policy behind Envoy Gateway with a real Keycloak.
 set -Eeuo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 envoy_image=${ENVOY_IMAGE:-envoyproxy/envoy:v1.37-latest@sha256:7765ad61185fca9c9a770c9e2cad640d085d708ae9c22f3741345e88331472a4}
 opa_image=${OPA_ENVOY_IMAGE:-openpolicyagent/opa:1.23.3-envoy@sha256:cd0dbfddce4186590b5e405b7ae72b736d2182322be43989f1c715334cbd7db0}
-py_image=${PY_IMAGE:-python:3.13-alpine}
+py_image=${PY_IMAGE:-python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e}
 port=${EDGE_TEST_PORT:-18100}
 net=oikos-edge-test-$$
 work=$(mktemp -d)
 cleanup() { docker rm -f "$net-idp" "$net-backend" "$net-opa" "$net-envoy" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT
 
-openssl genrsa -out "$work/key.pem" 2048 2>/dev/null
-openssl genrsa -out "$work/other.pem" 2048 2>/dev/null
-python3 - "$work" <<'PY'
-import base64, json, subprocess, sys, time, os
-w = sys.argv[1]
-b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-mod = subprocess.run(["openssl", "rsa", "-in", f"{w}/key.pem", "-noout", "-modulus"], capture_output=True, text=True, check=True).stdout.split("=")[1].strip()
-jwks = {"keys": [{"kty": "RSA", "kid": "k1", "use": "sig", "alg": "RS256", "n": b64(bytes.fromhex(mod)), "e": "AQAB"}]}
-os.makedirs(f"{w}/idp/auth/realms/modulo/protocol/openid-connect", exist_ok=True)
-json.dump(jwks, open(f"{w}/idp/auth/realms/modulo/protocol/openid-connect/certs", "w"))
-def token(roles, key="key.pem", exp=3600, alg="RS256"):
-    now = int(time.time())
-    head = b64(json.dumps({"alg": alg, "kid": "k1", "typ": "JWT"}).encode())
-    body = b64(json.dumps({"iss": "http://localhost:8080/auth/realms/modulo", "sub": "u1", "iat": now, "exp": now + exp, "realm_access": {"roles": roles}}).encode())
-    if alg == "none":
-        return f"{head}.{body}."
-    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", f"{w}/{key}"], input=f"{head}.{body}".encode(), capture_output=True, check=True).stdout
-    return f"{head}.{body}.{b64(sig)}"
-tokens = {"user": token(["user"]), "editor": token(["editor"]), "admin": token(["admin"]),
-          "forged_none": token(["admin"], alg="none"), "wrong_key": token(["admin"], key="other.pem"),
-          "expired": token(["admin"], exp=-600)}
-json.dump(tokens, open(f"{w}/tokens.json", "w"))
-PY
+python3 "$root/tests/edge/tokens.py" "$work"
 
 docker network create "$net" >/dev/null
-docker run -d --name "$net-idp" --network "$net" --network-alias keycloak -v "$work/idp:/srv:ro" -w /srv "$py_image" python -m http.server 8080 >/dev/null
+docker run -d --name "$net-idp" --network "$net" --network-alias keycloak-service.keycloak.svc -v "$work:/tokens:ro" \
+  -v "$root/tests/edge/stub:/stub:ro" "$py_image" python /stub/idp.py >/dev/null
 # The stub backend answers 200 to any path.
-docker run -d --name "$net-backend" --network "$net" --network-alias backend "$py_image" python -c '
-import http.server
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200); self.end_headers(); self.wfile.write(b"backend")
-    do_POST = do_DELETE = do_PUT = do_GET
-http.server.ThreadingHTTPServer(("", 8080), H).serve_forever()' >/dev/null
+docker run -d --name "$net-backend" --network "$net" --network-alias backend -e ROLE=frontend -e PORT=8080 \
+  -v "$root/tests/edge/stub:/stub:ro" "$py_image" python /stub/backend.py >/dev/null
 docker run -d --name "$net-opa" --network "$net" --network-alias opa -v "$root/policies/opa/modulo-edge:/policies:ro" "$opa_image" \
   run --server --addr=:8181 --config-file=/policies/config.yaml --ignore='*.yaml' --ignore='*_test.rego' /policies >/dev/null
 docker run -d --name "$net-envoy" --network "$net" -p "127.0.0.1:$port:8080" -v "$root/infrastructure/30-identity-gateway/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro" "$envoy_image" >/dev/null
 
-for _ in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/health" 2>/dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -fsS -o /dev/null "http://127.0.0.1:$port/api/health" 2>/dev/null && break; sleep 1; done
 
 fail=0
 check() { # name expected-status path [token-name] [method]
   local hdr=() code
   [[ -n ${4:-} ]] && hdr=(-H "Authorization: Bearer $(jq -r ".${4}" "$work/tokens.json")")
-  code=$(curl -s -o /dev/null -w '%{http_code}' -X "${5:-GET}" "${hdr[@]}" "http://127.0.0.1:$port$3")
+  code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' -X "${5:-GET}" "${hdr[@]}" "http://127.0.0.1:$port$3")
   if [[ $code == "$2" ]]; then echo "ok   $1 -> $code"; else echo "FAIL $1 -> $code, expected $2"; fail=1; fi
 }
-check "public health, no token"           200 /health
+check "public health, no token"            200 /api/health
+check "share link, no token"               200 /api/s/some-grant
 check "no token on /api/me"                401 /api/me
-check "forged alg=none admin token"        401 /api/admin/users forged_none
-check "admin token signed by another key"  401 /api/admin/users wrong_key
-check "expired admin token"                401 /api/admin/users expired
-check "user on /api/me"                    200 /api/me user
-check "user on /api/admin"                 403 /api/admin user
-check "user on /api/settings"              403 /api/settings user
-check "user may POST a note"               200 /api/notes/7 user POST
-check "user may not DELETE a note"         403 /api/notes/7 user DELETE
-check "editor on /api/admin/users"         403 /api/admin/users editor
-check "admin on /api/admin/users"          200 /api/admin/users admin
-if ((fail)); then docker logs "$net-envoy" 2>&1 | tail -10 | cut -c1-200; docker logs "$net-opa" 2>&1 | tail -5 | cut -c1-300; exit 1; fi
+check "no token on the actuator"           401 /api/actuator/env
+check "forged alg=none admin token"        401 /api/plugins forged_none
+check "admin token signed by another key"  401 /api/plugins wrong_key
+check "expired admin token"                401 /api/plugins expired
+check "token for another client"           401 /api/plugins other_client
+check "token of another realm"             401 /api/plugins other_realm
+check "viewer on /api/me"                  200 /api/me viewer
+check "viewer with a query string"         200 "/api/notes?page=2" viewer
+check "viewer may not POST a note"         403 /api/notes viewer POST
+check "viewer on /api/plugins"             403 /api/plugins viewer
+check "editor may DELETE a note"           200 /api/notes/7 editor DELETE
+check "editor on /api/plugins"             403 /api/plugins editor
+check "editor adds a query string"         403 "/api/plugins?x=1" editor
+check "editor encodes a letter"            403 /api/%70lugins editor
+check "editor adds a path parameter"       403 "/api/plugins;x=1/install" editor
+check "editor climbs from a public path"   403 /api/health/../plugins editor
+check "editor doubles a slash"             403 /api//plugins editor
+check "editor encodes a slash"             307 /api%2Fplugins editor
+check "admin on /api/plugins"              200 /api/plugins admin
+
+# Headers that claim an identity change nothing.
+code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' -H 'x-jwt-payload: {"realm_access":{"roles":["admin"]}}' -H 'x-roles: admin' "http://127.0.0.1:$port/api/plugins")
+if [[ $code == 401 ]]; then echo "ok   identity headers from the client -> 401"; else echo "FAIL identity headers -> $code"; fail=1; fi
+
+# The signature part of a token must not show up in the decision log, the decisions must.
+docker logs "$net-opa" > "$work/opa.log" 2>&1
+if ! grep -q 'Decision Log' "$work/opa.log"; then echo "FAIL OPA logs no decisions"; fail=1
+elif jq -r '.[] | split(".")[1]' "$work/tokens.json" | grep -qFf - "$work/opa.log"; then echo "FAIL a token is in OPA's log"; fail=1
+elif grep -q some-grant "$work/opa.log"; then echo "FAIL a share link is in OPA's log"; fail=1
+else echo "ok   decisions are logged without tokens and share links"; fi
+
+docker stop -t 1 "$net-opa" >/dev/null
+check "OPA down, admin token"              403 /api/plugins admin
+check "OPA down, public path"              403 /api/health
+if ((fail)); then docker logs "$net-envoy" 2>&1 | tail -10 | cut -c1-200; tail -5 "$work/opa.log" | cut -c1-300; exit 1; fi
 echo "edge e2e: all checks passed"

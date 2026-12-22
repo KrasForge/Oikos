@@ -1,0 +1,49 @@
+apiVersion: k6.io/v1alpha1
+kind: TestRun
+metadata:
+  name: modulo-slo
+  namespace: release-gates
+spec:
+  parallelism: 1
+  script:
+    configMap:
+      name: modulo-slo
+      file: slo.js
+  initializer: &pod
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 12345
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+  starter: *pod
+  runner:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    env:
+    - name: BASE_URL
+      value: http://modulo-backend.modulo.svc:8080
+    envFrom:
+    - configMapRef:
+        name: modulo-slo-env
+    - secretRef:
+        name: modulo-load-test
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 12345
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL

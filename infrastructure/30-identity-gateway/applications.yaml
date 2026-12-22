@@ -1,5 +1,5 @@
 # Wave 3: Keycloak (operator; Modulo's realm already lives in Keycloak, see ADR 0001),
-# Envoy Gateway with JWT verification and OPA ext_authz, Argo Rollouts.
+# Envoy Gateway with OPA ext_authz, Argo Rollouts.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -83,6 +83,12 @@ spec:
           trafficRouterPlugins:
           - name: argoproj-labs/gatewayAPI
             location: https://github.com/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi/releases/download/v0.18.0/gatewayapi-plugin-linux-amd64
+            sha256: b18ffefd53416f3c630d655e938fdf5b5b38bbf724326e20a124556bb134720d
+          # Load and scan jobs of a canary use foreign images, which admission keeps out of the
+          # application namespaces (apps/modulo/release-gates).
+          extraEnv:
+          - name: ARGO_ROLLOUTS_ANALYSIS_JOB_NAMESPACE
+            value: release-gates
   destination:
     server: https://kubernetes.default.svc
     namespace: argo-rollouts

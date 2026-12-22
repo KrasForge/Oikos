@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
 - modulo.yaml
 - plugin-chart-apps
+- release-gates
 - ../../policies/cilium/modulo
 images:
 - name: ghcr.io/krasforge/modulo-frontend

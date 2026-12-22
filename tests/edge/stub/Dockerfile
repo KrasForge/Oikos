@@ -1,0 +1,8 @@
+FROM python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+ARG FAULT=none
+ARG ROLE=backend
+ARG VERSION=stub
+ENV FAULT=$FAULT ROLE=$ROLE VERSION=$VERSION PYTHONUNBUFFERED=1
+COPY backend.py idp.py /stub/
+USER 1001
+ENTRYPOINT ["python", "/stub/backend.py"]
