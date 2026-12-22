@@ -23,7 +23,7 @@ working without Oikos (OIKOS-INV-06).
 | `infra/otel/` | `infrastructure/60-observability-dr/otel/` | Collector config (Modulo keeps a dev copy in `dev/`). |
 | `infra/personal/` | `hosts/personal/` | Ansible for the owner's workstations and servers. |
 | `monitoring/` | `infrastructure/60-observability-dr/monitoring/` | Alert rules (with promtool tests), dashboards; Modulo keeps the dev Prometheus/Grafana/Loki config in `dev/monitoring/`. |
-| `tools/docker_mcp/` | `tools/ops-mcp/legacy-docker-mcp/` | To be replaced by `ops-mcp` (OIKOS-022). |
+| `tools/docker_mcp/` | `legacy/docker-mcp/` | Replaced by `tools/ops-mcp` (OIKOS-022). |
 | `scripts/*-monitor*`, `scripts/*-backup-capture*`, `scripts/*-drill*`, `scripts/homelab.env.example` | `hosts/homelab/` | Home-network monitors and backup captures (systemd user timers). |
 | `scripts/verify-{personal-infra,netcup-development,workstation-bootstrap}.py` | `hosts/personal/` | Host checks. |
 | `scripts/verify-noesis-lifecycle.py` | `clusters/netcup-compose/tests/` | Backup contract. |
