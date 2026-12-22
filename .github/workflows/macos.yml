@@ -1,0 +1,18 @@
+# Temporary: does `mise install && make check` work on a fresh macOS checkout?
+name: macOS
+on:
+  pull_request:
+    paths: [.github/workflows/macos.yml]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        env: {GITHUB_TOKEN: '${{ github.token }}'}
+      - run: bash --version | head -1; make --version | head -1; python3 --version; python3 -c 'import yaml'
+        continue-on-error: true
+      - run: python3 -c 'import yaml' || pip3 install --user --break-system-packages pyyaml==6.0.3
+      - run: make -k check

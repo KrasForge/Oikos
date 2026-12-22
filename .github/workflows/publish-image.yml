@@ -1,0 +1,102 @@
+# Builds one suite image. On a push to main it also publishes the image to ghcr.io/krasforge/NAME,
+# signs it keyless with Cosign and attaches a signed CycloneDX SBOM. Admission accepts only what
+# this file on Oikos' main branch signed (policies/kyverno/policies/verify-images.yaml).
+#
+#   jobs:
+#     image:
+#       permissions: {contents: read, packages: write, id-token: write}
+#       uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
+#       with: {image: praxis, file: deploy/oci/Dockerfile, test: deploy/oci/smoke.sh}
+#
+# The certificate names this file, not the caller, so the conditions on `publish` are part of the
+# trust: without them a pull request could call the workflow and get a valid signature.
+name: Publish image
+on:
+  workflow_call:
+    inputs:
+      image: {type: string, required: true, description: Name below ghcr.io/krasforge/}
+      file: {type: string, default: Dockerfile}
+      context: {type: string, default: .}
+      target: {type: string, default: '', description: Stage to build}
+      test: {type: string, default: '', description: 'Shell command that tests the built image, named by $IMAGE'}
+    outputs:
+      digest: {description: Digest of the published image; empty on pull requests, value: '${{ jobs.publish.outputs.digest }}'}
+permissions: {}
+jobs:
+  build:
+    name: Build ${{ inputs.image }}
+    if: >-
+      !(github.repository_owner == 'KrasForge' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {contents: read}
+    env: &names
+      IMAGE: ghcr.io/krasforge/${{ inputs.image }}:${{ github.sha }}
+      FILE: ${{ inputs.file }}
+      CONTEXT: ${{ inputs.context }}
+      TARGET: ${{ inputs.target }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - &build
+        name: Build
+        run: |
+          docker buildx build --load --platform linux/amd64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --file "$FILE" ${TARGET:+--target "$TARGET"} --tag "$IMAGE" "$CONTEXT"
+      - &test
+        name: Test
+        if: inputs.test != ''
+        run: ${{ inputs.test }}
+  publish:
+    name: Publish ${{ inputs.image }}
+    if: >-
+      github.repository_owner == 'KrasForge' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {contents: read, packages: write}
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env: *names
+    steps:
+      - *checkout
+      - *build
+      - *test
+      - uses: &login docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: &ghcr {registry: ghcr.io, username: '${{ github.actor }}', password: '${{ github.token }}'}
+      - id: push
+        name: Push
+        run: |
+          digest=$(docker push "$IMAGE" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p')
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  # Only this job can sign, and it runs no code of the calling repository.
+  sign:
+    name: Sign ${{ inputs.image }}
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {contents: read, packages: write, id-token: write}
+    env:
+      NAME: ghcr.io/krasforge/${{ inputs.image }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {repository: KrasForge/Oikos, ref: main, persist-credentials: false}
+      - uses: *login
+        with: *ghcr
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with: {cosign-release: v3.1.7}
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with: {syft-version: v1.58.0}
+      - name: Sign the image and its SBOM
+        run: scripts/sign-image.sh "$NAME@$DIGEST"
+      - name: Verify with the identity admission asks for
+        run: scripts/verify-image.sh "$NAME@$DIGEST" policies/kyverno/policies/verify-images.yaml
+      # Renovate follows this tag to propose the new digest to Oikos, so it moves last.
+      - name: Tag as main
+        run: skopeo copy --preserve-digests "docker://$NAME@$DIGEST" "docker://$NAME:main"
