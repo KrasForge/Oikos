@@ -1,5 +1,5 @@
-# Wave 4: NATS with JetStream (durable streams noesis.watches.*, metron.asset.*, metron.circuit.*),
-# KEDA. The earlier core-NATS manifest from Modulo stays in nats/ for reference.
+# Wave 4: NATS with JetStream, NACK (creates the streams in streams.yaml), KEDA.
+# The earlier core-NATS manifest from Modulo stays in nats/ for reference.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -27,6 +27,12 @@ spec:
                 storageClassName: local-nvme
           cluster:
             enabled: false
+        container:
+          image:
+            digest: sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
+        reloader:
+          image:
+            digest: sha256:24bacde6b844f8875f93424ed153d33b3d9e9367fcccc14b683eb71fab3a4d8c
         natsBox:
           enabled: false
   destination:
@@ -57,9 +63,65 @@ spec:
     targetRevision: 2.21.2
     helm:
       releaseName: keda
+      valuesObject:
+        image:
+          keda:
+            tag: 2.21.2@sha256:23a924c8e5af169e337d6dd2615428b568e7512aeafb09cf292805ddd623a9f0
+          metricsApiServer:
+            tag: 2.21.2@sha256:312450410c89ef0e0aa0d3f93457f6ffa474d34931da2050d45e4ff63fe7c3ca
+          webhooks:
+            tag: 2.21.2@sha256:6cdf87de6a64d0822bc575d6a630d77256ebc5ec64a8e4de3b3d021192ab8804
+          pullPolicy: IfNotPresent
   destination:
     server: https://kubernetes.default.svc
     namespace: keda
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://nats-io.github.io/k8s/helm/charts
+    chart: nack
+    targetRevision: 0.36.0
+    helm:
+      releaseName: nack
+      valuesObject:
+        jetstream:
+          image:
+            tag: 0.25.0@sha256:08ec7c293041635a4e3d308b14a95ef702548da5d09f079325a08e74904f527d
+          nats:
+            url: nats://nats.nats:4222
+          controlLoop: true
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          seccompProfile:
+            type: RuntimeDefault
+        containerSecurityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: nats
   syncPolicy:
     automated:
       prune: true

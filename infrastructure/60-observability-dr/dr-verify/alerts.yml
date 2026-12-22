@@ -1,8 +1,16 @@
+# The job pushes one sample per week, so every expression has to look back further than the few
+# minutes an instant query covers.
 groups:
   - name: oikos-dr
     rules:
+      - alert: OikosDrVerificationFailed
+        expr: last_over_time(oikos_dr_verify_success[8d]) == 0
+        labels: {severity: critical}
+        annotations:
+          summary: A backup could not be restored
+          description: The last dr-verify job failed. Its log names the backup (namespace observability, OIKOS-INV-05).
       - alert: OikosDrVerificationStale
-        expr: (time() - max(oikos_dr_verified_timestamp_seconds)) > 8 * 86400 or absent(oikos_dr_verified_timestamp_seconds)
+        expr: (time() - max(last_over_time(oikos_dr_verified_timestamp_seconds[60d]))) > 8 * 86400 or absent_over_time(oikos_dr_verified_timestamp_seconds[60d])
         for: 1h
         labels: {severity: critical}
         annotations:

@@ -2,11 +2,25 @@
 # Weekly scratch restore (OIKOS-INV-05): a backup counts only after it has been restored and
 # checked. Restores Modulo's newest database backup and the newest volume snapshots into the
 # dr-verify namespace, checks the data, publishes oikos_dr_verified_timestamp_seconds and
-# deletes the namespace. Metron joins once it has an image and a running job (apps/metron).
+# deletes the namespace. Any failure publishes oikos_dr_verify_success 0, which raises an alert
+# at once. Metron joins once it has an image and a running job (apps/metron).
 set -eu
 ns=dr-verify
-cleanup() { kubectl delete namespace "$ns" --wait=false --ignore-not-found >/dev/null; }
-trap cleanup EXIT
+metrics=http://victoria-metrics-victoria-metrics-single-server.observability:8428/api/v1/import/prometheus
+publish() { curl -fsS --retry 5 --retry-all-errors --data-binary @- "$metrics"; }
+# shellcheck disable=SC2329 # runs from the trap
+finish() {
+  status=$?
+  trap - EXIT
+  if [ "$status" -ne 0 ]; then
+    echo "dr-verify: FAILED" >&2
+    echo 'oikos_dr_verify_success 0' | publish || true
+  fi
+  kubectl delete namespace "$ns" --wait=false --ignore-not-found >/dev/null || true
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 1' TERM INT
 # A leftover from an aborted run must not pass for a fresh restore.
 kubectl delete namespace "$ns" --ignore-not-found --timeout=10m
 kubectl create namespace "$ns"
@@ -14,28 +28,50 @@ kubectl -n "$ns" create configmap dr-verify-check --from-file=check_data.py=/res
 kubectl -n "$ns" apply -f /restore/restore.yaml
 kubectl -n "$ns" wait externalsecret --all --for=condition=Ready --timeout=5m
 
-# 1. PostgreSQL: a new CNPG cluster recovered from the production backup store.
-kubectl -n "$ns" wait cluster/modulo-restore --for=condition=Ready --timeout=45m
-migrations=$(kubectl -n "$ns" exec modulo-restore-1 -c postgres -- \
-  psql -U postgres -d modulodb -Atc 'select count(*) from flyway_schema_history where success')
-[ "$migrations" -gt 0 ] || { echo "restored database has no migrations" >&2; exit 1; }
-
-# 2. Volumes: every snapshot restored, then opened by the image that owns the data.
-for claim in praxis-data noesis-data modulo-uploads; do
-  kubectl -n "$ns" wait "replicationdestination/$claim" \
-    --for=jsonpath='{.status.lastManualSync}'=dr-verify --timeout=45m
-done
+# 1. Volumes: every snapshot restored, then opened by the image that owns the data.
+restored() { # claim: waits up to 45 minutes, but gives up as soon as VolSync reports a failure
+  tries=270
+  while [ "$tries" -gt 0 ]; do
+    state=$(kubectl -n "$ns" get replicationdestination "$1" \
+      -o jsonpath='{.status.lastManualSync} {.status.latestMoverStatus.result}')
+    case $state in
+      "dr-verify Successful") echo "restored $1"; return 0 ;;
+      *Failed)
+        kubectl -n "$ns" get replicationdestination "$1" -o jsonpath='{.status.latestMoverStatus.logs}' >&2
+        break ;;
+    esac
+    tries=$((tries - 1))
+    sleep 10
+  done
+  echo "volume $1 was not restored" >&2
+  return 1
+}
+for claim in praxis-data noesis-data modulo-uploads; do restored "$claim"; done
 for app in praxis noesis; do
-  image=$(kubectl -n "$app" get statefulset,deployment -l "app=$app" \
-    -o jsonpath='{.items[0].spec.template.spec.containers[0].image}')
-  sed "s#IMAGE#$image#; s#APP#$app#g" /restore/check-job.yaml | kubectl -n "$ns" apply -f -
-  if ! kubectl -n "$ns" wait "job/check-$app" --for=condition=Complete --timeout=30m; then
-    kubectl -n "$ns" logs "job/check-$app" --tail=50 >&2 || true
-    exit 1
-  fi
+  spec=$(kubectl -n "$app" get statefulset,deployment -l "app=$app" \
+    -o jsonpath='{.items[0].spec.template.spec.containers[0].image} {.items[0].spec.template.spec.securityContext.runAsUser}')
+  sed "s#IMAGE#${spec% *}#; s#UID#${spec#* }#g; s#APP#$app#g" /restore/check-job.yaml | kubectl -n "$ns" apply -f -
+  tries=360
+  until [ "$(kubectl -n "$ns" get job "check-$app" -o jsonpath='{.status.succeeded}')" = 1 ]; do
+    tries=$((tries - 1))
+    if [ "$tries" -eq 0 ] || [ "$(kubectl -n "$ns" get job "check-$app" -o jsonpath='{.status.failed}')" = 1 ]; then
+      kubectl -n "$ns" logs "job/check-$app" --tail=50 >&2 || true
+      echo "data of $app is damaged" >&2
+      exit 1
+    fi
+    sleep 5
+  done
+  echo "checked $app"
 done
+
+# 2. PostgreSQL: a new CNPG cluster recovered from the backup store. The dump reads every row.
+kubectl -n "$ns" wait cluster/modulo-restore --for=condition=Ready --timeout=45m
+db() { kubectl -n "$ns" exec modulo-restore-1 -c postgres -- "$@"; }
+db pg_isready -q
+migrations=$(db psql -U postgres -d modulodb -Atc 'select count(*) from flyway_schema_history where success')
+[ "$migrations" -gt 0 ] || { echo "restored database has no migrations" >&2; exit 1; }
+db pg_dump -U postgres -d modulodb -f /dev/null
 
 # 3. Freshness gauge; the alert OikosDrVerificationStale fires when it ages past 8 days.
-printf 'oikos_dr_verified_timestamp_seconds %s\n' "$(date +%s)" |
-  curl -fsS --data-binary @- http://victoria-metrics-victoria-metrics-single-server.observability:8428/api/v1/import/prometheus
+printf 'oikos_dr_verified_timestamp_seconds %s\noikos_dr_verify_success 1\n' "$(date +%s)" | publish
 echo "dr-verify: restore verified ($migrations migrations)"
