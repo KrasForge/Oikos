@@ -4,6 +4,7 @@
 # alert rules are evaluated and fire; every dashboard query returns data. The applications are
 # stubs that serve and print samples of what the real ones do (tests/observability/samples).
 source "$(dirname "$0")/../lib/cluster.sh"
+(cd infrastructure/60-observability-dr/monitoring/prometheus/tests && promtool test rules platform-alerts.test.yml)
 start_kind observability
 dir=infrastructure/60-observability-dr
 python=python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
@@ -23,12 +24,12 @@ kustomize build "$dir" | yq 'select(.kind == "Namespace" or .kind == "ConfigMap"
 cert() { # name, host: a certificate from the test's CA
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=$2" -keyout "$work/$1.key" -out "$work/$1.csr" 2>/dev/null
   openssl x509 -req -in "$work/$1.csr" -CA "$work/ca.crt" -CAkey "$work/ca.key" -days 2 -out "$work/$1.crt" \
-    -extfile <(echo "subjectAltName=DNS:$2") 2>/dev/null
+    -extfile <(printf 'subjectAltName=DNS:%s\nauthorityKeyIdentifier=keyid\n' "$2") 2>/dev/null
 }
 secret() { # namespace, secret, certificate
   kubectl -n "$1" create secret generic "$2" --from-file=tls.crt="$work/$3.crt" --from-file=tls.key="$work/$3.key" --from-file=ca.crt="$work/ca.crt" >/dev/null
 }
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=test-ca -days 2 -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=test-ca -days 2 -addext keyUsage=critical,keyCertSign -keyout "$work/ca.key" -out "$work/ca.crt" 2>/dev/null
 token=$(openssl rand -hex 16) GRAFANA_PASSWORD=$(openssl rand -hex 16); export GRAFANA_PASSWORD
 for name in praxis:praxis.praxis.svc grafana:grafana.oikos.internal alloy:alloy.observability.svc; do cert "${name%%:*}" "${name##*:}"; done
 secret observability alloy-client alloy
@@ -111,5 +112,5 @@ done
 for account in alloy grafana victoria-metrics-alert; do
   if kubectl auth can-i get secrets -A --as="system:serviceaccount:observability:$account" -q; then bad "$account reads every Secret"; else ok "$account cannot read Secrets"; fi
 done
-if ((fail)); then trap - ERR; kubectl get pods -A; kubectl -n observability logs alloy-0 -c alloy --tail=40; fi
+if ((fail)); then trap - ERR; kubectl get pods -A; kubectl -n observability logs alloy-0 -c alloy | grep -vE 'node evaluation|graph evaluation' | tail -40; fi
 finish

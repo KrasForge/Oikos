@@ -1,0 +1,265 @@
+# ops-mcp (OIKOS-022): read-only diagnostics for agents, and pull requests instead of changes.
+# Its account may read Argo CD Applications and nothing else (tests/cluster/opsmcp.sh expands the
+# rights on a real API server). Clients come through the tailnet proxy only, over TLS, with a token.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ops-mcp
+  labels:
+    oikos.io/mesh: mtls
+    pod-security.kubernetes.io/enforce: restricted
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-mcp
+  namespace: ops-mcp
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ops-mcp
+  namespace: argocd
+rules:
+- apiGroups: [argoproj.io]
+  resources: [applications]
+  verbs: [get, list]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ops-mcp
+  namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ops-mcp
+subjects:
+- kind: ServiceAccount
+  name: ops-mcp
+  namespace: ops-mcp
+
+---
+# token: what clients send, at least 32 characters. The GitHub App needs the permissions contents
+# and pull requests (write) on KrasForge/Oikos, and must not have the permission "workflows".
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ops-mcp
+  namespace: ops-mcp
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: ops-mcp
+  data:
+  - secretKey: token
+    remoteRef:
+      key: infra/oikos/ops-mcp
+      property: token
+  - secretKey: github-app-id
+    remoteRef:
+      key: infra/oikos/ops-mcp
+      property: github_app_id
+  - secretKey: github-app-installation
+    remoteRef:
+      key: infra/oikos/ops-mcp
+      property: github_app_installation
+  - secretKey: github-app-key
+    remoteRef:
+      key: infra/oikos/ops-mcp
+      property: github_app_key
+
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ops-mcp-tls
+  namespace: ops-mcp
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  secretName: ops-mcp-tls
+  duration: 72h
+  renewBefore: 24h
+  dnsNames:
+  - ops-mcp.oikos.internal
+  - ops-mcp.ops-mcp.svc
+  usages:
+  - server auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: oikos-internal
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops-mcp
+  namespace: ops-mcp
+  labels: &labels
+    app: ops-mcp
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *labels
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      serviceAccountName: ops-mcp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: ops-mcp
+        image: ghcr.io/krasforge/oikos-ops-mcp
+        ports:
+        - containerPort: 8443
+          name: https
+        env:
+        - name: OPS_MCP_GITHUB_APP_ID
+          valueFrom:
+            secretKeyRef:
+              name: ops-mcp
+              key: github-app-id
+        - name: OPS_MCP_GITHUB_APP_INSTALLATION
+          valueFrom:
+            secretKeyRef:
+              name: ops-mcp
+              key: github-app-installation
+        - name: OPS_MCP_GITHUB_APP_KEY_FILE
+          value: /etc/ops-mcp/auth/github-app-key
+        resources:
+          requests:
+            cpu: 20m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
+        readinessProbe: &probe
+          tcpSocket:
+            port: https
+        livenessProbe:
+          <<: *probe
+          periodSeconds: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: auth
+          mountPath: /etc/ops-mcp/auth
+          readOnly: true
+        - name: tls
+          mountPath: /etc/ops-mcp/tls
+          readOnly: true
+      volumes:
+      - name: auth
+        secret:
+          secretName: ops-mcp
+          items:
+          - key: token
+            path: token
+          - key: github-app-key
+            path: github-app-key
+      - name: tls
+        secret:
+          secretName: ops-mcp-tls
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ops-mcp
+  namespace: ops-mcp
+  annotations:
+    tailscale.com/expose: 'true'
+    tailscale.com/hostname: ops-mcp
+    tailscale.com/tags: tag:oikos-internal
+spec:
+  selector:
+    app: ops-mcp
+  ports:
+  - name: https
+    port: 443
+    targetPort: https
+
+---
+# In: the tailnet proxies, nobody else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ops-mcp
+  namespace: ops-mcp
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: tailscale
+    ports:
+    - port: https
+
+---
+# Out: the API server, the two stores and GitHub. Cilium, because only it knows names and the API server.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ops-mcp-egress
+  namespace: ops-mcp
+spec:
+  endpointSelector: {}
+  enableDefaultDeny:
+    egress: true
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: kube-system
+        k8s:k8s-app: kube-dns
+    toPorts:
+    - ports:
+      - port: '53'
+        protocol: ANY
+      rules:
+        dns:
+        - matchPattern: '*'
+  - toEntities:
+    - kube-apiserver
+  - toEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+    toPorts:
+    - ports:
+      - port: '8428'
+        protocol: TCP
+      - port: '9428'
+        protocol: TCP
+  - toFQDNs:
+    - matchName: api.github.com
+    toPorts:
+    - ports:
+      - port: '443'
+        protocol: TCP

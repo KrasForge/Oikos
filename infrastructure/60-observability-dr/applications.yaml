@@ -472,3 +472,31 @@ spec:
       selfHeal: true
     syncOptions:
     - CreateNamespace=true
+
+---
+# Its own Application: until the image is published, only this one stays unhealthy.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ops-mcp
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: infrastructure/60-observability-dr/ops-mcp
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ops-mcp
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
