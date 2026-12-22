@@ -85,7 +85,7 @@ if kubectl -n fake exec client -- python -c 'import socket; socket.create_connec
 # for writing are the reviews by which any account asks about itself; they change nothing.
 kubectl get namespaces -o name | cut -d/ -f2 > "$work/namespaces"
 while read -r namespace; do
-  kubectl create -o json -f - --as=system:serviceaccount:ops-mcp:ops-mcp --as-group=system:serviceaccounts \
+  kubectl create --validate=false -o json -f - --as=system:serviceaccount:ops-mcp:ops-mcp --as-group=system:serviceaccounts \
     --as-group=system:serviceaccounts:ops-mcp --as-group=system:authenticated <<<"{\"apiVersion\":\"authorization.k8s.io/v1\",\"kind\":\"SelfSubjectRulesReview\",\"spec\":{\"namespace\":\"$namespace\"}}"
 done < "$work/namespaces" | jq -s '[.[].status.resourceRules[]]' > "$work/rules.json"
 allowed='selfsubjectaccessreviews selfsubjectrulesreviews selfsubjectreviews'
@@ -93,15 +93,17 @@ if jq -e --arg allowed "$allowed" 'length > 0 and all(.[]; (.verbs - ["get", "li
   jq -e 'any(.[]; .resources == ["applications"] and .verbs == ["get", "list"])' "$work/rules.json" >/dev/null; then
   ok "no create, patch, update or delete in any of $(wc -l < "$work/namespaces") namespaces"
 else bad "the account may write"; jq -c 'unique | .[]' "$work/rules.json"; fi
-# And asked one by one, for every kind the server knows.
-while read -r resource; do
-  for verb in create update patch delete deletecollection; do
-    for scope in -A -nargocd -nops-mcp; do
-      if kubectl auth can-i "$verb" "$resource" "$scope" --as=system:serviceaccount:ops-mcp:ops-mcp -q 2>/dev/null; then bad "$verb $resource ($scope)"; fi
-    done
-  done
-done < <(kubectl api-resources -o name | grep -vE '^selfsubject')
-for resource in secrets pods pods/log pods/exec; do
-  if kubectl auth can-i get "$resource" -A --as=system:serviceaccount:ops-mcp:ops-mcp -q; then bad "reads $resource"; fi
+# And asked one by one, for every resource the server knows.
+export account=system:serviceaccount:ops-mcp:ops-mcp
+if kubectl auth can-i list applications.argoproj.io -n argocd --as="$account" -q; then ok "it can list Applications"; else bad "cannot list Applications"; fi
+# shellcheck disable=SC2016 # expands in the child shell
+may=$(kubectl api-resources -o name | grep -vE '^selfsubject' | xargs -P 8 -I{} bash -c '
+  for verb in create update patch delete deletecollection; do for scope in -A -nargocd -nops-mcp; do
+    answer=$(kubectl auth can-i "$verb" "$1" "$scope" --as="$account" 2>/dev/null) || true
+    [[ $answer == no ]] || echo "$verb $1 $scope: ${answer:-no answer}"
+  done; done' _ {})
+if [[ $may ]]; then bad "writes: $may"; else ok "no write verb on any of $(kubectl api-resources -o name | wc -l) resources"; fi
+for resource in secrets configmaps pods pods/log pods/exec; do
+  if kubectl auth can-i get "$resource" -A --as="$account" -q; then bad "reads $resource"; fi
 done
 finish
