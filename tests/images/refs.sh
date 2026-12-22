@@ -2,7 +2,7 @@
 # The application commits the cluster tests build. Move them with the applications.
 praxis_ref=9339d69edc5f526c7d5a58ea3c30ab14857469bd
 techne_ref=f45a496fc6b38f8b3e0eebb5f3f3e819029eb049
-noesis_ref=9772c5431a8831184ff0d9cdca2a9cc7ece31c12
+noesis_ref=17cf28421f18e3b26e846e9ee99ac1be524f71bf
 noesis_packs_ref=c67df132bbab673bca64c8eda0ae65f9f6d69622
 laplace_ref=c893ca0962d4230237ef50522f7f828fa46b5424
 metron_ref=a803b682e973a7f38dad9d5e9bcf1f24c3cb7922
