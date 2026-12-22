@@ -37,7 +37,7 @@ working without Oikos (OIKOS-INV-06).
 |---|---|---|
 | `deploy/systemd/`, `deploy/bulk/` | `apps/noesis/host/` | Host units for maintenance and bulk releases (non-container installs). |
 | Kubernetes, Ansible, Terraform, Docker, monitoring (earlier move) | `legacy/noesis-neuronews/` | NeuroNews-era files no deployment uses (formerly `imported/`); kept for reuse, retired by OIKOS-015. |
-| `scripts/deployment/`, `scripts/smoke-tests.sh`, `deploy/docker/`, the Marquez override of the lineage tool | `legacy/noesis-neuronews/` | NeuroNews-era Kubernetes scripts and development stack; unused. |
+| `scripts/deployment/`, `scripts/smoke-tests.sh`, `deploy/docker/`, the Marquez override of the lineage tool, the cluster troubleshooting guide | `legacy/noesis-neuronews/` | NeuroNews-era Kubernetes scripts and development stack; unused. |
 | `deploy/oci/Dockerfile`, `deploy/analysis/Containerfile`, `docker/vector/` | stay | Image builds and the optional local PostgreSQL search. |
 
 ## Praxis

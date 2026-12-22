@@ -186,3 +186,4 @@ Noesis	6859fd8	scripts/deployment/health-check.sh	legacy/noesis-neuronews/script
 Noesis	6859fd8	scripts/deployment/rollback.sh	legacy/noesis-neuronews/scripts/deployment/rollback.sh
 Noesis	6859fd8	scripts/smoke-tests.sh	legacy/noesis-neuronews/scripts/smoke-tests.sh
 Noesis	6859fd8	tools/lineage_mcp/marquez-local.compose.yml	legacy/noesis-neuronews/marquez-local.compose.yml
+Noesis	6859fd8	.github/TROUBLESHOOTING.md	legacy/noesis-neuronews/TROUBLESHOOTING.md
