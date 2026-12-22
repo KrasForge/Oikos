@@ -1,0 +1,60 @@
+# Techne worker (praxis-harness examples/worker.toml). Secrets come from the environment.
+worker_id_env = "POD_NAME"          # techne-worker-0, -1, ...: the ids apps/praxis/host.toml lists
+data_dir = "/var/lib/praxis-harness"
+registry_url = "https://praxis.praxis.svc:8443"
+registry_token_env = "PRAXIS_HARNESS_REGISTRY_TOKEN"
+kernel_token_env = "PRAXIS_HARNESS_KERNEL_TOKEN"
+registry_ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+registry_client_certfile = "/etc/techne/tls/tls.crt"
+registry_client_keyfile = "/etc/techne/tls/tls.key"
+capacity = 1
+heartbeat_seconds = 5
+lease_seconds = 30
+# Together with the 15 s to pause a longer run, inside terminationGracePeriodSeconds: 120.
+drain_seconds = 90
+default_model = "anthropic/claude-sonnet-5-5"
+
+[server]
+host = "0.0.0.0"
+port = 8710
+tls_certfile = "/etc/techne/tls/tls.crt"
+tls_keyfile = "/etc/techne/tls/tls.key"
+tls_client_ca = "/etc/techne/ca/oikos-internal-ca.pem"
+
+[providers.anthropic]
+kind = "anthropic"
+api_key_env = "ANTHROPIC_API_KEY"
+
+# MCP servers of the suite. A process reaches a tool only with a Praxis grant for it.
+[mcp.noesis]
+transport = "http"
+url = "https://noesis.noesis.svc:8443/mcp"
+bearer_env = "NOESIS_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
+[mcp.laplace]
+transport = "http"
+url = "https://laplace.laplace.svc:1236/mcp"
+bearer_env = "LAPLACE_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
+# Two servers with one token: tables and their contracts, and the state of partitions and backfills.
+[mcp.metron]
+transport = "http"
+url = "https://metron.metron.svc:8150/metron/mcp"
+bearer_env = "METRON_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
+[mcp.metron-orchestrator]
+transport = "http"
+url = "https://metron.metron.svc:8150/orchestrator/mcp"
+bearer_env = "METRON_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
