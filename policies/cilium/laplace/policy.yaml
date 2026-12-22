@@ -12,22 +12,17 @@ spec:
     ingress: true
     egress: true
   ingress:
+  # Both ports from the workers and from Praxis; gdb (:1235) has no login of its own.
   - fromEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: techne
+        k8s:app: techne-worker
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: praxis
     toPorts:
     - ports:
       - port: '1235'
         protocol: TCP
-  - fromEndpoints:
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: techne
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: praxis
-    toPorts:
-    - ports:
       - port: '1236'
         protocol: TCP
   - fromEndpoints:

@@ -24,3 +24,20 @@ tls_client_ca = "/etc/techne/ca/oikos-internal-ca.pem"
 [providers.anthropic]
 kind = "anthropic"
 api_key_env = "ANTHROPIC_API_KEY"
+
+# MCP servers of the suite. A process reaches a tool only with a Praxis grant for it.
+[mcp.noesis]
+transport = "http"
+url = "https://noesis.noesis.svc:8443/mcp"
+bearer_env = "NOESIS_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
+[mcp.laplace]
+transport = "http"
+url = "https://laplace.laplace.svc:1236/mcp"
+bearer_env = "LAPLACE_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"

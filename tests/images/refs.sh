@@ -1,6 +1,7 @@
 # shellcheck shell=bash disable=SC2034
 # The application commits the cluster tests build. Move them with the applications.
 praxis_ref=9339d69edc5f526c7d5a58ea3c30ab14857469bd
-techne_ref=ee1b292a61215c2ffa598d43c36db6db3a11f17a
+techne_ref=383335d0499f53441a3619ae235ebe5075aa08f5
 noesis_ref=7a3c06cc72da60e3fc066f15d41c90abbad9008d
 noesis_packs_ref=c67df132bbab673bca64c8eda0ae65f9f6d69622
+laplace_ref=c893ca0962d4230237ef50522f7f828fa46b5424

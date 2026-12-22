@@ -42,6 +42,14 @@ spec:
     remoteRef:
       key: apis/anthropic
       property: ANTHROPIC_API_KEY
+  - secretKey: NOESIS_MCP_TOKEN
+    remoteRef:
+      key: apis/noesis
+      property: NOESIS_MCP_TOKEN_TECHNE
+  - secretKey: LAPLACE_MCP_TOKEN
+    remoteRef:
+      key: apis/laplace
+      property: LAPLACE_MCP_TOKEN
 
 ---
 # What KEDA needs to read the queue from Praxis; the workers never see it.
