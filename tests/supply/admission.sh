@@ -21,7 +21,9 @@ pod() { # NAME, with n=NAME i=IMAGE in the environment
 }
 apply_policy() { # FILE: replaces the policy and waits until the webhook enforces it
   kubectl delete imagevalidatingpolicies.policies.kyverno.io --all >/dev/null
-  kubectl apply -f "$1"
+  # Kyverno's own webhook can refuse connections for some seconds after its pods are ready.
+  for _ in {1..30}; do kubectl apply -f "$1" 2>"$work/apply.log" && break; sleep 2; done
+  kubectl get imagevalidatingpolicies.policies.kyverno.io verify-images >/dev/null || { cat "$work/apply.log"; return 1; }
   kubectl wait imagevalidatingpolicies.policies.kyverno.io --all --for=jsonpath='{.status.conditionStatus.ready}'=true --timeout=120s >/dev/null
   # Ready means compiled; an unsigned image must really be refused before anything is concluded.
   for _ in {1..30}; do
