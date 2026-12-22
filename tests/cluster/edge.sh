@@ -146,6 +146,14 @@ login modulo modulo-frontend "https://$host/auth/callback" >/dev/null
 if grep -q 'css/modulo.css' "$work/login" && [[ $(edge -o /dev/null -w '%{http_code}' "$(grep -o '/auth/resources/[^"]*css/modulo.css' "$work/login" | head -1)") == 200 ]]; then
   ok "Modulo's login theme is served"
 else bad "Modulo's login theme is missing"; fi
+# A person registers a passkey and signs in with it alone, in a real browser.
+curl -s -X POST -H "Authorization: Bearer $root_token" -H 'content-type: application/json' http://127.0.0.1:18080/auth/admin/realms/modulo/users \
+  -d '{"username": "passkey-user", "email": "passkey-user@modulo.example", "emailVerified": true, "firstName": "Pass", "lastName": "Key", "enabled": true,
+       "credentials": [{"type": "password", "value": "first-login-only", "temporary": false}], "requiredActions": ["webauthn-register-passwordless"]}'
+start="https://$host/auth/realms/modulo/protocol/openid-connect/auth?client_id=modulo-frontend&redirect_uri=https%3A%2F%2F$host%2Fauth%2Fcallback&response_type=code&scope=openid&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+if python3 tests/edge/passkey.py "$start" "https://$host/auth/callback" "$edge_address:$edge_port" "$work/tls.crt" passkey-user first-login-only; then
+  ok "passkey registered and used in a browser"
+else bad "passkey in a browser"; fi
 kill "$forward"
 
 # --- Latency of the decision, as Envoy sees it ---
