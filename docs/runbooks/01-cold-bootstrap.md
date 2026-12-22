@@ -35,7 +35,16 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
    host /sbin/lvm vgcreate oikos DEVICE
    host /sbin/lvm lvcreate --type thin-pool --extents 90%FREE --name pool0 oikos
    ```
-   Afterwards Talos activates the group by itself at every boot.
+   Afterwards Talos activates the group by itself at every boot. Before a **planned reboot** it has
+   to be closed, or Talos waits five minutes for the disk and then resets the machine (the data
+   survives that too):
+   ```sh
+   kubectl drain NAME --ignore-daemonsets --delete-emptydir-data
+   host /sbin/lvm vgchange -an oikos
+   talosctl -n ADDRESS reboot && kubectl uncordon NAME
+   ```
+   The disk keys are sealed against the Secure Boot state. A firmware update or a change of the
+   Secure Boot keys makes the disks unreadable: restore the node from backup, or add a second key first.
 4. **First secrets**, from `bootstrap.sops.yaml` (made from `bootstrap.example.yaml` in the same
    folder) on the machine that holds the Age key: the root CA, the Tailscale OAuth client and
    the Cloudflare token.

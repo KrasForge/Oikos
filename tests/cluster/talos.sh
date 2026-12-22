@@ -76,27 +76,18 @@ if kubectl rollout status deployment/writer --timeout=4m; then ok "a pod writes 
 kubectl exec deploy/writer -- grep ' /data ' /proc/mounts
 first=$(kubectl exec deploy/writer -- head -1 /data/starts)
 
-echo "--- reboot of the storage machine"
+echo "--- planned reboot of the storage machine, as in the runbook"
+kubectl drain "$storage" --ignore-daemonsets --delete-emptydir-data --force --timeout=120s >/dev/null 2>&1 || bad "drain"
+on_node "$storage" /sbin/lvm vgchange -an oikos || bad "the volume group is still in use after the drain"
 boot_id() { kubectl get node "$storage" -o jsonpath='{.status.nodeInfo.bootID}' 2>/dev/null; }
 before=$(boot_id) started=$SECONDS
 talosctl -n $kvm reboot --wait=false
-( set +eE; last=; while sleep 3; do
-  a=down; timeout 2 bash -c "</dev/tcp/$kvm/50000" 2>/dev/null && a=up; b=down; ping -c1 -W1 $kvm >/dev/null 2>&1 && b=up
-  c=$(timeout 5 talosctl -e $core -n $kvm version --short 2>&1 | grep -c Tag); d=$(timeout 5 talosctl -e $kvm -n $kvm version --short 2>&1 | grep -c Tag)
-  e=$(timeout 5 talosctl -e $kvm -n $kvm containers -k 2>/dev/null | grep -c RUNNING)
-  now="ping=$b tcp=$a viacore=$c direct=$d containers=$e ready=$(kubectl get node "$storage" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
-  [[ $now == "$last" ]] || echo "DIAG $((SECONDS - started))s $now"; last=$now
-done ) & diag=$!
 until [[ $(boot_id) != "$before" ]]; do if ((SECONDS - started > 480)); then break; fi; sleep 3; done
 if [[ $(boot_id) != "$before" ]]; then ok "the machine unlocks its disks and is back after $((SECONDS - started)) s"; else bad "the machine did not come back"; fi
+# Talos waits five minutes for a disk it cannot close and then resets the machine.
+if ((SECONDS - started < 270)); then ok "it could close its disks before the reboot"; else bad "it had to be reset, a disk was still in use"; fi
+kubectl uncordon "$storage"
 kubectl wait node "$storage" --for=condition=Ready --timeout=180s
-kill $diag || true
-set +e
-sudo grep -aE 'starting swtpm|Linux version|reboot|Lockdown|watchdog|rcu|hung|stall|panic|sequence: |key handler|power' "$work/talos/oikos/oikos-worker-1.log" | cut -c1-200 | uniq -c -w 60 | tail -60
-talosctl -n $kvm dmesg | cut -c1-330 | tail -70
-talosctl -n $kvm logs kubelet | grep -E '^\{|^[EWF]' | cut -c1-330 | head -50
-for c in $(kubectl -n kube-system get pods -l k8s-app=cilium --field-selector spec.nodeName="$storage" -o name); do kubectl -n kube-system logs "$c" -c cilium-agent | grep -vi 'level=debug' | cut -c1-260 | head -90; done
-set -e
 deadline=$((SECONDS + 300)) again=
 until again=$(kubectl exec deploy/writer -- cat /data/starts 2>/dev/null) && (($(wc -l <<<"$again") >= 2)); do
   if ((SECONDS > deadline)); then break; fi; sleep 5
