@@ -80,6 +80,11 @@ echo "--- every ExternalSecret of the platform"
 find apps infrastructure -name '*.yaml' -not -path '*/templates/*' -print0 | xargs -0 yq 'select(.kind == "ExternalSecret")
   | .metadata.namespace = (.metadata.namespace // "dr-verify")' > "$work/external-secrets.all.yaml"
 yq -o=json -I0 "$work/external-secrets.all.yaml" | jq -s 'map(select(. != null))' > "$work/all.json"
+# What some of them need beside OpenBao: ConfigMaps their templates read, and key generators.
+templates=$(jq -c '[.[].spec.target.template.templateFrom // [] | .[].configMap.name | select(.)] | unique' "$work/all.json")
+find apps infrastructure -name '*.yaml' -not -path '*/templates/*' -print0 | templates=$templates xargs -0 yq '
+  select((.kind == "ConfigMap" and ([.metadata.name] - env(templates) | length == 0))
+  or .apiVersion == "generators.external-secrets.io/v1alpha1")' > "$work/support.yaml"
 [[ $(jq length "$work/all.json") -gt 0 ]] || { bad "no ExternalSecret found"; finish; }
 # One random value per key and property they ask for.
 jq '[.[].spec | (.data // [])[].remoteRef, ((.dataFrom // [])[].extract | select(.) | {key, property: "EXAMPLE"})]
@@ -94,6 +99,7 @@ for ns in $(jq -r '.[].metadata.namespace' "$work/all.json" | sort -u); do
 done
 yq 'select(.kind == "ClusterSecretStore" or .kind == "ClusterRoleBinding")' "$security/runtime-and-secrets.yaml" | kubectl apply -f -
 kubectl wait clustersecretstore/openbao --for=condition=Ready --timeout=2m || kubectl describe clustersecretstore openbao
+if grep -q '^kind:' "$work/support.yaml"; then kubectl apply -f "$work/support.yaml" >/dev/null; fi
 kubectl apply -f "$work/external-secrets.all.yaml" >/dev/null
 while read -r ns name target; do
   if ! kubectl -n "$ns" wait "externalsecret/$name" --for=condition=Ready --timeout=90s >/dev/null; then
