@@ -83,6 +83,49 @@ allowed "listed flow (techne to praxis:8443)" techne "$(ip praxis):8443"
 allowed "listed flow (praxis to its own namespace)" praxis "$(ip praxis):8443"
 allowed "listed name (techne to api.anthropic.com)" techne api.anthropic.com:443
 
+# The first seconds of a pod: it tries a forbidden address from its first instruction on.
+early() { # label, source namespace, address, number of pods
+  local label=$1 ns=$2 to=$3 count=$4 out
+  kubectl -n "$ns" create -f - >/dev/null <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata: {name: early}
+spec:
+  completions: $count
+  parallelism: $count
+  template:
+    metadata: {labels: {early: "yes"}}
+    spec:
+      restartPolicy: Never
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+      - name: probe
+        image: $agnhost
+        command: [sh, -c, 'for i in \$(seq 25); do t=\$(cut -d" " -f1 /proc/uptime); /agnhost connect $to --timeout=200ms >/dev/null 2>&1 && echo "open try \$i at \$t"; done; echo end']
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+EOF
+  kubectl -n "$ns" wait job/early --for=condition=Complete --timeout=120s >/dev/null || { bad "$label: pods did not finish"; kubectl -n "$ns" get pods -l early=yes; }
+  out=$(kubectl -n "$ns" logs -l early=yes --tail=-1 --prefix --max-log-requests=40)
+  echo "$label: $(grep -c ' end$' <<<"$out") pods, $(grep ' open ' <<<"$out" | cut -d' ' -f1 | sort -u | wc -l) of them got through, $(grep -c ' open ' <<<"$out") connections"
+  if grep -q ' open ' <<<"$out"; then bad "$label got through"; grep ' open ' <<<"$out" | head -20; else ok "$label dropped from the first moment"; fi
+  kubectl -n "$ns" delete job early --wait >/dev/null
+}
+target="$(ip open):8080"
+allowed "unrestricted namespace to the target" open "$target"
+early "measure: control group without policy (must get through)" open "$target" 4
+for round in 1 2 3; do early "measure: new pods, policy long there, round $round" metron "$target" 12; done
+for round in 1 2 3; do
+  kubectl create namespace fresh >/dev/null
+  yq ".metadata.namespace = \"fresh\" | .metadata.name = \"fresh\"" policies/cilium/metron/policy.yaml | kubectl apply -f - >/dev/null
+  early "measure: namespace, policy and pods at once, round $round" fresh "$target" 12
+  kubectl delete namespace fresh --wait >/dev/null
+done
+for round in 1 2; do
+  kubectl -n kube-system rollout restart ds/cilium >/dev/null
+  early "measure: new pods while the agent restarts, round $round" metron "$target" 12
+  kubectl -n kube-system rollout status ds/cilium --timeout=180s >/dev/null
+done
+
 # Tailscale's proxies are privileged pods. Talos refuses those unless the namespace says otherwise.
 labels=$(yq 'select(.metadata.name == "tailscale-operator") | .spec.syncPolicy.managedNamespaceMetadata.labels | to_entries | .[] | .key + "=" + .value' infrastructure/00-networking-pki/applications.yaml)
 kubectl create namespace tailscale
