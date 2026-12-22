@@ -4,7 +4,8 @@
 - **Intermediate CA** renews 30 days before its 90 days end. Forced: `cmctl renew -n cert-manager oikos-internal-ca`.
 - **Root CA.** Create the new root offline, publish old and new together in the `oikos-internal-ca`
   bundle, replace the secret `oikos-root-ca`, renew the intermediate, wait for all leaves to
-  renew, then remove the old root from the bundle.
+  renew, then remove the old root from the bundle. Metron's MCP server reads the bundle only
+  at start: restart the Deployment `metron` after each change of the bundle.
 - **Age key.** Only `infrastructure/10-security-policy/bootstrap.sops.yaml` is encrypted with it.
   Add the new recipient next to the old one in `.sops.yaml` (`age: OLD,NEW`), run
   `sops updatekeys` on the file and commit. Check that the new key decrypts it, then remove the old

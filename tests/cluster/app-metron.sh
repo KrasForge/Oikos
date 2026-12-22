@@ -228,13 +228,11 @@ answer=$(mcp "$techne" backfill dropped) || true
 if [[ $answer == "error: techne may not do this: it needs the scope metron:materialize:"* ]]; then ok "Techne plans a backfill and may not start it"; else bad "Techne asked for a backfill: $answer"; fi
 expect "nothing was started" "" "$(backfills)"
 if metron cat /state/mcp-audit.jsonl | jq -e 'select(.caller == "techne" and .tool == "execute_backfill" and .outcome == "refused")' >/dev/null; then ok "the audit log has the refusal"; else bad "the audit log"; fi
-before=$(runs dropped)
 answer=$(mcp "$builder" backfill dropped) || true
 if jq -e '.backfill' <<<"$answer" >/dev/null; then ok "a caller with the scope starts it"; else bad "the backfill: $answer"; fi
 # shellcheck disable=SC2329
 built() { [[ $(backfills) == DONE ]]; }
 eventually "the orchestrator, in the other container, builds it" 120 built
-echo "backfills: $(backfills); runs of dropped: $before, then $(runs dropped)"
 old=$techne techne=$(token)
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$techne\"}"; bao_apply
 kubectl -n metron annotate externalsecret metron-clients force-sync=now --overwrite >/dev/null
