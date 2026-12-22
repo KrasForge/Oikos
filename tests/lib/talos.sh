@@ -7,14 +7,14 @@
 core=10.5.0.2 kvm=10.5.0.3
 alpine=docker.io/library/alpine:3.22.2@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412
 export TALOSCONFIG=$work/talosconfig
-as_root() { sudo -E env "PATH=$PATH" "$@"; }
+as_root() { sudo env "PATH=$PATH" "HOME=$HOME" "$@"; }
 tofu_prod() { tofu -chdir="$work/prod/opentofu" "$@"; }
 
 talos_cleanup() {
   local status=$?
   if ((status || fail)); then
     echo "--- the end of each machine's console"
-    for log in "$work"/talos/oikos/oikos-*.log; do echo "== $log"; sudo tail -n "${CONSOLE_LINES:-60}" "$log" | cut -c1-300; done
+    for log in "$work"/talos/oikos/oikos-*.log; do echo "== $log"; sudo tail -n 40 "$log" | cut -c1-400; done
     kubectl get nodes,pods -A -o wide 2>/dev/null || true
   fi
   if [[ ${KEEP:-} ]]; then echo "KUBECONFIG=$KUBECONFIG TALOSCONFIG=$TALOSCONFIG"; return; fi
@@ -26,7 +26,7 @@ start_talos() {
   trap talos_cleanup EXIT
   echo "machine: $(nproc) cores, $(free -g | awk '/Mem/ {print $2}') GB, nested $(cat /sys/module/kvm_*/parameters/nested 2>/dev/null || echo unknown)"
   sudo apt-get update -qq >/dev/null
-  sudo apt-get install -qqy --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm >/dev/null
+  sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -qqy --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm >/dev/null
 
   mkdir -p "$work/prod" "$work/talos"
   cp -r clusters/prod/opentofu clusters/prod/talos "$work/prod/"
@@ -43,12 +43,13 @@ start_talos() {
   (cd "$work/talos" && as_root talosctl cluster create dev --name oikos --state "$work/talos" \
     --skip-injecting-config --wait=false --iso-path "$iso" --vmlinuz-path= --initrd-path= --with-tpm2 \
     --controlplanes 1 --cpus 2 --memory 4GiB --workers 1 --cpus-workers 4 --memory-workers 8GiB \
-    --disk 20480 --disk-preallocate=false --extra-disks 1 --extra-disks-size 20480 --talosconfig "$work/unused-talosconfig")
+    --disk 20480 --disk-preallocate=false --extra-disks 1 --extra-disks-size 20480 --extra-disks-drivers virtio --talosconfig "$work/unused-talosconfig")
   for node in $core $kvm; do
     timeout 300 bash -c "until talosctl -n $node get disks --insecure >/dev/null 2>&1; do sleep 3; done" || { echo "$node never reached maintenance mode"; return 1; }
   done
   echo "both machines wait for their configuration"
-  tofu_prod apply -input=false -auto-approve
+  tofu_prod apply -input=false -auto-approve -concise -no-color > "$work/apply.log" || { cat "$work/apply.log"; return 1; }
+  tail -3 "$work/apply.log"
   tofu_prod output -raw kubeconfig > "$KUBECONFIG"
   tofu_prod output -raw talosconfig > "$TALOSCONFIG"
   chmod 600 "$KUBECONFIG" "$TALOSCONFIG"

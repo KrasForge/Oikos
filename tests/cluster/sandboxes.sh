@@ -35,7 +35,7 @@ spec:
 EOF
 }
 in_worker() { kubectl -n techne exec "$1" -c worker -- sh -c "$2" 2>&1; }
-ours='{type: Localhost, localhostProfile: oikos/bwrap.json}'
+ours='{type: Localhost, localhostProfile: profiles/oikos-bwrap.json}'
 bwrap_pod bwrap "$ours"
 bwrap_pod runtime-default '{type: RuntimeDefault}'
 kubectl -n techne wait pod/bwrap pod/runtime-default --for=condition=Ready --timeout=180s

@@ -6,10 +6,11 @@ machine:
   kubelet:
     defaultRuntimeSeccompProfileEnabled: true
   seccompProfiles:
-    # Techne workers (seccompProfile Localhost oikos/bwrap.json): RuntimeDefault blocks the
+    # Techne workers (seccompProfile Localhost profiles/oikos-bwrap.json): RuntimeDefault blocks the
     # namespace and mount calls Bubblewrap needs. This profile allows those and denies the
     # kernel, module, tracing and io_uring calls; the pod's user namespace does the rest.
-    - name: oikos/bwrap.json
+    # Talos writes it to /var/lib/kubelet/seccomp/profiles/ and cannot create a directory below.
+    - name: oikos-bwrap.json
       value:
         defaultAction: SCMP_ACT_ALLOW
         architectures: [SCMP_ARCH_X86_64, SCMP_ARCH_AARCH64]

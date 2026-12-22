@@ -203,6 +203,10 @@ spec:
       selfHeal: true
     syncOptions:
     - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        # The operator's proxy pods are privileged; Talos enforces `baseline` everywhere else.
+        pod-security.kubernetes.io/enforce: privileged
 
 ---
 apiVersion: argoproj.io/v1alpha1
