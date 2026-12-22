@@ -106,6 +106,9 @@ class Sabotage(unittest.TestCase):
         # Opening it for Praxis or Techne would not do: their own egress rules still refuse 8000.
         self.broken("policies/cilium/noesis/policy.yaml", "pod.namespace: tailscale", "pod.namespace: garage", "Noesis without TLS")
 
+    def test_metron_closed_to_techne(self):
+        self.broken("policies/cilium/metron/policy.yaml", "port: '8150'", "port: '8151'", "Techne reaches Metron over MCP")
+
     def test_policies_in_other_places(self):
         def stray(kind, namespace):
             with tempfile.TemporaryDirectory() as directory:

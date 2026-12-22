@@ -50,6 +50,10 @@ spec:
     remoteRef:
       key: apis/laplace
       property: LAPLACE_MCP_TOKEN
+  - secretKey: METRON_MCP_TOKEN
+    remoteRef:
+      key: apis/metron
+      property: METRON_MCP_TOKEN_TECHNE
 
 ---
 # What KEDA needs to read the queue from Praxis; the workers never see it.

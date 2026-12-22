@@ -75,9 +75,11 @@ create table notes as select n as id, repeat('note ', 40) as body from generate_
 SQL
 
 echo "--- the real Metron, backed up while it writes"
-# Everything of apps/metron but the network policy; the assets come from the writer below.
-app_objects metron '.kind != "CiliumNetworkPolicy" and .kind != "ReplicationSource"' | sed -E 's#ghcr\.io/krasforge/metron@sha256:0{64}#oikos.test/metron:ci#' |
-  yq '(select(.kind == "Deployment") | .spec.template.spec.containers[0].env) |= map(select(.name != "METRON_NATS_URL")
+# apps/metron without the network policy and the MCP server; the assets come from the writer below.
+app_objects metron '.kind != "CiliumNetworkPolicy" and .kind != "ReplicationSource" and .kind != "Certificate" and .metadata.name != "metron-clients"' | sed -E 's#ghcr\.io/krasforge/metron@sha256:0{64}#oikos.test/metron:ci#' |
+  yq '(select(.kind == "Deployment") | .spec.template.spec) |= (.containers |= map(select(.name != "mcp"))
+      | .volumes |= map(select(.name | test("^(clients|tls|ca|mcp-tmp)$") | not)))
+    | (select(.kind == "Deployment") | .spec.template.spec.containers[0].env) |= map(select(.name != "METRON_NATS_URL")
     | select(.name == "METRON_ASSETS").value = "/tmp/none")' | kubectl apply -f - >/dev/null
 kubectl -n metron rollout status deployment/metron --timeout=5m
 metron() { kubectl -n metron exec -i deployment/metron -c metron -- "$@"; }

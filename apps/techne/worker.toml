@@ -41,3 +41,20 @@ bearer_env = "LAPLACE_MCP_TOKEN"
 ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
 client_certfile = "/etc/techne/tls/tls.crt"
 client_keyfile = "/etc/techne/tls/tls.key"
+
+# Two servers with one token: tables and their contracts, and the state of partitions and backfills.
+[mcp.metron]
+transport = "http"
+url = "https://metron.metron.svc:8150/metron/mcp"
+bearer_env = "METRON_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
+[mcp.metron-orchestrator]
+transport = "http"
+url = "https://metron.metron.svc:8150/orchestrator/mcp"
+bearer_env = "METRON_MCP_TOKEN"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"

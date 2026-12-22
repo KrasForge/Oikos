@@ -56,6 +56,13 @@ spec:
         protocol: TCP
   - toEndpoints:
     - matchLabels:
+        k8s:io.kubernetes.pod.namespace: metron
+    toPorts:
+    - ports:
+      - port: '8150'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
         k8s:io.kubernetes.pod.namespace: laplace
     toPorts:
     - ports:

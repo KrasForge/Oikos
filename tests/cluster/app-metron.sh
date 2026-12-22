@@ -2,7 +2,7 @@
 # The real Metron with its real manifests, against real Garage and NATS: a due asset is built, checked,
 # copied and announced, once also when it is sent twice; bad data changes nothing; an outage of the storage
 # loses nothing. Sensors on the real bucket and the real stream start one run for each change, and a source
-# that changed its shape opens its circuit.
+# that changed its shape opens its circuit. `metron serve` answers over MCP, only with certificate and token.
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/apps.sh"
 start_kind app-metron
@@ -61,6 +61,9 @@ id=$(awk '/Key ID/ {print $NF}' <<<"$key") secret=$(awk '/Secret key/ {print $NF
 garage bucket allow --read --write metron-lakehouse --key "$id" >/dev/null
 bao_put infra/oikos/garage-metron "$(jq -n --arg a "$id" --arg s "$secret" '{access_key: $a, secret_key: $s}')"
 bao_put infra/oikos/metron-receipts "$(jq -n --arg k "$(openssl rand -hex 32)" '{key: $k}')"
+token() { openssl rand -hex 24; }
+techne=$(token) builder=$(token); export builder
+bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$techne\"}"
 bao_apply
 
 # The test's own assets instead of the public ones, one directory each below $work/assets.
@@ -100,9 +103,14 @@ metron_patch() {
         {"name": "script", "configMap": {"name": "test-big"}}]
       | .containers[0].volumeMounts += [{"name": "assets", "mountPath": "/test-assets"}, {"name": "big", "mountPath": "/big"}]
       | (.containers[0].env[] | select(.name == "METRON_ASSETS") | .value) = "/test-assets/..data:/big"
+      | (.containers[] | select(.name == "mcp")) |= (
+          .volumeMounts += [{"name": "assets", "mountPath": "/test-assets"}, {"name": "big", "mountPath": "/big"}]
+          | (.env[] | select(.name == "METRON_ASSETS") | .value) = "/test-assets/..data:/big")
       | .initContainers += [{"name": "big", "image": "oikos.test/metron:ci", "command": ["python", "/script/metron_big.py", "/big"],
           "securityContext": .initContainers[0].securityContext,
           "volumeMounts": [{"name": "big", "mountPath": "/big"}, {"name": "script", "mountPath": "/script"}]}])
+    | (select(.metadata.name == "metron-clients") | .spec.target.template.data."mcp-tokens.json") |= sub("^\{", "{\"" + strenv(builder)
+        + "\": {\"client_id\": \"test-builder\", \"scopes\": [\"metron:read\", \"metron:materialize:dropped\"]}, ")
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "5Gi"'
 }
 deploy metron metron_patch
@@ -200,6 +208,41 @@ kubectl -n metron wait pod/courier --for=condition=Ready --timeout=60s >/dev/nul
 stop
 (metron() { kubectl -n metron exec courier -- "$@"; }; put b; tell b)
 start; more "what came while Metron was down is one run each" 1 1
+
+echo "--- MCP"
+client_namespace techne
+kubectl -n techne create configmap call --from-file=tests/lib/metron_mcp.py >/dev/null
+call_pod techne metron
+mcp() { local token=$1; shift; kubectl -n techne exec client -- env TOKEN="$token" ${cert:+CERT=$cert} python /call/metron_mcp.py "$@" 2>&1; }
+for surface in metron orchestrator; do
+  expect "$surface-mcp without a client certificate" refused "$(cert=none mcp "$techne" status $surface)"
+  expect "$surface-mcp without a token" 401 "$(mcp "" status $surface)"
+  expect "$surface-mcp with a wrong token" 401 "$(mcp "$(token)" status $surface)"
+  expect "$surface-mcp with Techne's token" 200 "$(mcp "$techne" status $surface)"
+done
+expect "Techne sees the tools that change nothing" "explain_staleness inspect_partition_matrix plan_backfill" "$(mcp "$techne" tools orchestrator | paste -sd' ')"
+expect "Techne reads a table" true "$(mcp "$techne" call metron query_published_vintage \
+  "{\"asset\": \"dropped\", \"as_of\": \"$(date -u +%FT%TZ)\", \"sql\": \"SELECT count(*)::VARCHAR AS n, sum(amount)::DOUBLE AS total FROM dropped\"}" | jq '.rows == [["2", 12]]')"
+backfills() { mcp "$techne" call orchestrator inspect_partition_matrix '{"asset": "dropped"}' | jq -r '[.backfills[].state] | join(" ")'; }
+answer=$(mcp "$techne" backfill dropped) || true
+if [[ $answer == "error: techne may not do this: it needs the scope metron:materialize:"* ]]; then ok "Techne plans a backfill and may not start it"; else bad "Techne asked for a backfill: $answer"; fi
+expect "nothing was started" "" "$(backfills)"
+if metron cat /state/mcp-audit.jsonl | jq -e 'select(.caller == "techne" and .tool == "execute_backfill" and .outcome == "refused")' >/dev/null; then ok "the audit log has the refusal"; else bad "the audit log"; fi
+before=$(runs dropped)
+answer=$(mcp "$builder" backfill dropped) || true
+if jq -e '.backfill' <<<"$answer" >/dev/null; then ok "a caller with the scope starts it"; else bad "the backfill: $answer"; fi
+# shellcheck disable=SC2329
+built() { [[ $(backfills) == DONE ]]; }
+eventually "the orchestrator, in the other container, builds it" 120 built
+echo "backfills: $(backfills); runs of dropped: $before, then $(runs dropped)"
+old=$techne techne=$(token)
+bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$techne\"}"; bao_apply
+kubectl -n metron annotate externalsecret metron-clients force-sync=now --overwrite >/dev/null
+# shellcheck disable=SC2329
+accepted() { [[ $(mcp "$techne" status metron) == 200 ]]; }
+eventually "a new token counts without a restart" 240 accepted
+expect "the old one is refused" 401 "$(mcp "$old" status metron)"
+expect "the server never restarted" 0 "$(kubectl -n metron get pod -l app=metron -o json | jq '.items[0].status.containerStatuses[] | select(.name == "mcp") | .restartCount')"
 
 echo "--- circuit"
 data fragile $'id,total\n1,5\n2,7'; publish_assets

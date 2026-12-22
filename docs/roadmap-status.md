@@ -22,7 +22,7 @@ repository. The last column names the CI job.
 | [013](https://github.com/KrasForge/Oikos/issues/15) NATS, KEDA, Kubo | **proven** |  | `messaging` |
 | [014](https://github.com/KrasForge/Oikos/issues/16) Praxis | **proven** | trigger endpoint for NATS events | `app-praxis` |
 | [015](https://github.com/KrasForge/Oikos/issues/17) Noesis | **proven** |  | `app-noesis` |
-| [016](https://github.com/KrasForge/Oikos/issues/18) Metron | orchestrator, sensors, circuits, S3 copy, events and signed receipts **proven** | a Praxis host that runs Metron's waves; `metron serve`; the first real image | `app-metron`, `Admission of signed images` |
+| [016](https://github.com/KrasForge/Oikos/issues/18) Metron | orchestrator, sensors, circuits, S3 copy, events, signed receipts and MCP **proven** | a Praxis host that runs Metron's waves; the first real image | `app-metron`, `network`, `Admission of signed images` |
 | [017](https://github.com/KrasForge/Oikos/issues/19) Techne | **proven** |  | `app-techne` |
 | [018](https://github.com/KrasForge/Oikos/issues/20), [019](https://github.com/KrasForge/Oikos/issues/21) Chora, Morphe, Logos | not started | the repositories do not exist |  |
 | [020](https://github.com/KrasForge/Oikos/issues/22) Laplace | **proven** | nightly fuzz and DST sweeps | `app-laplace` |
