@@ -188,7 +188,8 @@ spec:
             - ALL
           seccompProfile:
             type: Localhost
-            localhostProfile: oikos/bwrap.json
+            # Talos writes machine.seccompProfiles into this directory of the kubelet's seccomp root.
+            localhostProfile: profiles/oikos-bwrap.json
         volumeMounts:
         - name: config
           mountPath: /etc/techne/config

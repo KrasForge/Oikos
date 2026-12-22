@@ -5,6 +5,7 @@ source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/apps.sh"
 seccomp_and_no_cni "$work/kind.yaml"
 start_kind app-techne "$work/kind.yaml" || true   # nodes only become ready with Cilium
+allow_user_namespaces
 trap 'diagnose praxis techne' ERR
 
 build_image praxis Praxis "$praxis_ref" & build1=$!

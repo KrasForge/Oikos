@@ -48,7 +48,7 @@ deploy() { # app [filter]: its kustomization with the test images, minus what ot
 }
 
 seccomp_and_no_cni() { # file: a kind configuration with the nodes' Bubblewrap profile and room for Cilium
-  yq '.machine.seccompProfiles[] | select(.name == "oikos/bwrap.json") | .value' -o json clusters/prod/talos/patches/common.yaml > "$work/bwrap.json"
+  yq '.machine.seccompProfiles[] | select(.name | test("bwrap")) | .value' -o json clusters/prod/talos/patches/common.yaml > "$work/bwrap.json"
   cat > "$1" <<YAML
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
@@ -56,10 +56,15 @@ networking: {disableDefaultCNI: true, kubeProxyMode: none}
 nodes:
 - role: control-plane
   extraMounts:
-  - {hostPath: $work/bwrap.json, containerPath: /var/lib/kubelet/seccomp/oikos/bwrap.json, readOnly: true}
+  - {hostPath: $work/bwrap.json, containerPath: /var/lib/kubelet/seccomp/profiles/oikos-bwrap.json, readOnly: true}
 YAML
   # Ubuntu's AppArmor refuses user namespaces to unconfined processes; Talos has no such rule.
   if [[ ${CI:-} ]]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null; fi
+}
+
+allow_user_namespaces() { # kind hides the machine's DMI names with mounts on /sys; the kernel then refuses a fresh
+  # sysfs to a pod with its own user namespace. A Talos node has no such mounts.
+  docker exec "$cluster-control-plane" sh -c "awk '\$5 ~ \"/dmi/\" {print \$5}' /proc/self/mountinfo | xargs -rn1 umount"
 }
 
 install_cilium() { # the chart, version and values of production; only the API server address is Talos' own
@@ -115,9 +120,9 @@ expect() { # label, wanted, got
 }
 
 eventually() { # label, seconds, command...: until it succeeds
-  local label=$1 end=$((SECONDS + $2)); shift 2
+  local label=$1 limit=$2 end=$((SECONDS + $2)); shift 2
   until "$@" >/dev/null 2>&1; do
-    if ((SECONDS >= end)); then bad "$label (not after $2 s)"; return 1; fi
+    if ((SECONDS >= end)); then bad "$label (not after $limit s)"; return 1; fi
     sleep 2
   done
   ok "$label"
