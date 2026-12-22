@@ -73,8 +73,16 @@ spec:
             enabled: false
           hostRoot: /sys/fs/cgroup
         policyEnforcementMode: default
+        # Without this, Services are resolved when a pod's own kernel opens a socket. A Kata or
+        # KubeVirt guest has another kernel and would reach no Service at all, not even DNS.
+        socketLB:
+          hostNamespaceOnly: true
         hubble:
           enabled: true
+          tls:
+            auto:
+              # The default makes a new CA on every render: Argo CD would never be in sync.
+              method: cronJob
           relay:
             enabled: true
           ui:
@@ -199,6 +207,10 @@ spec:
       selfHeal: true
     syncOptions:
     - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        # The operator's proxy pods are privileged; Talos enforces `baseline` everywhere else.
+        pod-security.kubernetes.io/enforce: privileged
 
 ---
 apiVersion: argoproj.io/v1alpha1
