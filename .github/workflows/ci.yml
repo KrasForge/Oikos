@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-edge, test-kind]
+        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-edge]
     steps:
       - uses: actions/checkout@v5
       - uses: jdx/mise-action@v3
@@ -25,6 +25,34 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: python3 -c 'import yaml' || pip install --user pyyaml==6.0.3
       - run: make ${{ matrix.target }}
+  cluster-tests:
+    name: Find cluster tests
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.find.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: find
+        run: echo "tests=$(ls tests/cluster/*.sh | xargs -n1 basename -s .sh | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+  cluster:
+    name: cluster ${{ matrix.test }}
+    needs: cluster-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(needs.cluster-tests.outputs.tests) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: mise exec -- tests/cluster/${{ matrix.test }}.sh
   restore-drill:
     name: Compose restore drill
     runs-on: ubuntu-latest
