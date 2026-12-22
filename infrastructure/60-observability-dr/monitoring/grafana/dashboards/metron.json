@@ -1,7 +1,7 @@
 {
   "uid": "oikos-metron",
   "title": "Metron",
-  "description": "Metron exports no metrics; these are the results that `metron build` and `metron doctor` print.",
+  "description": "Metron exports no metrics; these are the results that `metron build` and `metron orchestrate` print.",
   "tags": [
     "oikos"
   ],
@@ -28,7 +28,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract \"<asset>: <status>, <rows> rows, <aside> set aside\" from _msg | filter rows:* | stats by (asset) max(aside) aside",
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract_regexp \"(?P<asset>[^ ]+): [a-z]+, (?P<rows>[0-9]+) rows, (?P<aside>[0-9]+) set aside\" from _msg | filter rows:* | stats by (asset) max(aside) aside",
           "queryType": "statsRange",
           "legendFormat": "{{asset}}"
         }
@@ -56,7 +56,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract \"<asset>: <status>, <rows> rows, <aside> set aside\" from _msg | filter rows:* | stats by (asset) max(rows) rows",
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract_regexp \"(?P<asset>[^ ]+): [a-z]+, (?P<rows>[0-9]+) rows, (?P<aside>[0-9]+) set aside\" from _msg | filter rows:* | stats by (asset) max(rows) rows",
           "queryType": "statsRange",
           "legendFormat": "{{asset}}"
         }
@@ -83,7 +83,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract \"<asset>: <status>, <rows> rows, <aside> set aside\" from _msg | filter rows:* | stats by (asset) max(_time) last_build, max(rows) rows, max(aside) set_aside",
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract_regexp \"(?P<asset>[^ ]+): [a-z]+, (?P<rows>[0-9]+) rows, (?P<aside>[0-9]+) set aside\" from _msg | filter rows:* | stats by (asset) max(_time) last_build, max(rows) rows, max(aside) set_aside",
           "queryType": "instant"
         }
       ],
@@ -122,8 +122,8 @@
     },
     {
       "id": 5,
-      "title": "Problems found by metron doctor",
-      "type": "timeseries",
+      "title": "Failures",
+      "type": "logs",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
@@ -135,9 +135,8 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "\"k8s.namespace.name\":=\"metron\" \"assets\" \"problems\" | extract \"<assets> assets, <published> published, <problems> problems\" from _msg | filter problems:* | stats max(problems) problems",
-          "queryType": "statsRange",
-          "legendFormat": "problems"
+          "expr": "\"k8s.namespace.name\":=\"metron\" (\"failed\" or \"not delivered\")",
+          "queryType": "instant"
         }
       ],
       "gridPos": {
