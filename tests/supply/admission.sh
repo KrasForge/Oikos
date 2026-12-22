@@ -38,17 +38,31 @@ nosbom=$(fixture nosbom)
 # shellcheck disable=SC2034 # read through ${!case}
 unsigned=$(fixture unsigned)
 scripts/sign-image.sh "$good"
+# The real Metron, as large as an application with its real SBOM.
+source tests/images/refs.sh
+docker build -q --provenance=false --label "run=$RUN" -t "$image:$RUN-metron" -f - "https://github.com/KrasForge/Metron.git#${metron_ref:?}" < tests/images/metron.Dockerfile >/dev/null
+metron=$image@$(docker push "$image:$RUN-metron" | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p')
+scripts/sign-image.sh "$metron"
 cosign sign --yes "$nosbom"
 for case in good nosbom unsigned; do n=$case i=${!case} pod "$case"; done
 
+# The pod of apps/metron as committed, with all its containers; first= is the image of the init container.
+metron_pod() { # NAME, with i=IMAGE first=IMAGE in the environment
+  yq 'select(.kind == "Deployment") | {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "metron", "namespace": "metron"}, "spec": .spec.template.spec}
+    | (.spec.initContainers[], .spec.containers[]).image = strenv(i) | .spec.initContainers[0].image = strenv(first)' apps/metron/metron.yaml > "$work/$1.yaml"
+}
+i=$metron first=$metron metron_pod metron
+i=$metron first=$unsigned metron_pod metron-unsigned-init
+
 start_kind supply
 install kyverno
-yq 'select(.kind == "Namespace")' apps/praxis/praxis.yaml | kubectl apply -f -
+for app in praxis metron; do yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f -; done
 
 echo "--- the production policy"
 apply_policy "$policy"
 refused "image signed by another workflow" "must be signed by the Oikos publish workflow" apply -f "$work/good.yaml"
 refused "unsigned image" "must be signed by the Oikos publish workflow" apply -f "$work/unsigned.yaml"
+refused "Metron's image signed by another workflow" "must be signed by the Oikos publish workflow" apply -f "$work/metron.yaml"
 if [[ ${PUBLISHED_DIGEST:-} ]]; then # only on main, where publish-image.yml really publishes
   n=published i=$image@$PUBLISHED_DIGEST pod published
   admitted "image from the publish workflow on main" apply -f "$work/published.yaml"
@@ -63,6 +77,8 @@ if diff <(yq "del($identity, $branch)" "$policy") <(yq "del($identity, $branch)"
 else bad "the test policy differs in more than the identity"; fi
 apply_policy "$work/test-policy.yaml"
 admitted "signed image with SBOM" apply -f "$work/good.yaml"
+admitted "Metron's pod, its image signed with SBOM" apply -f "$work/metron.yaml"
+refused "Metron's pod with one unsigned init container" "must be signed by the Oikos publish workflow" apply -f "$work/metron-unsigned-init.yaml"
 refused "signed image without SBOM" "must carry a signed CycloneDX SBOM" apply -f "$work/nosbom.yaml"
 refused "unsigned image" "must be signed by the Oikos publish workflow" apply -f "$work/unsigned.yaml"
 

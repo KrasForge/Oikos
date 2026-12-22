@@ -5,7 +5,7 @@ metadata:
   name: metron
   namespace: metron
   annotations:
-    oikos.io/why: reads public datasets, writes the lakehouse in Garage
+    oikos.io/why: reads public datasets, writes the lakehouse in Garage, answers Techne over MCP
 spec:
   endpointSelector: {}
   enableDefaultDeny:
@@ -14,6 +14,15 @@ spec:
   ingress:
   - fromEndpoints:
     - {}
+  # MCP (`metron serve`), for the workers only.
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: techne
+        k8s:app: techne-worker
+    toPorts:
+    - ports:
+      - port: '8150'
+        protocol: TCP
   egress:
   - toEndpoints:
     - matchLabels:
@@ -41,13 +50,6 @@ spec:
     toPorts:
     - ports:
       - port: '3900'
-        protocol: TCP
-  - toEndpoints:
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: praxis
-    toPorts:
-    - ports:
-      - port: '8000'
         protocol: TCP
   - toEndpoints:
     - matchLabels:
