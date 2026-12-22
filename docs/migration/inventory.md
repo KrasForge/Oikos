@@ -16,14 +16,14 @@ working without Oikos (OIKOS-INV-06).
 | `deploy/pi/` | `clusters/pi-compose/` | Raspberry Pi variant. |
 | `deploy/finance-alerts/` | `clusters/netcup-compose/finance-alerts/` | Host timer calling the Modulo API. |
 | `helm/plugin/` | `apps/modulo/plugin-chart/` | Reusable chart for external Modulo plugins. |
-| `argocd/` | `apps/modulo/argocd/` (legacy App-of-Apps) | Superseded by `clusters/prod/argocd-root/`. |
-| `k8s/nats/` | `infrastructure/40-messaging-scaling/nats/` | Core NATS for the plugin event bridge. |
+| `argocd/` | `apps/modulo/argocd-legacy/` (legacy App-of-Apps) | Superseded by `clusters/prod/argocd-root/`. |
+| `k8s/nats/` | `legacy/modulo-nats/` | Core NATS for the plugin event bridge. |
 | `infra/envoy/`, `infra/opa/`, `docker-compose.envoy-opa.yml` | `policies/opa/`, `infrastructure/30-identity-gateway/envoy/` | Edge ext_authz policy and its tests. |
 | `infra/keycloak/` | `infrastructure/30-identity-gateway/keycloak/` | Dev chart and realm. |
-| `infra/otel/` | `infrastructure/60-observability-dr/otel/` | Collector config (Modulo keeps a dev copy in `dev/`). |
+| `infra/otel/` | `legacy/modulo-monitoring/` | Collector config, replaced by Alloy (Modulo keeps a dev copy in `dev/`). |
 | `infra/personal/` | `hosts/personal/` | Ansible for the owner's workstations and servers. |
 | `monitoring/` | `infrastructure/60-observability-dr/monitoring/` | Alert rules (with promtool tests), dashboards; Modulo keeps the dev Prometheus/Grafana/Loki config in `dev/monitoring/`. |
-| `tools/docker_mcp/` | `tools/ops-mcp/legacy-docker-mcp/` | To be replaced by `ops-mcp` (OIKOS-022). |
+| `tools/docker_mcp/` | `legacy/docker-mcp/` | Replaced by `tools/ops-mcp` (OIKOS-022). |
 | `scripts/*-monitor*`, `scripts/*-backup-capture*`, `scripts/*-drill*`, `scripts/homelab.env.example` | `hosts/homelab/` | Home-network monitors and backup captures (systemd user timers). |
 | `scripts/verify-{personal-infra,netcup-development,workstation-bootstrap}.py` | `hosts/personal/` | Host checks. |
 | `scripts/verify-noesis-lifecycle.py` | `clusters/netcup-compose/tests/` | Backup contract. |

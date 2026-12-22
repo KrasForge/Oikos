@@ -102,6 +102,19 @@ class Sabotage(unittest.TestCase):
     def test_techne_reaches_the_internet(self):
         self.broken("policies/cilium/techne/policy.yaml", "matchName: api.anthropic.com", "matchName: example.com", "techne reaches the internet")
 
+    def test_policies_in_other_places(self):
+        def stray(kind, namespace):
+            with tempfile.TemporaryDirectory() as directory:
+                folder = pathlib.Path(directory) / "infrastructure/x"
+                folder.mkdir(parents=True)
+                (folder / "policy.yaml").write_text(json.dumps({"kind": kind, "metadata": {"name": "p", **({"namespace": namespace} if namespace else {})}}))
+                return prove.stray_policies(pathlib.Path(directory))
+        for kind in ("CiliumNetworkPolicy", "NetworkPolicy"):
+            self.assertTrue(stray(kind, "modulo"), kind)
+            self.assertFalse(stray(kind, "ops-mcp"), kind)
+        self.assertTrue(stray("CiliumClusterwideNetworkPolicy", None))
+        self.assertEqual(prove.stray_policies(ROOT), [])
+
     def test_unknown_policy_field(self):
         self.broken(MODULO, "  ingress:\n", "  ingressDeny: []\n  ingress:\n", "can be modelled")
 

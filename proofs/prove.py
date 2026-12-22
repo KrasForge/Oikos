@@ -172,6 +172,24 @@ def check(statements, assumptions):
     return results
 
 
+def stray_policies(root):
+    """Policies outside policies/cilium that could open a connection of an application. A policy
+    only adds rights to pods of its own namespace, so those of other namespaces cannot."""
+    stray = []
+    for path in sorted(p for area in ("apps", "clusters/prod", "infrastructure") for p in (root / area).rglob("*.yaml")):
+        text = path.read_text()
+        if "NetworkPolicy" not in text or "templates" in path.parts:  # the plugin chart, see README.md
+            continue
+        for o in yaml.safe_load_all(text):
+            kind = o.get("kind", "") if isinstance(o, dict) else ""
+            if not kind.endswith("NetworkPolicy"):
+                continue
+            namespace = o["metadata"].get("namespace")
+            if namespace is None or namespace in MAY_CONNECT:  # without one it applies to the whole cluster
+                stray.append(f"{kind} {o['metadata']['name']} in {path.relative_to(root)}")
+    return stray
+
+
 def prove(root):
     sources = Sources(root)
     problems, trust = problem_list(root, sources)
@@ -195,9 +213,8 @@ def prove(root):
     policies, flow = [], network.Flow()
     for path in sorted((root / "policies/cilium").rglob("*.yaml")):
         policies += [o for o in sources.objects(path) if o["kind"].startswith("Cilium")]
-    elsewhere = [str(p.relative_to(root)) for area in ("apps", "clusters/prod", "infrastructure") for p in (root / area).rglob("*.yaml")
-                 if "kind: Cilium" in p.read_text() and "NetworkPolicy" in p.read_text()]
-    results.append(("network policies of applications live in policies/cilium", not elsewhere, ", ".join(elsewhere)))
+    elsewhere = stray_policies(root)
+    results.append(("every network policy for an application lives in policies/cilium", not elsewhere, ", ".join(elsewhere)))
     try:
         results += check(network_statements(flow, network.reachable(policies, flow)), [flow.wellformed])
     except network.Unsupported as reason:

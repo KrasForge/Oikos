@@ -1,5 +1,5 @@
 # Wave 4: NATS with JetStream, NACK (creates the streams in streams.yaml), KEDA.
-# The earlier core-NATS manifest from Modulo stays in nats/ for reference.
+# The earlier core-NATS manifest from Modulo is in legacy/modulo-nats.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
