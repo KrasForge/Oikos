@@ -113,7 +113,7 @@ done
 name=$(issuer -H 'X-Forwarded-Host: evil.example')
 if [[ $name == "https://$host/sso" ]]; then ok "a forged X-Forwarded-Host changes nothing"; else bad "Authelia believes to be $name"; fi
 login() { # client redirect-uri scope: status and target of the request that starts a sign-in
-  edge -o /dev/null -w '%{http_code} %{redirect_url}' -G -d "client_id=$1" --data-urlencode "redirect_uri=$2" -d response_type=code -d "scope=openid $3" -d state=0123456789 \
+  edge -o /dev/null -w '%{http_code} %{redirect_url}' -G -d "client_id=$1" --data-urlencode "redirect_uri=$2" -d response_type=code --data-urlencode "scope=openid $3" -d state=0123456789 \
     -d code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM -d code_challenge_method=S256 /sso/api/oidc/authorization
 }
 while read -r client uri; do
