@@ -15,7 +15,9 @@ publishes a signed image, and Oikos takes the new digest through a pull request.
 | VolSync with Kopia | VolSync with restic | Upstream VolSync has no Kopia mover. Restic encrypts too and the Compose host already uses it. |
 | Kata through `kata-deploy` | Talos extension `siderolabs/kata-containers` | Talos' host is read-only; `kata-deploy` cannot install there. |
 | Zitadel | Keycloak operator | Modulo's realm, clients and theme already live in Keycloak. |
-| MCP and API ports 8100, 8150, 8443 | The ports the applications use (Praxis and Noesis: 8000) | The others do not exist yet. |
+| MCP and API ports 8100, 8150 | The ports the applications use (Praxis and Noesis: 8443 with mutual TLS) | The applications decide their ports. |
+| Laplace as a KubeVirt machine | QEMU in an unprivileged pod | KubeVirt cannot boot its kernel file or offer its serial ports on TCP. |
+| Policy proof in `Logos` | `proofs/` in this repository | Logos does not exist. |
 | Chora, Morphe, Logos | No manifests | There are no such repositories yet. |
 
 `clusters/netcup-compose` is the environment that runs today. `clusters/prod` is the target
