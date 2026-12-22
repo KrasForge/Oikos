@@ -71,12 +71,24 @@ denied "pod to internet by address (techne)" techne 1.1.1.1:443 --to-ip 1.1.1.1
 denied "pod to internet by address (praxis)" praxis 1.1.1.1:443 --to-ip 1.1.1.1
 denied "pod to internet by name (techne to example.com)" techne example.com:443 --to-identity world
 
-# The same for every application namespace, whatever its own list allows.
+# The same for every application namespace. Noesis, Metron and Modulo fetch public sources, so
+# their policies open 80 and 443 to the internet; nothing opens another port.
+allowed "unrestricted namespace to the internet, port 853" open 1.1.1.1:853
 for ns in modulo laplace; do pod $ns probe 9999 "$kvm_node"; kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=120s; done
-for ns in noesis metron modulo laplace; do denied "$ns to the internet" $ns 1.1.1.1:443 --to-ip 1.1.1.1; done
+for ns in praxis techne noesis metron modulo laplace; do denied "$ns to the internet, port 853" $ns 1.1.1.1:853 --to-ip 1.1.1.1; done
 for ns in noesis techne metron modulo laplace; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
 
+denied "laplace to the internet" laplace 1.1.1.1:443 --to-ip 1.1.1.1
 allowed "listed flow (techne to praxis:8000)" techne "$(ip praxis):8000"
 allowed "listed flow (praxis to its own namespace)" praxis "$(ip praxis):8000"
 allowed "listed name (techne to api.anthropic.com)" techne api.anthropic.com:443
+
+# Tailscale's proxies are privileged pods. Talos refuses those unless the namespace says otherwise.
+labels=$(yq 'select(.metadata.name == "tailscale-operator") | .spec.syncPolicy.managedNamespaceMetadata.labels | to_entries | .[] | .key + "=" + .value' infrastructure/00-networking-pki/applications.yaml)
+kubectl create namespace tailscale
+# shellcheck disable=SC2086 # one label per line
+kubectl label namespace tailscale $labels
+privileged=(run proxy --image="$agnhost" --privileged)
+refused "a privileged pod in an ordinary namespace" PodSecurity -n open "${privileged[@]}"
+admitted "a privileged pod in the tailscale namespace" -n tailscale "${privileged[@]}"
 finish

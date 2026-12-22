@@ -16,6 +16,9 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -s
   -addext 'basicConstraints=critical,CA:TRUE' -keyout "$work/root.key" -out "$work/root.pem" 2>/dev/null
 kubectl -n cert-manager create secret tls oikos-root-ca --cert "$work/root.pem" --key "$work/root.key"
 
+kubectl -n argocd create secret generic keycloak-clients --from-literal=argocd=test-client-secret
+kubectl -n argocd label secret keycloak-clients app.kubernetes.io/part-of=argocd
+
 # shellcheck disable=SC2016 # $patch is kustomize's
 application() { printf 'apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: %s, namespace: argocd}\n$patch: delete\n' "$1"; }
 export revision
@@ -32,7 +35,7 @@ root=$(for name in $names; do
   esac
   jq -nc --arg name "$name" --arg rev "$revision" --argjson extra "$extra" '{target: {kind: "Application", name: $name},
     patch: ([{op: "replace", path: "/spec/source/targetRevision", value: $rev}, {op: "add", path: "/spec/source/kustomize", value: $extra}] | tojson)}'
-done | jq -sc '{patches: .}')
+done | jq -sc --arg secret $'apiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata: {name: keycloak-clients, namespace: argocd}\n$patch: delete\n' '{patches: (. + [{patch: $secret}])}') # no OpenBao here
 export root
 yq 'select(.kind == "AppProject")' clusters/prod/argocd-root/projects.yaml | kubectl apply -f -
 yq 'select(.metadata.name == "oikos-root") | .spec.source.targetRevision = strenv(revision) | .spec.source.kustomize = env(root)' clusters/prod/argocd-root/platform.yaml | kubectl apply -f -
@@ -51,6 +54,25 @@ for name in argocd wave-00-networking-pki wave-10-security-policy cert-manager t
 created() { date -d "$(kubectl -n argocd get application "$1" -o jsonpath='{.metadata.creationTimestamp}')" +%s; }
 if (( $(created wave-10-security-policy) > $(created wave-00-networking-pki) )) && (( $(created trust-manager) > $(created cert-manager) )) && (( $(created cert-manager) > $(created gateway-api-crds) )); then
   ok "waves were created in order"; else bad "waves out of order"; kubectl -n argocd get applications --sort-by=.metadata.creationTimestamp; fi
+
+echo "--- login"
+kubectl -n argocd port-forward service/argocd-server 8443:443 >/dev/null 2>&1 & forward=$!
+settings=
+for _ in {1..20}; do settings=$(curl -sk https://localhost:8443/api/v1/settings) && [[ $settings ]] && break; sleep 1; done
+if [[ $(jq -r '"\(.oidcConfig.name) \(.oidcConfig.issuer) \(.oidcConfig.clientID)"' <<<"$settings") == "Keycloak https://modulo.oikos.example/auth/realms/oikos argocd" ]]; then
+  ok "the login page offers Keycloak"; else bad "no Keycloak login: $settings"; fi
+code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8443/api/v1/applications)
+if [[ $code == 401 ]]; then ok "without a login the API answers 401"; else bad "without a login the API answers $code"; fi
+kill "$forward"
+can() { # expected answer, group, action, resource
+  local got; got=$(kubectl -n argocd exec deploy/argocd-server -- argocd admin settings rbac can "$2" "$3" "$4" '*/*' --namespace argocd 2>/dev/null | tail -1 || true)
+  if [[ $got == "$1" ]]; then ok "$2 may $3 $4: $1"; else bad "$2 may $3 $4: '$got', expected $1"; fi
+}
+can Yes platform-admin delete applications
+can Yes platform-viewer get applications
+can No platform-viewer sync applications
+can No editor get applications
+can No nobody get projects
 
 interval=$(kubectl -n argocd get configmap argocd-cm -o jsonpath='{.data.timeout\.reconciliation}'); interval=${interval%s}
 [[ $interval =~ ^[0-9]+$ ]] || interval=180

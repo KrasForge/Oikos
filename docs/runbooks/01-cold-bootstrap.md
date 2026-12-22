@@ -21,7 +21,7 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
    tofu output -raw kubeconfig > kubeconfig
    tofu output -raw talosconfig > talosconfig
    ```
-   The nodes stay `NotReady` until step 3.
+   The nodes stay `NotReady` until step 2.
 2. **Network and Argo CD.** Install the `cilium` chart into `kube-system`, then `argo-cd` as
    `argocd` into the namespace `argocd`, with the versions and values from
    `infrastructure/00-networking-pki/applications.yaml` and
@@ -36,15 +36,31 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
    host /sbin/lvm lvcreate --type thin-pool --extents 90%FREE --name pool0 oikos
    ```
    Afterwards Talos activates the group by itself at every boot.
-4. **First secrets**, from the SOPS file: `oikos-root-ca` (namespace `cert-manager`),
-   `tailscale-operator-oauth` (`tailscale`), `external-dns-cloudflare` (`external-dns`).
-5. **Everything else.** `kubectl apply -k clusters/prod/argocd-root`. The waves follow in order.
-6. **OpenBao.** The secret store expects it at `openbao.oikos.internal:8200` with the Kubernetes
-   auth role `external-secrets`. It is not part of the waves: today it runs on the netcup host.
-7. **Garage keys.** The `garage-init` job creates layout and buckets. Create one key per consumer
-   (`garage key create`, `garage bucket allow`) and store them under `infra/oikos/garage-*`.
-8. **Keycloak.** Import Modulo's `keycloak/realm-modulo.json` as a `KeycloakRealmImport`.
+4. **First secrets**, from `bootstrap.sops.yaml` (made from `bootstrap.example.yaml` in the same
+   folder) on the machine that holds the Age key: the root CA, the Tailscale OAuth client and
+   the Cloudflare token.
+   ```sh
+   for ns in cert-manager tailscale external-dns; do kubectl create namespace "$ns"; done
+   sops decrypt infrastructure/10-security-policy/bootstrap.sops.yaml | kubectl apply -f -
+   ```
+5. **Everything else.** `kubectl apply -k clusters/prod/argocd-root`. The waves follow in
+   order, each once the one before is healthy, so wrong Tailscale credentials stop everything after wave 0.
+   Suite images start only if `publish-image.yml` of Oikos on `main` signed them (`verify-images`).
+6. **OpenBao** is not part of the waves: today it runs on the netcup host. The secret store
+   expects it at `openbao.oikos.internal:8200` with a certificate from the internal CA. Let the
+   cluster log in, from a shell where `bao` is logged in as an administrator:
+   ```sh
+   kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > cluster-ca.crt
+   infrastructure/10-security-policy/openbao/configure.sh https://API:6443 cluster-ca.crt
+   ```
+7. **Garage keys.** Nothing to do: External Secrets generates them and stores them under
+   `infra/oikos`. Copy `infra/oikos/cnpg-encryption` and `infra/oikos/volsync-*` offline: without
+   them no backup can be read.
+8. **Keycloak.** The realms `modulo` and `oikos` are imported from
+   `infrastructure/30-identity-gateway/realms.yaml`; the users have to be created. Argo CD admits the
+   realm roles `platform-admin` and `platform-viewer` of `oikos`; until then use its local `admin` account.
 9. **Data.** Restore PostgreSQL and the volumes as `dr-verify` does
    (`infrastructure/60-observability-dr/dr-verify/restore.yaml`), into the application namespaces.
 
-Before step 5, replace `modulo.oikos.example` with the real host name.
+Before step 5, replace `modulo.oikos.example` with the real host name, also in the Argo CD values in
+`clusters/prod/argocd-root/platform.yaml`.

@@ -40,12 +40,14 @@ EOF
 if kubectl -n laplace wait vmi/alpine --for=jsonpath='{.status.phase}'=Running --timeout=5m; then ok "the virtual machine runs"; else
   bad "the virtual machine does not run"; kubectl -n laplace describe vmi alpine | tail -20; kubectl -n laplace describe pods | tail -20; finish; fi
 launcher=$(kubectl -n laplace get pod -l kubevirt.io=virt-launcher -o name)
+# getty prints this last, right before the prompt; the prompt has no newline and never reaches the log.
+greeting='Kernel .* on an x86_64 (/dev/ttyS0)'
 deadline=$((SECONDS + 240))
-until kubectl -n laplace logs "$launcher" -c guest-console-log 2>/dev/null | grep -q 'login:'; do
+until kubectl -n laplace logs "$launcher" -c guest-console-log 2>/dev/null | grep -q "$greeting"; do
   if ((SECONDS > deadline)); then break; fi; sleep 5
 done
 kubectl -n laplace logs "$launcher" -c guest-console-log | tail -8
-if kubectl -n laplace logs "$launcher" -c guest-console-log | grep -q 'login:'; then ok "Alpine booted to its login prompt"; else bad "the guest never reached a login prompt"; fi
+if kubectl -n laplace logs "$launcher" -c guest-console-log | grep -q "$greeting"; then ok "Alpine booted to its login screen"; else bad "the guest never reached its login screen"; fi
 domain=$(kubectl -n laplace exec "$launcher" -c compute -- virsh dumpxml laplace_alpine | grep -o "<domain type='[a-z]*'")
 if [[ $domain == "<domain type='kvm'" ]]; then ok "with hardware virtualisation"; else bad "the guest is emulated: $domain"; fi
 finish

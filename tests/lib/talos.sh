@@ -81,13 +81,11 @@ start_talos() {
   kubectl wait node --all --for=condition=Ready --timeout=180s
 }
 
-# Runs a command in the host's namespaces, the way the cold-bootstrap runbook does.
+# Runs a command in the host's namespaces, with the command from the cold-bootstrap runbook.
 on_node() { # node-name command...
-  local node=$1 pod=host-$RANDOM; shift
-  jq -nc --arg name "$pod" --arg node "$node" --arg image "$alpine" '{apiVersion: "v1", kind: "Pod", metadata: {name: $name}, spec: {
-    nodeName: $node, hostPID: true, restartPolicy: "Never", containers: [{name: "host", image: $image, securityContext: {privileged: true},
-    command: (["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"] + $ARGS.positional)}]}}' --args -- "$@" > "$work/$pod.json" || return 1
-  kubectl -n kube-system create -f "$work/$pod.json" >/dev/null || return 1
+  local node=$1 pod; shift
+  pod=$(kubectl -n kube-system debug "node/$node" --profile=sysadmin --image="$alpine" -- \
+    nsenter -t 1 -m -u -i -n -p -- "$@" 2>&1 | grep -o 'node-debugger-[a-z0-9.-]*[a-z0-9]' | head -1)
   if kubectl -n kube-system wait "pod/$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=90s >/dev/null 2>&1; then
     kubectl -n kube-system logs "$pod"; kubectl -n kube-system delete pod "$pod" --wait=false >/dev/null
   else
