@@ -2,6 +2,7 @@
 
 noesis_client.py read SECONDS     queries over MCP until the time is up, prints a JSON summary
 noesis_client.py write SECONDS    ingests documents over the API the same way
+noesis_client.py ingest           the HTTP status of ingesting one document
 noesis_client.py register SECONDS writes through MCP tools the same way
 noesis_client.py tools            the names of the offered MCP tools
 noesis_client.py status METHOD PATH   the HTTP status of one request, or "refused"
@@ -64,11 +65,15 @@ def loop(seconds, step):
     print(json.dumps({"done": count, "errors": len(errors), "first_errors": errors[:3], "found": "arbour" in last or "load-0" in last}))
 
 
-def ingest(number):
-    time.sleep(0.7)  # the API's firewall allows 100 requests a minute from one address
-    answer = client.post("/documents/ingest", json={
+def post_document(number):
+    return client.post("/documents/ingest", json={
         "document_id": f"load-{number}", "source_type": "news", "title": f"Harbour {number}",
         "content": f"The harbour opened gate {number}. " * 50})
+
+
+def ingest(number):
+    time.sleep(0.7)  # the API's firewall allows 100 requests a minute from one address
+    answer = post_document(number)
     answer.raise_for_status()
     return answer.text
 
@@ -80,6 +85,8 @@ elif command == "write":
     loop(float(sys.argv[2]), ingest)
 elif command == "register":
     loop(float(sys.argv[2]), register)
+elif command == "ingest":
+    print(post_document("once").status_code)
 elif command == "tools":
     print("\n".join(tool["name"] for tool in rpc("tools/list", {})["tools"]))
 else:

@@ -39,7 +39,7 @@ spec:
 
 ---
 # Who may call: bearer tokens and scopes for MCP, and API keys. Both read once at start; restart the
-# Deployment after a change. PRAXIS_NOESIS_TOKEN has to start with "nn_".
+# Deployment after a change. PRAXIS_NOESIS_TOKEN and MODULO_NOESIS_TOKEN have to start with "nn_".
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -81,6 +81,10 @@ spec:
     remoteRef:
       key: apis/noesis
       property: PRAXIS_NOESIS_TOKEN
+  - secretKey: modulo_api
+    remoteRef:
+      key: apis/noesis
+      property: MODULO_NOESIS_TOKEN
 
 ---
 apiVersion: cert-manager.io/v1

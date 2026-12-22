@@ -59,6 +59,11 @@ spec:
     remoteRef:
       key: apis/praxis
       property: PRAXIS_MODULO_TOKEN
+  # Sent with the daily brief and the research calls; Noesis refuses calls without credentials.
+  - secretKey: NOESIS_API_KEY
+    remoteRef:
+      key: apis/noesis
+      property: MODULO_NOESIS_TOKEN
 
 ---
 # Modulo's client certificate for Praxis (mutual TLS, docs/host.md there). Modulo reads it once

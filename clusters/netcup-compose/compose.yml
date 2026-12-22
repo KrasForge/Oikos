@@ -64,6 +64,8 @@ services:
       SERVER_SERVLET_CONTEXT_PATH: /
       # Encrypts server-held service credentials (#495); empty disables credential storage.
       MODULO_REMOTE_CREDENTIAL_KEY: ${MODULO_REMOTE_CREDENTIAL_KEY:-}
+      # Noesis API key with kb:read permissions, for the brief and the research calls.
+      NOESIS_API_KEY: ${NOESIS_API_KEY:-}
       MODULO_GMAIL_CLIENT_ID: ${MODULO_GMAIL_CLIENT_ID:-}
       MODULO_GMAIL_CLIENT_SECRET: ${MODULO_GMAIL_CLIENT_SECRET:-}
       MODULO_GMAIL_REDIRECT_URI: ${MODULO_URL}/api/public/gmail/callback
@@ -199,6 +201,9 @@ services:
       NEURONEWS_LOG_DIR: /data/logs
       NOESIS_PACK_REGISTRY: /data/packs
       NOESIS_MCP_HOST: "off"
+      # Noesis refuses calls without credentials. These three are what Modulo calls; empty the
+      # variable once Modulo sends NOESIS_API_KEY.
+      NOESIS_PUBLIC_PATHS: ${NOESIS_PUBLIC_PATHS-/api/v1/kb/brief,/api/v1/kb/domains,/api/v1/kb/cross-domain/answer}
       NOESIS_PACKS_ADMIN: "off"
       NOESIS_SCHOLARLY_CONTACT: ${NOESIS_SCHOLARLY_CONTACT:-}
       NOESIS_ZOTERO_MAIN: ${NOESIS_ZOTERO_MAIN:-}

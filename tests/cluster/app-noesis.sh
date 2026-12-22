@@ -13,9 +13,9 @@ install nats
 wait "$build"
 
 token() { openssl rand -hex 24; }
-praxis=$(token) techne=$(token) modulo=$(token) api=nn_$(token)
-bao_put apis/noesis "$(jq -n --arg p "$praxis" --arg t "$techne" --arg m "$modulo" --arg a "$api" --arg j "$(token)" --arg s "$(token)" \
-  '{NOESIS_JWT_SECRET: $j, NOESIS_API_KEY_SALT: $s, NOESIS_MCP_TOKEN_PRAXIS: $p, NOESIS_MCP_TOKEN_TECHNE: $t, NOESIS_MCP_TOKEN_MODULO: $m, PRAXIS_NOESIS_TOKEN: $a}')"
+praxis=$(token) techne=$(token) modulo=$(token) api=nn_$(token) modulo_api=nn_$(token)
+bao_put apis/noesis "$(jq -n --arg p "$praxis" --arg t "$techne" --arg m "$modulo" --arg a "$api" --arg k "$modulo_api" --arg j "$(token)" --arg s "$(token)" \
+  '{NOESIS_JWT_SECRET: $j, NOESIS_API_KEY_SALT: $s, NOESIS_MCP_TOKEN_PRAXIS: $p, NOESIS_MCP_TOKEN_TECHNE: $t, NOESIS_MCP_TOKEN_MODULO: $m, PRAXIS_NOESIS_TOKEN: $a, MODULO_NOESIS_TOKEN: $k}')"
 bao_apply
 
 # For the test: a watch event that waits in the outbox when Noesis starts, a caller that may write, and less memory than the models need.
@@ -52,6 +52,12 @@ expect "ingest with a wrong API key" 401 "$(client praxis "nn_$(token)" status P
 # The route and key of Praxis' context provider (praxis/knowledge/noesis.py).
 expect "Praxis reads a domain with its API key" 200 "$(client praxis "$api" status GET '/api/v1/kb/news/search?q=harbour&limit=5')"
 expect "a wrong key reads nothing" 401 "$(client praxis "nn_$(token)" status GET '/api/v1/kb/news/search?q=harbour&limit=5')"
+# Every route needs credentials, also on the port without TLS that Modulo uses.
+expect "no key, no documents" 401 "$(client praxis "" status GET /documents)"
+expect "no key, no deletion" 401 "$(client praxis "" status DELETE /documents/d1)"
+expect "a key does not delete" 403 "$(client praxis "$api" status DELETE /documents/d1)"
+expect "Modulo reads with its own key" 200 "$(client modulo "$modulo_api" status GET '/api/v1/kb/news/search?q=harbour&limit=5')"
+expect "Modulo's key does not write" 403 "$(client modulo "$modulo_api" ingest)"
 
 tools=$(client techne "$techne" tools)
 for tool in query_knowledge list_election_contests list_vulnerability_components; do

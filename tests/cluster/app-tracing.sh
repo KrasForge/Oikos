@@ -24,8 +24,8 @@ install cloudnative-pg
 token() { openssl rand -hex 24; }
 bao_put apis/praxis "$(jq -n --arg m "$(token)" --arg n "$(token)" --arg o "$(token)" --arg r "$(token)" --arg k "$(token)" \
   '{PRAXIS_MODULO_TOKEN: $m, PRAXIS_OPS_TOKEN: $o, PRAXIS_MONITORING_TOKEN: $n, PRAXIS_HARNESS_REGISTRY_TOKEN: $r, PRAXIS_HARNESS_KERNEL_TOKEN: $k}')"
-bao_put apis/noesis "$(jq -n --arg p "$(token)" --arg t "$(token)" --arg m "$(token)" --arg a "nn_$(token)" --arg j "$(token)" --arg s "$(token)" \
-  '{NOESIS_JWT_SECRET: $j, NOESIS_API_KEY_SALT: $s, NOESIS_MCP_TOKEN_PRAXIS: $p, NOESIS_MCP_TOKEN_TECHNE: $t, NOESIS_MCP_TOKEN_MODULO: $m, PRAXIS_NOESIS_TOKEN: $a}')"
+bao_put apis/noesis "$(jq -n --arg p "$(token)" --arg t "$(token)" --arg m "$(token)" --arg a "nn_$(token)" --arg k "nn_$(token)" --arg j "$(token)" --arg s "$(token)" \
+  '{NOESIS_JWT_SECRET: $j, NOESIS_API_KEY_SALT: $s, NOESIS_MCP_TOKEN_PRAXIS: $p, NOESIS_MCP_TOKEN_TECHNE: $t, NOESIS_MCP_TOKEN_MODULO: $m, PRAXIS_NOESIS_TOKEN: $a, MODULO_NOESIS_TOKEN: $k}')"
 bao_put apis/modulo "$(jq -n --arg j "$(token)" --arg a "mod_$(token)" --arg e "$(token)" --arg r "$(openssl rand -base64 32)" \
   '{MODULO_SECURITY_JWT_SECRET: $j, MODULO_SECURITY_API_KEY: $a, MODULO_SECURITY_ENCRYPTION_KEY: $e, MODULO_REMOTE_CREDENTIAL_KEY: $r}')"
 bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
