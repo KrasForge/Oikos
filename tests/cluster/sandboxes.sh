@@ -57,15 +57,18 @@ if out=$(in_worker runtime-default "/tools/usr/bin/bwrap --ro-bind / / --unshare
 # hostUsers: false from Kubernetes 1.35 on, in `baseline` namespaces but never in `restricted`.
 flags='--ro-bind / / --unshare-all --die-with-parent --cap-drop ALL --proc /proc --dev /dev --tmpfs /tmp'
 if out=$(in_worker bwrap "/tools/usr/bin/bwrap $flags -- ps"); then bad "the executor's flags work with the masked /proc: drop procMount here"; else ok "the executor's flags need an unmasked /proc: $out"; fi
+kubectl label namespace techne pod-security.kubernetes.io/enforce=restricted --overwrite
 if out=$(bwrap_pod bwrap-proc "$ours" Unmasked 2>&1); then bad "a restricted namespace admits procMount Unmasked: Techne can stay restricted"; else ok "a restricted namespace refuses procMount Unmasked"; fi
-kubectl label namespace techne pod-security.kubernetes.io/enforce=baseline --overwrite
+level=$(yq 'select(.kind == "Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' apps/techne/techne.yaml)
+if [[ $level == baseline ]]; then ok "apps/techne enforces baseline"; else bad "apps/techne enforces '$level'"; fi
+kubectl label namespace techne pod-security.kubernetes.io/enforce="$level" --overwrite
 if out=$(bwrap_pod bwrap-proc "$ours" Unmasked 2>&1); then
   kubectl -n techne wait pod/bwrap-proc --for=condition=Ready --timeout=120s
   if out=$(in_worker bwrap-proc "/tools/usr/bin/bwrap $flags -- ps"); then ok "the executor's flags work with procMount Unmasked: $out"; else bad "the executor's flags with procMount Unmasked: $out"; fi
 else bad "procMount Unmasked refused: $out"; fi
 
-if [[ $(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].securityContext | .seccompProfile.localhostProfile + " " + .procMount' apps/techne/techne.yaml) != "profiles/oikos-bwrap.json Unmasked" ]]; then
-  echo "note: apps/techne does not use this profile and procMount yet, its worker would not start a sandbox"; fi
+used=$(yq 'select(.kind == "StatefulSet") | .spec.template.spec.containers[0].securityContext | .seccompProfile.localhostProfile + " " + .procMount' apps/techne/techne.yaml)
+if [[ $used == "profiles/oikos-bwrap.json Unmasked" ]]; then ok "the real worker uses this profile and procMount"; else bad "the real worker uses '$used'"; fi
 
 echo "--- Kata"
 yq 'select(.kind == "RuntimeClass")' infrastructure/10-security-policy/runtime-and-secrets.yaml | kubectl apply -f -

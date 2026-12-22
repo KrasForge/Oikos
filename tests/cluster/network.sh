@@ -34,7 +34,7 @@ spec:
 EOF
 }
 kvm_node='oikos.io/kvm: "true"' core_node='oikos.io/role: core'
-pod praxis probe 8000 "$kvm_node"; pod noesis probe 8000 "$kvm_node"
+pod praxis probe 8443 "$kvm_node"; pod noesis probe 8443 "$kvm_node"
 pod techne probe 8710 "$core_node"; pod metron probe 9999 "$core_node"
 pod open probe 8080 "$core_node"
 for ns in praxis noesis techne metron open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
@@ -66,7 +66,7 @@ allowed "unrestricted namespace to another pod" open "$(ip open):8080"
 
 denied "pod to pod, no flow listed (metron to techne)" metron "$(ip techne):8710" --to-namespace techne
 denied "pod to pod, wrong port (techne to praxis:9000)" techne "$(ip praxis):9000" --to-namespace praxis
-denied "pod from a namespace without policy into praxis" open "$(ip praxis):8000" --to-namespace praxis
+denied "pod from a namespace without policy into praxis" open "$(ip praxis):8443" --to-namespace praxis
 denied "pod to internet by address (techne)" techne 1.1.1.1:443 --to-ip 1.1.1.1
 denied "pod to internet by address (praxis)" praxis 1.1.1.1:443 --to-ip 1.1.1.1
 denied "pod to internet by name (techne to example.com)" techne example.com:443 --to-identity world
@@ -79,8 +79,8 @@ for ns in praxis techne noesis metron modulo laplace; do denied "$ns to the inte
 for ns in noesis techne metron modulo laplace; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
 
 denied "laplace to the internet" laplace 1.1.1.1:443 --to-ip 1.1.1.1
-allowed "listed flow (techne to praxis:8000)" techne "$(ip praxis):8000"
-allowed "listed flow (praxis to its own namespace)" praxis "$(ip praxis):8000"
+allowed "listed flow (techne to praxis:8443)" techne "$(ip praxis):8443"
+allowed "listed flow (praxis to its own namespace)" praxis "$(ip praxis):8443"
 allowed "listed name (techne to api.anthropic.com)" techne api.anthropic.com:443
 
 # Tailscale's proxies are privileged pods. Talos refuses those unless the namespace says otherwise.
