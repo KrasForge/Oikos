@@ -120,7 +120,9 @@ while read -r client uri; do
   answer=$(login "$client" "$uri" groups)
   if [[ $answer == "303 https://$host/sso/?"*flow=* ]]; then ok "$client: leads to the login page"; else bad "$client: $answer"; fi
   answer=$(login "$client" https://evil.example/callback groups)
-  if [[ $answer == 400* ]]; then ok "$client: foreign redirect address refused"; else bad "$client: foreign redirect address -> $answer"; fi
+  # Authelia shows the error on its own page: the visitor never gets to the foreign address.
+  if [[ $answer == "303 https://$host/sso/consent/completion?error=invalid_request&"*redirect_uri* ]]; then ok "$client: foreign redirect address refused"
+  else bad "$client: foreign redirect address -> $answer"; fi
 done <<LIST
 modulo-frontend https://$host/auth/callback
 argocd https://argocd.oikos.internal/auth/callback
