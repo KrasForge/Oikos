@@ -1,0 +1,183 @@
+# Daily copy of the backup buckets to an S3 provider outside this machine. OFF until the owner
+# has a target:
+#   1. Create a bucket there with versioning on and old versions kept for 30 days. The copy
+#      follows deletions, so versioning is what survives a wiped or encrypted source.
+#   2. Create a key that reaches only that bucket and may not delete versions. Store endpoint, region,
+#      bucket, access_key and secret_key in OpenBao under infra/oikos/offsite.
+#   3. Add `- offsite` to ../kustomization.yaml.
+# rclone encrypts names and contents before they leave (crypt), so the provider sees neither. Keep
+# infra/oikos/offsite-encryption offline: after losing this machine it is the only way back in.
+# To restore, run the same container with `rclone copy offsite:cnpg-wal cnpg:cnpg-wal`.
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: offsite-encryption
+  namespace: garage
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  data:
+  - match:
+      secretKey: secret
+      remoteRef:
+        remoteKey: infra/oikos/offsite-encryption
+        property: password
+
+---
+# rclone reads its remotes from RCLONE_CONFIG_<REMOTE>_<OPTION>.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: offsite
+  namespace: garage
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: offsite
+    template:
+      data:
+        RCLONE_CONFIG_CNPG_ACCESS_KEY_ID: '{{ .cnpg_id }}'
+        RCLONE_CONFIG_CNPG_SECRET_ACCESS_KEY: '{{ .cnpg_secret }}'
+        RCLONE_CONFIG_CNPG_SSE_CUSTOMER_KEY_BASE64: '{{ .cnpg_encryption }}'
+        RCLONE_CONFIG_VOLSYNC_ACCESS_KEY_ID: '{{ .volsync_id }}'
+        RCLONE_CONFIG_VOLSYNC_SECRET_ACCESS_KEY: '{{ .volsync_secret }}'
+        RCLONE_CONFIG_TARGET_ENDPOINT: '{{ .endpoint }}'
+        RCLONE_CONFIG_TARGET_REGION: '{{ .region }}'
+        RCLONE_CONFIG_TARGET_ACCESS_KEY_ID: '{{ .target_id }}'
+        RCLONE_CONFIG_TARGET_SECRET_ACCESS_KEY: '{{ .target_secret }}'
+        RCLONE_CONFIG_OFFSITE_REMOTE: 'target:{{ .bucket }}'
+        OFFSITE_PASSWORD: '{{ .password }}'
+  data:
+  - secretKey: cnpg_id
+    remoteRef: {key: infra/oikos/garage-cnpg, property: access_key}
+  - secretKey: cnpg_secret
+    remoteRef: {key: infra/oikos/garage-cnpg, property: secret_key}
+  - secretKey: cnpg_encryption
+    remoteRef: {key: infra/oikos/cnpg-encryption, property: key}
+  - secretKey: volsync_id
+    remoteRef: {key: infra/oikos/garage-volsync, property: access_key}
+  - secretKey: volsync_secret
+    remoteRef: {key: infra/oikos/garage-volsync, property: secret_key}
+  - secretKey: endpoint
+    remoteRef: {key: infra/oikos/offsite, property: endpoint}
+  - secretKey: region
+    remoteRef: {key: infra/oikos/offsite, property: region}
+  - secretKey: bucket
+    remoteRef: {key: infra/oikos/offsite, property: bucket}
+  - secretKey: target_id
+    remoteRef: {key: infra/oikos/offsite, property: access_key}
+  - secretKey: target_secret
+    remoteRef: {key: infra/oikos/offsite, property: secret_key}
+  - secretKey: password
+    remoteRef: {key: infra/oikos/offsite-encryption, property: password}
+
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: offsite-copy
+  namespace: garage
+spec:
+  schedule: 40 4 * * *
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 43200
+      template:
+        metadata:
+          labels:
+            app: offsite-copy
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+          - name: rclone
+            image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+            command:
+            - sh
+            - -euc
+            - |
+              RCLONE_CONFIG_OFFSITE_PASSWORD=$(printf %s "$OFFSITE_PASSWORD" | rclone obscure -)
+              export RCLONE_CONFIG_OFFSITE_PASSWORD
+              for bucket in cnpg:cnpg-wal volsync:volsync-restic; do
+                # An empty source means Garage was lost, not that the copy should be emptied too.
+                [ "$(rclone lsf "$bucket" | wc -l)" -gt 0 ] || { echo "$bucket is empty" >&2; exit 1; }
+                rclone sync "$bucket" "offsite:${bucket#*:}" --use-server-modtime --update --stats-one-line -v
+              done
+              wget -qO- --post-data "oikos_offsite_copy_timestamp_seconds $(date +%s)" \
+                http://victoria-metrics-victoria-metrics-single-server.observability:8428/api/v1/import/prometheus
+            envFrom:
+            - secretRef:
+                name: offsite
+            env:
+            - {name: HOME, value: /tmp}
+            - {name: RCLONE_CONFIG_CNPG_TYPE, value: s3}
+            - {name: RCLONE_CONFIG_CNPG_PROVIDER, value: Other}
+            - {name: RCLONE_CONFIG_CNPG_ENDPOINT, value: 'http://garage.garage:3900'}
+            - {name: RCLONE_CONFIG_CNPG_REGION, value: us-east-1}
+            - {name: RCLONE_CONFIG_CNPG_SSE_CUSTOMER_ALGORITHM, value: AES256}
+            - {name: RCLONE_CONFIG_VOLSYNC_TYPE, value: s3}
+            - {name: RCLONE_CONFIG_VOLSYNC_PROVIDER, value: Other}
+            - {name: RCLONE_CONFIG_VOLSYNC_ENDPOINT, value: 'http://garage.garage:3900'}
+            - {name: RCLONE_CONFIG_VOLSYNC_REGION, value: us-east-1}
+            - {name: RCLONE_CONFIG_TARGET_TYPE, value: s3}
+            - {name: RCLONE_CONFIG_TARGET_PROVIDER, value: Other}
+            - {name: RCLONE_CONFIG_TARGET_NO_CHECK_BUCKET, value: 'true'}
+            - {name: RCLONE_CONFIG_OFFSITE_TYPE, value: crypt}
+            resources:
+              requests:
+                cpu: 100m
+                memory: 256Mi
+              limits:
+                memory: 1Gi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          volumes:
+          - name: tmp
+            emptyDir: {}
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: offsite-alerts
+  namespace: observability
+  labels:
+    oikos.io/alert-rules: 'true'
+data:
+  offsite.yml: |
+    groups:
+      - name: oikos-offsite
+        rules:
+          - alert: OikosOffsiteCopyStale
+            expr: absent_over_time(oikos_offsite_copy_timestamp_seconds[2d])
+            for: 1h
+            labels: {severity: critical}
+            annotations:
+              summary: No off-site copy of the backups in 2 days
