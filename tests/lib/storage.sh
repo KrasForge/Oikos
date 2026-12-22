@@ -79,9 +79,10 @@ start_openbao() {
     --port=8200 --expose --env=SKIP_SETCAP=1 -- server -dev -dev-root-token-id=root -dev-listen-address=0.0.0.0:8200 >/dev/null
   kubectl -n openbao wait pod/openbao --for=condition=Ready --timeout=3m
   until bao status >/dev/null 2>&1; do sleep 1; done
-  { cat "$storage/openbao-policy.hcl"; echo 'path "secret/data/*" { capabilities = ["read"] }'; } | bao policy write external-secrets -
+  echo 'path "secret/data/*" { capabilities = ["read"] }' | bao policy write external-secrets -
+  bao policy write oikos-keys - < "$storage/openbao-policy.hcl"
   kubectl -n external-secrets create secret generic openbao-token \
-    --from-literal=token="$(bao token create -policy=external-secrets -field=token)"
+    --from-literal=token="$(bao token create -policy=external-secrets -policy=oikos-keys -field=token)"
   yq 'select(.kind == "ClusterSecretStore") | .spec.provider.vault.server = "http://openbao.openbao:8200"
       | del(.spec.provider.vault.caProvider)
       | .spec.provider.vault.auth = {"tokenSecretRef": {"name": "openbao-token", "namespace": "external-secrets", "key": "token"}}' \

@@ -29,27 +29,29 @@ kubectl -n "$ns" apply -f /restore/restore.yaml
 kubectl -n "$ns" wait externalsecret --all --for=condition=Ready --timeout=5m
 
 # 1. Volumes: every snapshot restored, then opened by the image that owns the data.
-restored() { # claim: waits up to 45 minutes, but gives up as soon as VolSync reports a failure
-  tries=270
+# Restic retries a damaged object for a long time before VolSync reports a failure, so the wait has
+# its own limit and shows what the mover said.
+restored() { # claim
+  tries=$((${RESTORE_TIMEOUT_MINUTES:-45} * 6))
   while [ "$tries" -gt 0 ]; do
     state=$(kubectl -n "$ns" get replicationdestination "$1" \
       -o jsonpath='{.status.lastManualSync} {.status.latestMoverStatus.result}')
     case $state in
       "dr-verify Successful") echo "restored $1"; return 0 ;;
-      *Failed)
-        kubectl -n "$ns" get replicationdestination "$1" -o jsonpath='{.status.latestMoverStatus.logs}' >&2
-        break ;;
+      *Failed) break ;;
     esac
     tries=$((tries - 1))
     sleep 10
   done
+  kubectl -n "$ns" get replicationdestination "$1" -o jsonpath='{.status.latestMoverStatus.logs}' >&2 || true
+  kubectl -n "$ns" logs "job/volsync-dst-$1" --tail=20 >&2 || true
   echo "volume $1 was not restored" >&2
   return 1
 }
 for claim in praxis-data noesis-data modulo-uploads; do restored "$claim"; done
 for app in praxis noesis; do
   spec=$(kubectl -n "$app" get statefulset,deployment -l "app=$app" \
-    -o jsonpath='{.items[0].spec.template.spec.containers[0].image} {.items[0].spec.template.spec.securityContext.runAsUser}')
+    -o jsonpath="{.items[0].spec.template.spec.containers[?(@.name==\"$app\")].image} {.items[0].spec.template.spec.securityContext.runAsUser}")
   sed "s#IMAGE#${spec% *}#; s#UID#${spec#* }#g; s#APP#$app#g" /restore/check-job.yaml | kubectl -n "$ns" apply -f -
   tries=360
   until [ "$(kubectl -n "$ns" get job "check-$app" -o jsonpath='{.status.succeeded}')" = 1 ]; do

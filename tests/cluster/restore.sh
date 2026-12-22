@@ -34,8 +34,9 @@ PY
 # The applications' own workloads with the image replaced and only the data volume kept.
 workload() { # app, seed arguments
   kubectl -n "$1" create configmap seed --from-file="$work/seed.py" >/dev/null
-  app_objects "$1" '.kind == "StatefulSet" or .kind == "Deployment"' | image=$data_image kind=$2 path=$3 yq '
-    .spec.template.spec.containers[0] |= (del(.envFrom, .env, .livenessProbe, .resources) | .image = strenv(image)
+  app_objects "$1" '.kind == "StatefulSet" or .kind == "Deployment"' | app=$1 image=$data_image kind=$2 path=$3 yq '
+    del(.spec.template.spec.initContainers) | .spec.template.spec.containers |= map(select(.name == strenv(app)))
+    | .spec.template.spec.containers[0] |= (del(.envFrom, .env, .livenessProbe, .resources) | .image = strenv(image)
       | .command = ["python", "/seed/seed.py", strenv(kind), strenv(path)]
       | .readinessProbe = {"exec": {"command": ["test", "-f", "/tmp/done"]}}
       | .volumeMounts |= (map(select(.name == "data" or .name == "tmp")) + [{"name": "seed", "mountPath": "/seed"}]))
@@ -106,11 +107,13 @@ eventually() { # expected, command...
 if eventually "pending critical" alert OikosDrVerificationStale; then ok "no verified restore yet: the staleness alert is pending"; else bad "staleness alert does not react"; fi
 
 verify() { # name: runs the CronJob now; succeeds when the job does
-  kubectl -n observability create job "$1" --from=cronjob/dr-verify >/dev/null
-  for _ in {1..150}; do
+  # Only the patience differs from the weekly run: a good volume takes seconds here, not hours.
+  kubectl -n observability create job "$1" --from=cronjob/dr-verify --dry-run=client -o yaml |
+    yq '.spec.template.spec.containers[0].env = [{"name": "RESTORE_TIMEOUT_MINUTES", "value": "4"}]' | kubectl apply -f - >/dev/null
+  for _ in {1..100}; do
     case $(kubectl -n observability get job "$1" -o jsonpath='{.status.succeeded}/{.status.failed}') in
       1/*) kubectl -n observability logs "job/$1" | tail -8; return 0 ;;
-      */1) kubectl -n observability logs "job/$1" --tail=25; return 1 ;;
+      */1) kubectl -n observability logs "job/$1" --tail=45; return 1 ;;
     esac
     sleep 6
   done
@@ -138,7 +141,7 @@ damaged() { # name, message expected in the log
 }
 
 echo "--- a snapshot of a damaged database"
-kubectl -n praxis exec statefulset/praxis -- python -c '
+kubectl -n praxis exec praxis-0 -- python -c '
 import sqlite3
 sqlite3.connect("/data/praxis.db").execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 with open("/data/praxis.db", "r+b") as f:
@@ -147,6 +150,10 @@ snapshot praxis praxis-data damaged
 damaged damaged-data "data of praxis is damaged"
 
 echo "--- a damaged object in the bucket"
+# Clear the first alert as the next good run would, so the second one has to raise it again.
+echo 'oikos_dr_verify_success 1' | kubectl create --raw \
+  "/api/v1/namespaces/observability/services/victoria-metrics-victoria-metrics-single-server:8428/proxy/api/v1/import/prometheus" -f - >/dev/null
+eventually "null null" alert OikosDrVerificationFailed || bad "the alert does not clear"
 # Overwrites every pack of the Praxis repository, as a failing disk or a bad copy would.
 kubectl -n garage run s3 --image=rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134 \
   --overrides='{"spec": {"securityContext": {"runAsNonRoot": true, "runAsUser": 1000, "seccompProfile": {"type": "RuntimeDefault"}}, "containers": [{"name": "s3",

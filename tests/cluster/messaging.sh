@@ -87,6 +87,9 @@ replicas() { # wanted, seconds
 pending() { nats consumer info NOESIS_WATCHES dummy --json | jq '.num_pending + .num_ack_pending'; }
 if replicas 1 90; then ok "messages from before the restart scale the worker 0 -> 1"; else bad "KEDA did not scale up"; fi
 if replicas 0 180 && [[ $(pending) == 0 ]]; then ok "worker drained the stream, 1 -> 0"; else bad "KEDA did not scale down"; fi
+# The stopping worker must not take the next message; its last pull request lives 5 seconds.
+kubectl -n noesis wait pod -l app=dummy --for=delete --timeout=60s >/dev/null
+sleep 6
 nats request noesis.watches.ci again >/dev/null 2>&1
 if replicas 1 90 && replicas 0 180 && [[ $(pending) == 0 ]]; then ok "a new message does it again, 0 -> 1 -> 0"; else bad "second scale cycle failed"; fi
 

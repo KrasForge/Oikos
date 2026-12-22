@@ -90,13 +90,18 @@ raw() { # bucket, key
 base=$(rclone lsf -R --files-only cnpg:cnpg-wal | grep 'base/.*/data.tar' | tail -1)
 raw cnpg-wal "$base" > "$work/raw"
 rclone cat "cnpg:cnpg-wal/$base" > "$work/plain"
+# Every block of the object was read: Garage lists them with their plain sizes.
+listed=$(inspect cnpg-wal "$base" | jq '[.blocks[].size] | add')
 echo "base backup $base: $(stat -c %s "$work/raw") bytes on disk, $(stat -c %s "$work/plain") with the key"
 # The same bytes stored without a key: proves that this check would see plain text.
 keyless rcat cnpg:cnpg-wal/control/data.tar.gz < "$work/plain"
 raw cnpg-wal control/data.tar.gz > "$work/control"
 if [[ $(gzip -dc "$work/control" 2>/dev/null | grep -ac "$marker") -gt 0 ]]; then ok "control: an unencrypted copy is readable on disk"; else bad "the check cannot see plain text, so it proves nothing"; fi
 keyless deletefile cnpg:cnpg-wal/control/data.tar.gz
-if [[ -s $work/raw ]] && ! gzip -t "$work/raw" 2>/dev/null && ! grep -aq "$marker" "$work/raw" && [[ $(gzip -dc "$work/plain" | grep -ac "$marker") -gt 0 ]]; then
+# Garage compresses blocks before it encrypts them, so "not gzip" alone would also hold for
+# compressed plain text; the first bytes must not be a zstd frame either.
+if [[ -s $work/raw && $listed == "$(stat -c %s "$work/plain")" && $(head -c 4 "$work/raw" | xxd -p) != 28b52ffd ]] &&
+  ! gzip -t "$work/raw" 2>/dev/null && ! grep -aq "$marker" "$work/raw" && [[ $(gzip -dc "$work/plain" | grep -ac "$marker") -gt 0 ]]; then
   ok "base backup is ciphertext on disk and holds the data when read with the key"
 else bad "base backup is readable on disk"; fi
 
