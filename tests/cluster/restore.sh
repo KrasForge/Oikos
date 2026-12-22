@@ -37,7 +37,7 @@ workload() { # app, seed arguments
   kubectl -n "$1" create configmap seed --from-file="$work/seed.py" >/dev/null
   app_objects "$1" '.kind == "StatefulSet" or .kind == "Deployment"' | app=$1 image=$data_image kind=$2 path=$3 yq '
     del(.spec.template.spec.initContainers) | .spec.template.spec.containers |= map(select(.name == strenv(app)))
-    | .spec.template.spec.containers[0] |= (del(.envFrom, .env, .livenessProbe, .resources) | .image = strenv(image)
+    | .spec.template.spec.containers[0] |= (del(.envFrom, .env, .livenessProbe, .startupProbe, .resources) | .image = strenv(image)
       | .command = ["python", "/seed/seed.py", strenv(kind), strenv(path)]
       | .readinessProbe = {"exec": {"command": ["test", "-f", "/tmp/done"]}}
       | .volumeMounts |= (map(select(.name == "data" or .name == "tmp")) + [{"name": "seed", "mountPath": "/seed"}]))
