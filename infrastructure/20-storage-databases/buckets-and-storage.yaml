@@ -1,5 +1,15 @@
 # Bucket-isolated S3 (OIKOS-011) and the RWO local NVMe class (with snapshots) that the
-# single-writer stores use. Access keys: docs/runbooks/01-cold-bootstrap.md.
+# single-writer stores use. The keys come from keys.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: garage
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -69,11 +79,13 @@ spec:
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
       - name: init
-        image: alpine/k8s:1.34.1
+        image: alpine/k8s:1.36.8@sha256:b8b23ddaa464e75889d71fcd8581d19bcad4d0b84d42ee7532afe2806031c034
         command:
         - bash
         - -euo
@@ -81,20 +93,67 @@ spec:
         - -c
         - |
           # The Garage image has no shell, so its CLI runs through exec. Safe to repeat.
-          g() { kubectl -n garage exec garage-0 -- /garage "$@"; }
+          g() { kubectl -n garage exec -i garage-0 -- /garage "$@"; }
           kubectl -n garage rollout status statefulset/garage --timeout=10m
-          if g layout show | grep -q 'No nodes currently have a role'; then
-            g layout assign -z core -c 450G "$(g node id -q | cut -d@ -f1)"
-            g layout apply --version 1
-          fi
-          for b in metron-lakehouse noesis-vintages chora-artifacts cnpg-wal volsync-restic; do
-            g bucket info "$b" >/dev/null 2>&1 || g bucket create "$b"
-          done
+          while read -r consumer bucket <&3; do
+            g bucket info "$bucket" >/dev/null 2>&1 </dev/null || g bucket create "$bucket" </dev/null
+            id=$(cat "/keys/$consumer.id")
+            # The secret goes through stdin: exec arguments end up in the API audit log.
+            g key info "$id" >/dev/null 2>&1 </dev/null ||
+              jq -n --arg name "$consumer" --rawfile id "/keys/$consumer.id" --rawfile secret "/keys/$consumer.secret" \
+                '{accessKeyId: $id, secretAccessKey: $secret, name: $name}' | g json-api ImportKey - >/dev/null
+            g bucket allow --read --write "$bucket" --key "$id" </dev/null >/dev/null
+            echo "$bucket is ready for $consumer"
+          done 3<<'EOF'
+          metron metron-lakehouse
+          noesis noesis-vintages
+          chora chora-artifacts
+          cnpg cnpg-wal
+          volsync volsync-restic
+          EOF
+        volumeMounts:
+        - name: keys
+          mountPath: /keys
+          readOnly: true
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
             drop:
             - ALL
+      volumes:
+      - name: keys
+        secret:
+          secretName: garage-keys
+
+---
+# Garage speaks plain HTTP and the CNPG encryption key travels with each request, so only the
+# namespaces that store something may reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: garage
+  namespace: garage
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: garage
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [garage, modulo, praxis, noesis, metron, dr-verify]
+    ports:
+    - port: 3900
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: observability
+    ports:
+    - port: 3903
 
 ---
 apiVersion: storage.k8s.io/v1
