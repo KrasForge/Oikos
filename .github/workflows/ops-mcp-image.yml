@@ -1,0 +1,18 @@
+# Builds the ops-mcp image; on main it is published and signed like every suite image.
+name: ops-mcp image
+on:
+  push:
+    branches: [main]
+    paths: [tools/ops-mcp/**, .github/workflows/ops-mcp-image.yml]
+  pull_request:
+    paths: [tools/ops-mcp/**, .github/workflows/ops-mcp-image.yml]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  image:
+    permissions: {contents: read, packages: write, id-token: write}
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      image: oikos-ops-mcp
+      context: tools/ops-mcp
+      file: tools/ops-mcp/Dockerfile

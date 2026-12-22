@@ -1,0 +1,7 @@
+# The digest is a placeholder until the image is published and signed (tools/ops-mcp/README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [ops-mcp.yaml]
+images:
+- name: ghcr.io/krasforge/oikos-ops-mcp
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
