@@ -112,6 +112,6 @@ like "granted but not approved: Cilium drops it behind the proxy" "502" "$(sandb
 expect "the worker itself reaches the model API" connected "$(pod_connects api.anthropic.com)"
 expect "the worker itself reaches nothing else" dropped "$(pod_connects example.com)"
 if kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --from-namespace techne --last 100 2>/dev/null \
-  | grep -q "techne/$worker.*:443.*Policy denied"; then ok "Cilium reports the drop as a policy decision"; else bad "no policy drop in Hubble"; fi
+  | grep >/dev/null "techne/$worker.*:443.*Policy denied"; then ok "Cilium reports the drop as a policy decision"; else bad "no policy drop in Hubble"; fi
 ((fail == 0)) || diagnose praxis techne
 finish

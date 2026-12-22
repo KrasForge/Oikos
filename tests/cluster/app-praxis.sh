@@ -89,8 +89,9 @@ renewed() { [[ $(serial) != "$old_serial" ]]; }
 eventually "the new certificate is served" 180 renewed
 expect "no container restarted for it" "$before" "$(restarts)"
 
-kubectl -n praxis delete pod praxis-0
-kubectl -n praxis rollout status statefulset/praxis --timeout=180s
-expect "queued work survives a restart of the host" 1 "$(metric praxis_dispatch_queue_pending)"
+kubectl -n praxis delete pod praxis-0   # returns when the old one is gone
+# shellcheck disable=SC2329
+queued_again() { [[ $(metric praxis_dispatch_queue_pending) == 1 ]]; }
+eventually "queued work survives a restart of the host" 180 queued_again
 ((fail == 0)) || diagnose praxis
 finish

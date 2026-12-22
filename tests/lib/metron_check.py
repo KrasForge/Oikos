@@ -7,6 +7,7 @@ import tempfile
 import boto3
 import duckdb
 import nats
+from botocore.config import Config
 
 
 async def events():
@@ -18,7 +19,8 @@ async def events():
     return found
 
 found = asyncio.run(events())
-s3 = boto3.client("s3", endpoint_url=os.environ["METRON_S3_ENDPOINT"], region_name=os.environ["AWS_REGION"])
+s3 = boto3.client("s3", endpoint_url=os.environ["METRON_S3_ENDPOINT"], region_name=os.environ["AWS_REGION"],
+                  config=Config(s3={"addressing_style": "path"}))
 bucket, key = found[-1]["data"].removeprefix("s3://").split("/", 1)
 manifest = json.loads(s3.get_object(Bucket=bucket, Key="demo/current_manifest.json")["Body"].read())
 with tempfile.NamedTemporaryFile(suffix=".parquet") as file:

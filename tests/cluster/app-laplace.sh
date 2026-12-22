@@ -15,6 +15,8 @@ install_cilium
 platform
 wait "$build1"; wait "$build2"
 
+# Debian, and with it kind, gives /dev/kvm the mode 0660; systemd's default, which Talos keeps, is 0666.
+docker exec app-laplace-control-plane chmod 0666 /dev/kvm
 # The device plugin that hands /dev/kvm to unprivileged pods, as in production.
 kubectl label node --all oikos.io/kvm=true oikos.io/role=core
 kustomize build infrastructure/50-virtualization > "$work/kubevirt.yaml"
@@ -33,11 +35,11 @@ kubectl -n laplace rollout status statefulset/laplace --timeout=180s
 ok "Laplace runs in an unprivileged pod"
 machine() { kubectl -n laplace logs laplace-0 -c machine; }
 # shellcheck disable=SC2329
-stopped() { machine | grep -q 'monitor: stopped'; }
+stopped() { machine | grep >/dev/null 'monitor: stopped'; }
 eventually "the machine stopped at the planted bug" 180 stopped
 machine | tr -d '\r' | grep -E 'kvm|KVM|PMU|monitor: stopped' || true
 # shellcheck disable=SC2016 # expands in the pod
-if kubectl -n laplace exec laplace-0 -c machine -- sh -c 'tr "\0" " " < /proc/$(grep -lz qemu-system /proc/[0-9]*/cmdline | head -1 | cut -d/ -f3)/cmdline' | grep -q -- '-enable-kvm'; then ok "with hardware virtualisation"; else bad "without KVM"; fi
+if kubectl -n laplace exec laplace-0 -c machine -- sh -c 'tr "\0" " " < /proc/$(grep -lz qemu-system /proc/[0-9]*/cmdline | head -1 | cut -d/ -f3)/cmdline' | grep >/dev/null -- '-enable-kvm'; then ok "with hardware virtualisation"; else bad "without KVM"; fi
 
 pod() { # namespace, name, label
   kubectl -n "$1" apply -f - >/dev/null <<YAML

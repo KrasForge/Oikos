@@ -73,8 +73,8 @@ asset $'id,amount\n1,5\n2,7'
 metron_patch() {
   yq '(select(.kind == "Deployment") | .spec.template.spec) |= (
       .volumes += [{"name": "assets", "configMap": {"name": "test-asset"}}]
-      | .containers[0].volumeMounts += [{"name": "assets", "mountPath": "/assets"}]
-      | (.containers[0].env[] | select(.name == "METRON_ASSETS") | .value) = "/assets/..data"
+      | .containers[0].volumeMounts += [{"name": "assets", "mountPath": "/test-assets"}]
+      | (.containers[0].env[] | select(.name == "METRON_ASSETS") | .value) = "/test-assets/..data"
       | .containers[0].resources = {"requests": {"cpu": "100m", "memory": "256Mi"}})
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
@@ -90,18 +90,18 @@ kubectl -n metron rollout status deployment/metron --timeout=180s
 check() { kubectl -n metron exec deployment/metron -- env AWS_REGION=us-east-1 python -c "$(cat tests/lib/metron_check.py)"; }
 # shellcheck disable=SC2329
 sees() { check | jq -e "$1" >/dev/null; }
-eventually "a published table is in Garage, and NATS says where" 180 sees '.events == 1 and .rows == 2 and .sum == 12 and .announced == .current'
+eventually "a published table is in Garage, and NATS says where" 180 sees '.events == 1 and .rows == 2 and .sum == 12 and .announced == .current' || check
 
 asset $'id,amount\n1,5\n2,not a number\n3,8'
 # shellcheck disable=SC2329
-refused_build() { kubectl -n metron logs deployment/metron | grep -q 'demo was not published'; }
+refused_build() { kubectl -n metron logs deployment/metron | grep >/dev/null 'demo was not published'; }
 eventually "bad rows are refused by the contract" 180 refused_build
 expect "and nothing changes for readers" '1 2' "$(check | jq -r '"\(.events) \(.rows)"')"
 
 garage bucket deny --write metron-lakehouse --key "$id" >/dev/null
 asset $'id,amount\n1,5\n2,7\n3,8'
 # shellcheck disable=SC2329
-undelivered() { kubectl -n metron logs deployment/metron --tail=20 | grep -q 'not delivered'; }
+undelivered() { kubectl -n metron logs deployment/metron --tail=20 | grep >/dev/null 'not delivered'; }
 eventually "without the bucket nothing is announced" 180 undelivered
 expect "still one event" 1 "$(check | jq .events)"
 kubectl -n metron rollout restart deployment/metron; kubectl -n metron rollout status deployment/metron --timeout=180s
