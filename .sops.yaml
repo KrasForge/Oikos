@@ -1,0 +1,6 @@
+# Only bootstrap secrets are kept in Git, encrypted to an Age key that stays offline. Replace the
+# recipient with your public key (`age-keygen`); until then sops refuses to encrypt.
+creation_rules:
+  - path_regex: \.sops\.yaml$
+    encrypted_regex: ^(data|stringData)$
+    age: age1-REPLACE-WITH-THE-OFFLINE-RECIPIENT
