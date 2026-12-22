@@ -52,6 +52,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: python3 -c 'import yaml' || pip install --user pyyaml==6.0.3
       - run: make ${{ matrix.target }}
+  macos:
+    name: make check on macOS
+    needs: plan
+    if: needs.plan.outputs.only == ''
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: python3 -c 'import yaml' || pip3 install --user --break-system-packages pyyaml==6.0.3
+      - run: make -k check
   cluster:
     name: cluster ${{ matrix.test }}
     needs: plan

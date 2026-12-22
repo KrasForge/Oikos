@@ -96,6 +96,7 @@ if os.getenv('FAILURE') == 'upload' and sys.argv[1] == 'backup': sys.exit(20)
 '''
 
 
+@unittest.skipUnless(sys.platform == 'linux', 'backup.sh and release.sh run on Linux servers (flock, bash 4)')
 class BackupTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)

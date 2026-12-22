@@ -11,6 +11,8 @@ Infrastructure for the KrasForge suite: [Modulo](https://github.com/KrasForge/Mo
 | [`clusters/pi-compose`](clusters/pi-compose/README.md) | The Raspberry Pi variant. |
 | `clusters/prod`, `infrastructure`, `apps` | The Kubernetes platform: Talos, Cilium, Argo CD. **Validated, never deployed.** Needs at least 16 cores and 64 GB of memory. |
 
+Needs [mise](https://mise.jdx.dev), Python 3 with PyYAML, and Node.
+
 ```sh
 mise install
 make -j check    # no cluster needed
