@@ -9,7 +9,7 @@ metadata: {name: oikos-dr-verify}
 rules:
   - apiGroups: [""]
     resources: [namespaces]
-    verbs: [get, create, delete, patch]
+    verbs: [get, list, watch, create, delete, patch]
   - apiGroups: [""]
     resources: [pods, pods/log]
     verbs: [get, list, watch]
@@ -72,7 +72,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: verify
-              image: alpine/k8s:1.34.1
+              image: alpine/k8s:1.36.8@sha256:b8b23ddaa464e75889d71fcd8581d19bcad4d0b84d42ee7532afe2806031c034
               command: [sh, /restore/verify.sh]
               securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 1000, capabilities: {drop: [ALL]}}
               volumeMounts:
