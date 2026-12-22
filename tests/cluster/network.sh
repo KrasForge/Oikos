@@ -137,6 +137,10 @@ early_denied "policy in place" metron
 kubectl create namespace fresh >/dev/null
 yq '.metadata.namespace = "fresh"' policies/cilium/metron/policy.yaml | kubectl apply -f - >/dev/null
 early_denied "namespace, policy and pods at once" fresh
+# The basic rule alone: an application whose own policy is missing or not in force yet.
+kubectl create namespace bare >/dev/null
+kubectl label namespace bare oikos.io/tier=apps >/dev/null
+early_denied "an application without a policy of its own" bare
 kubectl -n kube-system rollout restart daemonset/cilium >/dev/null
 early_denied "while the agents restart" metron
 kubectl -n kube-system rollout status daemonset/cilium --timeout=180s >/dev/null

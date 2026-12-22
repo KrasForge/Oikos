@@ -78,7 +78,10 @@ start_talos() {
   chmod 600 "$KUBECONFIG" "$TALOSCONFIG"
   timeout 600 bash -c 'until [[ $(kubectl get nodes -o name 2>/dev/null | wc -l) == 2 ]]; do sleep 5; done' || { echo "the nodes never registered"; return 1; }
   kubectl get nodes -o json > "$work/nodes-before-cilium.json"
+  # As in the cold bootstrap: applications are closed before the first one is there.
+  (until kubectl apply -f infrastructure/00-networking-pki/apps-closed.yaml 2>/dev/null; do sleep 1; done) & closing=$!
   install cilium
+  wait "$closing"
   kubectl wait node --all --for=condition=Ready --timeout=180s
   kubectl -n kube-system rollout status daemonset/cilium --timeout=180s
 }

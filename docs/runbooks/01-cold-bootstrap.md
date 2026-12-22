@@ -22,7 +22,10 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
    tofu output -raw talosconfig > talosconfig
    ```
    The nodes stay `NotReady` until step 2.
-2. **Network and Argo CD.** Install the `cilium` chart into `kube-system`, then `argo-cd` as
+2. **Network and Argo CD.** Install the `cilium` chart into `kube-system` and, as soon as it has
+   brought its CRDs, `kubectl apply -f infrastructure/00-networking-pki/apps-closed.yaml`. Without
+   that rule an application's first pods on a new machine may connect anywhere for some seconds,
+   because Cilium brings policies into force with a delay. Then install `argo-cd` as
    `argocd` into the namespace `argocd`, with the versions and values from
    `infrastructure/00-networking-pki/applications.yaml` and
    `clusters/prod/argocd-root/platform.yaml`. Then `talosctl health` must pass.

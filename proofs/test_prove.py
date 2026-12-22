@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
+import yaml
 import z3
 
 import prove
@@ -121,6 +122,22 @@ class Sabotage(unittest.TestCase):
             self.assertFalse(stray(kind, "ops-mcp"), kind)
         self.assertTrue(stray("CiliumClusterwideNetworkPolicy", None))
         self.assertEqual(prove.stray_policies(ROOT), [])
+
+    def test_a_cluster_policy_may_only_close(self):
+        closed = {"spec": {"endpointSelector": {}, "enableDefaultDeny": {"ingress": True, "egress": True}, "ingress": [{}], "egress": [{}]}}
+        self.assertTrue(prove.closes_only(closed))
+        for change in ({"egress": [{}, {"toEntities": ["world"]}]}, {"ingress": [{"fromEntities": ["all"]}]}, {"nodeSelector": {}}):
+            self.assertFalse(prove.closes_only({"spec": closed["spec"] | change}), change)
+        self.assertFalse(prove.closes_only({"specs": [closed["spec"]], "spec": {"egress": [{"toEntities": ["all"]}]}}))
+
+    def test_every_application_is_closed_from_the_start(self):
+        rule = yaml.safe_load((ROOT / "infrastructure/00-networking-pki/apps-closed.yaml").read_text())
+        self.assertEqual(rule["spec"]["endpointSelector"], {"matchLabels": {"k8s:io.cilium.k8s.namespace.labels.oikos.io/tier": "apps"}})
+        self.assertEqual(rule["spec"]["enableDefaultDeny"], {"ingress": True, "egress": True})
+        for folder in sorted((ROOT / "policies/cilium").iterdir()):
+            objects = yaml.safe_load_all((ROOT / f"apps/{folder.name}/{folder.name}.yaml").read_text())
+            labels = [o["metadata"].get("labels", {}) for o in objects if o and o["kind"] == "Namespace" and o["metadata"]["name"] == folder.name]
+            self.assertEqual([found.get("oikos.io/tier") for found in labels], ["apps"], folder.name)
 
     def test_unknown_policy_field(self):
         self.broken(MODULO, "  ingress:\n", "  ingressDeny: []\n  ingress:\n", "can be modelled")

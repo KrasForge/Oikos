@@ -178,6 +178,17 @@ def check(statements, assumptions):
     return results
 
 
+def closes_only(policy):
+    """True for a policy that closes both ways and has no rule that admits something."""
+    spec = policy.get("spec", {})
+    return (
+        "specs" not in policy
+        and set(spec) == {"endpointSelector", "enableDefaultDeny", "ingress", "egress"}
+        and spec["enableDefaultDeny"] == {"ingress": True, "egress": True}
+        and not any(spec["ingress"] + spec["egress"])
+    )
+
+
 def stray_policies(root):
     """Policies outside policies/cilium that could open a connection of an application. A policy
     only adds rights to pods of its own namespace, so those of other namespaces cannot."""
@@ -191,6 +202,8 @@ def stray_policies(root):
             if not kind.endswith("NetworkPolicy"):
                 continue
             namespace = o["metadata"].get("namespace")
+            if kind == "CiliumClusterwideNetworkPolicy" and closes_only(o):
+                continue
             if namespace is None or namespace in MAY_CONNECT:  # without one it applies to the whole cluster
                 stray.append(f"{kind} {o['metadata']['name']} in {path.relative_to(root)}")
     return stray
