@@ -7,10 +7,7 @@ image=$1
 [[ $image == *@sha256:* ]] || { echo "Sign a digest, not a tag: $image" >&2; exit 1; }
 sbom=$(mktemp)
 trap 'rm -f "$sbom"' EXIT
-# Syft also lists every file. Those entries make the SBOM of a Python image tens of times larger
-# and admission reads it on each check, so they stay only where there are no packages at all.
-syft scan "registry:$image" -q -o cyclonedx-json |
-  jq -c 'if any(.components[]?; .type == "library") then del(.components[] | select(.type == "file")) else . end' > "$sbom"
+syft scan "registry:$image" -q -o cyclonedx-json | jq -c . > "$sbom"
 # Kyverno reads at most 10 MB per attestation, and the envelope is base64: refuse here what the
 # cluster would refuse later.
 size=$(wc -c < "$sbom")

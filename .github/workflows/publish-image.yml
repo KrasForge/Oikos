@@ -52,13 +52,6 @@ jobs:
         name: Test
         if: inputs.test != ''
         run: ${{ inputs.test }}
-      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # TEMPORARY
-        with: {syft-version: v1.58.0}
-      - run: |
-          syft scan "docker:$IMAGE" -q -o cyclonedx-json > /tmp/all.json
-          echo "TEMPORARY all $(jq -c . /tmp/all.json | wc -c)"
-          jq -c 'if any(.components[]?; .type == "library") then del(.components[] | select(.type == "file")) else . end' /tmp/all.json > /tmp/sbom.json
-          echo "TEMPORARY sbom bytes $(wc -c < /tmp/sbom.json) types $(jq -c '[.components[].type] | group_by(.) | map({(.[0]): length}) | add' /tmp/sbom.json) image $(docker image inspect -f '{{.Size}}' "$IMAGE")"
   publish:
     name: Publish ${{ inputs.image }}
     if: >-
