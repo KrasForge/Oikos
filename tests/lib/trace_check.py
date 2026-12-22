@@ -52,6 +52,8 @@ def problems(spans):
 
     def below(span, top):
         """Somewhere under the span `top`."""
+        if span is None:
+            return
         while span:
             if span["parent"] == top:
                 return

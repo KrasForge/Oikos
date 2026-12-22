@@ -41,8 +41,13 @@ wait "$a"; wait "$b"; wait "$build1"
 
 echo "--- applications"
 # shellcheck disable=SC2329 # deploy calls these
-small() {
-  yq '(select(.kind == "Deployment" or .kind == "StatefulSet") | .spec.template.spec.containers[0].resources) = {"requests": {"cpu": "100m", "memory": "512Mi"}}
+with_document() { # Noesis with less memory than its models need, and one document that the task asks for
+  yq '(select(.kind == "Deployment") | .spec.template.spec) |= (
+      .volumes += [{"name": "document", "configMap": {"name": "test-document"}}]
+      | .containers[0].resources = {"requests": {"cpu": "100m", "memory": "512Mi"}}
+      | .initContainers += [{"name": "document", "image": "oikos.test/noesis:ci", "command": ["python", "/document/noesis_document.py"],
+          "env": .containers[0].env, "securityContext": .containers[0].securityContext,
+          "volumeMounts": [{"name": "document", "mountPath": "/document"}, {"name": "data", "mountPath": "/data"}, {"name": "tmp", "mountPath": "/tmp"}]}])
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
 # shellcheck disable=SC2329
@@ -78,7 +83,9 @@ metadata: {name: keycloak-service}
 spec: {selector: {app: stub-idp}, ports: [{port: 8080}]}
 YAML
 scripted_model_files tests/lib/tracing_probe.py
-deploy praxis; deploy noesis small; deploy techne one_worker
+kubectl create namespace noesis --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl -n noesis create configmap test-document --from-file=tests/lib/noesis_document.py >/dev/null
+deploy praxis; deploy noesis with_document; deploy techne one_worker
 wait "$build2"
 deploy modulo backend_only
 kubectl -n praxis rollout status statefulset/praxis --timeout=240s
