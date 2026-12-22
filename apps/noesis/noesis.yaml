@@ -207,6 +207,9 @@ spec:
         - containerPort: 8443
           name: https
         env:
+        # Spans over OTLP/HTTP; without a collector they are lost and nothing else happens.
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://alloy.observability:4318
         - name: NOESIS_DB_PATH
           value: /data/noesis.duckdb
         - name: NEURONEWS_DB_PATH

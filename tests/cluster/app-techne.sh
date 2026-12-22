@@ -27,20 +27,11 @@ deploy praxis
 kubectl -n praxis rollout status statefulset/praxis --timeout=240s
 
 # Two changes for the test: a scripted model next to the worker, and no five minutes of cooldown.
-kubectl create namespace techne --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n techne create configmap scripted-model --from-file=tests/lib/scripted_model.py --from-file=tests/lib/egress_probe.py
+scripted_model_files tests/lib/egress_probe.py
 # shellcheck disable=SC2329 # deploy calls it
 techne_patch() {
-  yq '(select(.kind == "ConfigMap") | .data."worker.toml") |= (sub("default_model = \"[^\"]*\"", "default_model = \"scripted/test\"") + "\n[providers.scripted]\nkind = \"openai_chat\"\nbase_url = \"http://127.0.0.1:8001/v1\"\n")
-    | (select(.kind == "ScaledObject") | .spec.cooldownPeriod) = 20
-    | (select(.kind == "ScaledObject") | .spec.advanced.horizontalPodAutoscalerConfig.behavior.scaleDown.stabilizationWindowSeconds) = 20
-    | (select(.kind == "StatefulSet") | .spec.template.spec) |= (
-        .volumes += [{"name": "model", "configMap": {"name": "scripted-model"}}]
-        | .containers[0].volumeMounts += [{"name": "model", "mountPath": "/model"}]
-        | .initContainers = [{"name": "model", "image": "oikos.test/techne:ci", "restartPolicy": "Always",
-            "command": ["python", "/model/scripted_model.py"], "volumeMounts": [{"name": "model", "mountPath": "/model"}],
-            "securityContext": {"allowPrivilegeEscalation": false, "capabilities": {"drop": ["ALL"]}}}])
-    | (select(.kind == "StatefulSet") | .spec.template.spec.containers[0].resources) = {"requests": {"cpu": "100m", "memory": "256Mi"}}'
+  scripted_worker | yq '(select(.kind == "ScaledObject") | .spec.cooldownPeriod) = 20
+    | (select(.kind == "ScaledObject") | .spec.advanced.horizontalPodAutoscalerConfig.behavior.scaleDown.stabilizationWindowSeconds) = 20'
 }
 deploy techne techne_patch
 
