@@ -5,7 +5,7 @@ metadata:
   name: praxis
   namespace: praxis
   annotations:
-    oikos.io/why: API from Techne, Modulo, Metron and the tailnet admin proxy
+    oikos.io/why: API from Techne, Modulo and the tailnet admin proxy; metrics for KEDA and Prometheus
 spec:
   endpointSelector: {}
   enableDefaultDeny:
@@ -17,8 +17,6 @@ spec:
         k8s:io.kubernetes.pod.namespace: techne
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: modulo
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: metron
     # KEDA and Prometheus read GET /metrics.
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: keda
@@ -65,13 +63,6 @@ spec:
     toPorts:
     - ports:
       - port: '8710'
-        protocol: TCP
-  - toEndpoints:
-    - matchLabels:
-        k8s:io.kubernetes.pod.namespace: nats
-    toPorts:
-    - ports:
-      - port: '4222'
         protocol: TCP
   - toEndpoints:
     - matchLabels:

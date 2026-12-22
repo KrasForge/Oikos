@@ -66,7 +66,7 @@ done
 log=$(kubectl -n noesis logs deployment/noesis -c noesis)
 if grep -iE 'could not set lock|different configuration|conflict on' <<<"$log"; then bad "the server log has DuckDB conflicts"; else ok "no lock error in the server log"; fi
 
-messages=$(kubectl -n modulo exec client -- python /call/nats_read.py NOESIS)
+messages=$(kubectl -n modulo exec client -- python /call/nats_read.py NOESIS_WATCHES)
 echo "$messages" | cut -c1-300
 if [[ $(wc -l <<<"$messages") == 1 && $messages == "noesis.watches.changed "* && $messages == *doc-1* ]]; then ok "the watch event is in the NATS stream, once"; else bad "the watch event in NATS"; fi
 ((fail == 0)) || diagnose noesis
