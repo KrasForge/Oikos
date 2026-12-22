@@ -1,0 +1,5 @@
+eu_ecb_rates: published, 5120 rows, 3 set aside
+2026-12-22T04:20:00Z eu_ecb_rates: published, 5121 rows, 4 set aside; 1 delivered
+2026-12-22T04:20:00Z us_bls_cpi: unchanged, 912 rows, 0 set aside
+2026-12-22T04:20:00Z wb_gdp: wb_gdp was not published: 7.0% of the rows break the contract, 1.0% are allowed: not_null:value (70)
+2026-12-22T04:20:00Z us_bls_cpi: not delivered: connection refused

@@ -1,0 +1,150 @@
+{
+  "uid": "oikos-metron",
+  "title": "Metron",
+  "description": "Metron exports no metrics; these are the results that `metron build` and `metron orchestrate` print.",
+  "tags": [
+    "oikos"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Rows set aside by the last build",
+      "type": "timeseries",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract_regexp \"(?P<asset>[^ ]+): [a-z]+, (?P<rows>[0-9]+) rows, (?P<aside>[0-9]+) set aside\" from _msg | filter rows:* | stats by (asset) max(aside) aside",
+          "queryType": "statsRange",
+          "legendFormat": "{{asset}}"
+        }
+      ],
+      "description": "Rows that break the contract of the asset. They go to quarantine, not to the table.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 2,
+      "title": "Rows per table",
+      "type": "timeseries",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract_regexp \"(?P<asset>[^ ]+): [a-z]+, (?P<rows>[0-9]+) rows, (?P<aside>[0-9]+) set aside\" from _msg | filter rows:* | stats by (asset) max(rows) rows",
+          "queryType": "statsRange",
+          "legendFormat": "{{asset}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 3,
+      "title": "Last successful build of each table",
+      "type": "table",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"set aside\" | extract_regexp \"(?P<asset>[^ ]+): [a-z]+, (?P<rows>[0-9]+) rows, (?P<aside>[0-9]+) set aside\" from _msg | filter rows:* | stats by (asset) max(_time) last_build, max(rows) rows, max(aside) set_aside",
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "id": 4,
+      "title": "Refused builds",
+      "type": "logs",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "\"k8s.namespace.name\":=\"metron\" \"was not published\"",
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 5,
+      "title": "Failures",
+      "type": "logs",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "\"k8s.namespace.name\":=\"metron\" (\"failed\" or \"not delivered\")",
+          "queryType": "instant"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+rule_files: [../../alerts/platform-alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - {series: 'up{job="praxis",namespace="praxis",pod="praxis-0"}', values: '1x5 0x30'}
+      - {series: 'praxis_failures_total{failure_class="contract"}', values: '0+1x40'}
+      - {series: praxis_dispatch_queue_pending, values: '0x10 2x30'}
+      - {series: praxis_dispatch_running, values: '0x40'}
+    promql_expr_test:
+      # What fires: nothing but the watchdog at first, everything after half an hour.
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{alertname="OikosWatchdog"}', value: 1}
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{alertname="OikosWatchdog"}', value: 1}
+          - {labels: '{alertname="OikosTargetDown"}', value: 1}
+          - {labels: '{alertname="PraxisVerificationFailures"}', value: 1}
+          - {labels: '{alertname="PraxisQueueStuck"}', value: 1}

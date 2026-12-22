@@ -1,5 +1,6 @@
-# Wave 6: Alloy (OTLP in, secret scrubbing) -> VictoriaMetrics, Tempo, VictoriaLogs; Grafana;
-# k6 Operator. Alert rules and dashboards moved from Modulo live in monitoring/.
+# Wave 6: Alloy (alloy/config.alloy: OTLP, pod logs and metrics in, secrets out) -> VictoriaMetrics,
+# Tempo, VictoriaLogs; vmalert and Alertmanager; Grafana; k6 Operator; ops-mcp.
+# Rules and dashboards: monitoring/. tests/cluster/observability.sh runs all of it with these values.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -88,6 +89,7 @@ spec:
       valuesObject:
         tempo:
           retention: 168h
+          reportingEnabled: false
         persistence:
           enabled: true
           size: 20Gi
@@ -121,10 +123,57 @@ spec:
     helm:
       releaseName: alloy
       valuesObject:
+        # One instance: it tails every pod once. The volume keeps the read positions of the logs
+        # and the metrics not yet written.
         controller:
-          type: deployment
+          type: statefulset
           replicas: 1
+          volumeClaimTemplates:
+          - metadata:
+              name: state
+            spec:
+              accessModes: [ReadWriteOnce]
+              storageClassName: local-nvme
+              resources:
+                requests:
+                  storage: 5Gi
+          volumes:
+            extra:
+            - name: client
+              secret:
+                secretName: alloy-client
+            - name: praxis
+              secret:
+                secretName: praxis-monitoring
+        # The chart's default may read every Secret in the cluster.
+        rbac:
+          rules:
+          - apiGroups: ['']
+            resources: [pods, pods/log]
+            verbs: [get, list, watch]
+          clusterRules:
+          - apiGroups: ['']
+            resources: [namespaces]
+            verbs: [get, list, watch]
         alloy:
+          enableReporting: false
+          storagePath: /var/lib/alloy
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          mounts:
+            extra:
+            - name: state
+              mountPath: /var/lib/alloy
+            - name: client
+              mountPath: /etc/alloy-client
+              readOnly: true
+            - name: praxis
+              mountPath: /etc/alloy-praxis
+              readOnly: true
           configMap:
             create: false
             name: alloy-config
@@ -138,6 +187,116 @@ spec:
             port: 4318
             targetPort: 4318
             protocol: TCP
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+
+---
+# vmalert evaluates the rules; Alertmanager groups, silences and sends.
+# Owner setting: Alertmanager has no target yet, so alerts are visible in its API and UI only.
+# To be notified, add for example a webhook to the receiver "owner" below, with the address in a
+# Secret: webhook_configs: [{url_file: /etc/alertmanager-notify/url}], and mount that Secret with
+# alertmanager.extraVolumes and extraVolumeMounts. OikosWatchdog belongs to a dead man's switch
+# outside this cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: victoria-metrics-alert
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://victoriametrics.github.io/helm-charts
+    chart: victoria-metrics-alert
+    targetRevision: 0.56.0
+    helm:
+      releaseName: victoria-metrics-alert
+      valuesObject:
+        server:
+          fullnameOverride: vmalert
+          datasource:
+            url: http://victoria-metrics-victoria-metrics-single-server:8428
+          # Keeps pending and firing alerts over a restart.
+          remoteWrite:
+            url: http://victoria-metrics-victoria-metrics-single-server:8428
+          remoteRead:
+            url: http://victoria-metrics-victoria-metrics-single-server:8428
+          extraArgs:
+            rule: [/rules/*.y*ml]
+            configCheckInterval: 30s
+          extraVolumes:
+          - name: rules
+            emptyDir: {}
+          extraVolumeMounts:
+          - name: rules
+            mountPath: /rules
+            readOnly: true
+          # Runs before vmalert starts and stays: every ConfigMap labelled oikos.io/alert-rules=true.
+          initContainers:
+          - name: rules
+            image: quay.io/kiwigrid/k8s-sidecar:2.18.0@sha256:50fd64ea92f7b1091c221f5185db7566ef27e39e63277ff14cec5c1bed3b41c9
+            restartPolicy: Always
+            env:
+            - {name: LABEL, value: oikos.io/alert-rules}
+            - {name: LABEL_VALUE, value: 'true'}
+            - {name: FOLDER, value: /rules}
+            - {name: RESOURCE, value: configmap}
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 65534
+              capabilities: {drop: [ALL]}
+            resources:
+              requests: {cpu: 10m, memory: 64Mi}
+              limits: {memory: 128Mi}
+            volumeMounts:
+            - {name: rules, mountPath: /rules}
+        alertmanager:
+          enabled: true
+          fullnameOverride: alertmanager
+          persistentVolume:
+            enabled: true
+            size: 1Gi
+            storageClassName: local-nvme
+          podSecurityContext:
+            enabled: true
+            runAsNonRoot: true
+            runAsUser: 65534
+            fsGroup: 65534
+          config:
+            route:
+              receiver: owner
+              group_by: [alertname, namespace]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 24h
+            receivers:
+            - name: owner
+        extraObjects:
+        - apiVersion: rbac.authorization.k8s.io/v1
+          kind: Role
+          metadata: {name: vmalert-rules}
+          rules:
+          - apiGroups: ['']
+            resources: [configmaps]
+            verbs: [get, list, watch]
+        - apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata: {name: vmalert-rules}
+          roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: vmalert-rules}
+          subjects:
+          - {kind: ServiceAccount, name: victoria-metrics-alert, namespace: observability}
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
@@ -167,24 +326,115 @@ spec:
     helm:
       releaseName: grafana
       valuesObject:
+        # One SQLite file on one volume: the old pod must be gone before the new one starts.
+        deploymentStrategy:
+          type: Recreate
         persistence:
           enabled: true
           size: 5Gi
+          storageClassName: local-nvme
+        initChownData:
+          enabled: false
+        testFramework:
+          enabled: false
+        rbac:
+          namespaced: true
+        admin:
+          existingSecret: grafana
+        envValueFrom:
+          GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+            secretKeyRef:
+              name: grafana
+              key: oauth-client-secret
+        extraSecretMounts:
+        - name: tls
+          secretName: grafana-tls
+          mountPath: /etc/grafana-tls
+          readOnly: true
+        service:
+          port: 443
+          annotations:
+            tailscale.com/expose: 'true'
+            tailscale.com/hostname: grafana
+            tailscale.com/tags: tag:oikos-internal
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: grafana
+            scheme: HTTPS
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: grafana
+            scheme: HTTPS
+          initialDelaySeconds: 60
+          timeoutSeconds: 30
+          failureThreshold: 10
+        plugins:
+        - victoriametrics-logs-datasource@0.36.1
+        grafana.ini:
+          server:
+            protocol: https
+            cert_file: /etc/grafana-tls/tls.crt
+            cert_key: /etc/grafana-tls/tls.key
+            certs_watch_interval: 1h
+            domain: grafana.oikos.internal
+            root_url: https://grafana.oikos.internal/
+          analytics:
+            reporting_enabled: false
+            check_for_updates: false
+            check_for_plugin_updates: false
+          # Login through Keycloak's realm "oikos" (infrastructure/30-identity-gateway). The local
+          # administrator from OpenBao has no form; it works over the API when Keycloak is down.
+          auth:
+            disable_login_form: true
+          auth.generic_oauth:
+            enabled: true
+            name: Keycloak
+            client_id: grafana
+            scopes: openid profile email
+            use_pkce: true
+            auth_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/auth
+            token_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/token
+            api_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/userinfo
+            signout_redirect_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/logout
+            login_attribute_path: preferred_username
+            role_attribute_path: contains(groups[*], 'platform-admin') && 'Admin' || contains(groups[*], 'platform-viewer') && 'Viewer'
+            # Without one of the two roles there is no login.
+            role_attribute_strict: true
+        # Dashboards come from the ConfigMap oikos-dashboards and are read-only in the browser.
         sidecar:
           dashboards:
             enabled: true
             label: grafana_dashboard
+            resource: configmap
+            reloadURL: https://localhost:3000/api/admin/provisioning/dashboards/reload
+            env:
+              REQ_SKIP_TLS_VERIFY: 'true'
         datasources:
           datasources.yaml:
             apiVersion: 1
             datasources:
             - name: VictoriaMetrics
+              uid: victoriametrics
               type: prometheus
               url: http://victoria-metrics-victoria-metrics-single-server:8428
               isDefault: true
+              jsonData:
+                timeInterval: 30s
+            - name: VictoriaLogs
+              uid: victorialogs
+              type: victoriametrics-logs-datasource
+              url: http://victoria-logs-victoria-logs-single-server:9428
             - name: Tempo
+              uid: tempo
               type: tempo
               url: http://tempo:3200
+              jsonData:
+                tracesToLogsV2:
+                  datasourceUid: victorialogs
+                  customQuery: true
+                  query: 'trace_id:="$${__trace.traceId}"'
   destination:
     server: https://kubernetes.default.svc
     namespace: observability
@@ -222,3 +472,31 @@ spec:
       selfHeal: true
     syncOptions:
     - CreateNamespace=true
+
+---
+# Its own Application: until the image is published, only this one stays unhealthy.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ops-mcp
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: infrastructure/60-observability-dr/ops-mcp
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ops-mcp
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
