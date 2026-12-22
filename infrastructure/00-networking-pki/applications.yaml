@@ -75,6 +75,10 @@ spec:
         policyEnforcementMode: default
         hubble:
           enabled: true
+          tls:
+            auto:
+              # The default makes a new CA on every render: Argo CD would never be in sync.
+              method: cronJob
           relay:
             enabled: true
           ui:

@@ -24,6 +24,7 @@ variable "nodes" {
   type = map(object({
     address       = string
     install_disk  = string
+    data_disk     = optional(string) # whole disk for the databases and volumes; must be empty
     control_plane = bool
     kvm           = bool
   }))
