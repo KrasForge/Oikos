@@ -5,6 +5,15 @@ kind: Kustomization
 resources:
 - praxis.yaml
 - ../../policies/cilium/praxis
+configMapGenerator:
+- name: praxis-host
+  namespace: praxis
+  files:
+  - host.toml
+  - reload.py
+generatorOptions:
+  # External Secrets reads this ConfigMap by its fixed name.
+  disableNameSuffixHash: true
 images:
 - name: ghcr.io/krasforge/praxis
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
