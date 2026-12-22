@@ -49,6 +49,13 @@ spec:
         protocol: TCP
   - toEndpoints:
     - matchLabels:
+        k8s:io.kubernetes.pod.namespace: morphe
+    toPorts:
+    - ports:
+      - port: '8250'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
         k8s:io.kubernetes.pod.namespace: noesis
     toPorts:
     - ports:

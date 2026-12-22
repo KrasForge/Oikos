@@ -18,6 +18,9 @@
   routine: every receipt signed with the old key counts as forged afterwards, and a branch built
   before the change cannot be promoted. If it leaked, change it in OpenBao, restart Metron, and
   note the time: `metron audit` can confirm only the receipts written after it.
+- **Morphe's receipt key** signs fabrication files and stays with the person who approves them, never in
+  the cluster. OpenBao has only the public key (`apis/morphe`, `RECEIPT_PUBLIC_KEY`, PEM). After a
+  change, Praxis refuses every file signed with the old key; sign those that still count again.
 - **OpenBao access.** The cluster holds no OpenBao credential: External Secrets logs in with a
   ten-minute service account token. After a change of the Kubernetes CA or API address run
   `infrastructure/10-security-policy/openbao/configure.sh` again. To cut the cluster off:

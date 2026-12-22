@@ -58,6 +58,8 @@ spec:
   - server: https://kubernetes.default.svc
     namespace: metron
   - server: https://kubernetes.default.svc
+    namespace: morphe
+  - server: https://kubernetes.default.svc
     namespace: techne
   - server: https://kubernetes.default.svc
     namespace: laplace
