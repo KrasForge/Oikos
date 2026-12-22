@@ -12,6 +12,7 @@ spec:
     ingress: true
     egress: true
   ingress:
+  # API and MCP with mutual TLS.
   - fromEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: praxis
@@ -19,6 +20,16 @@ spec:
         k8s:io.kubernetes.pod.namespace: techne
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: modulo
+    toPorts:
+    - ports:
+      - port: '8443'
+        protocol: TCP
+  # Without TLS: Modulo's daily brief, which has no client certificate support yet, and metrics.
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: modulo
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
     toPorts:
     - ports:
       - port: '8000'
