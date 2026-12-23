@@ -8,10 +8,17 @@ One person, one account, for Modulo and, in the cluster, for Argo CD and Grafana
 | `configuration.yml` | Settings for all three environments (a template) |
 | `init.sh` | Makes the account, its password and the secrets |
 | `keys.Caddyfile` | Cluster only: signing keys and tokens for clients inside the cluster |
+| `theme/` | Compose hosts only: Modulo's look for the sign-in pages |
 
 **Clients.** `modulo-frontend` (web, Android, desktop, MCP). In the cluster also `modulo-load-test` (the release
 gate), `argocd` and `grafana`; the last two admit only the groups `platform-admin` and `platform-viewer`.
 Only tokens with the audience `modulo-api` open Modulo's API, so a token of Grafana is worth nothing there.
+
+**Look.** On the Compose hosts Caddy answers for Authelia's stylesheet with `theme/theme.css`, which imports the
+original and lays Modulo's colours, card and mark over it. Authelia itself is unchanged, and if an update renames
+something, its own look shows through. `tests/edge/sign-in-theme.sh` checks the parts; look at the page after an
+update all the same. The cluster has no Caddy in front of Authelia and shows Authelia's own look. The font is Inter,
+under the SIL Open Font License (`theme/inter-LICENSE.txt`).
 
 **In the cluster.** Make the secrets on a trusted machine and put them into OpenBao:
 

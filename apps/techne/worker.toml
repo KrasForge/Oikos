@@ -78,6 +78,16 @@ ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
 client_certfile = "/etc/techne/tls/tls.crt"
 client_keyfile = "/etc/techne/tls/tls.key"
 
+# Building layouts: clear widths, evacuation, sightlines. There while Praxis has work.
+[mcp.chora]
+transport = "http"
+url = "https://chora.chora.svc:8200/mcp"
+bearer_env = "CHORA_MCP_TOKEN"
+discovery = "live"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
 # Techne's examples/playbooks/hardware-engineer.md: change parameters until the assembly fits.
 # A process gets it with metadata.harness.playbooks = ["sha256:<this digest>"].
 [playbooks.hardware-engineer]
@@ -86,4 +96,13 @@ sha256 = "0b0544f185f0fcd02988de3276b39f5ffcb59428c2c71ba5aa0c541daff9d10b"
 version = "1"
 
 [routing.hardware-engineer]
+models = ["anthropic/claude-sonnet-5-5"]
+
+# Techne's examples/playbooks/spatial-engineer.md: move obstacles until a layout passes.
+[playbooks.spatial-engineer]
+path = "/etc/techne/config/spatial-engineer.md"
+sha256 = "8da894441def044b45c8a3c059827956ba523d5c93119735ba36c7619519fa05"
+version = "2"
+
+[routing.spatial-engineer]
 models = ["anthropic/claude-sonnet-5-5"]

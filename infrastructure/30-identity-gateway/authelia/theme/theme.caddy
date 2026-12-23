@@ -1,0 +1,21 @@
+# Modulo's look for Authelia's pages. Import it inside "handle /sso*", before the block for Authelia,
+# with this directory mounted at /srv/sign-in-theme. theme.css takes the place of Authelia's stylesheet
+# and imports the original, so its path must keep the hash of the installed version.
+@signInStyle {
+	path_regexp ^/sso/static/css/index\.[^/]+\.css$
+	not query original=1
+}
+handle @signInStyle {
+	header Cache-Control no-cache
+	root * /srv/sign-in-theme
+	rewrite * /theme.css
+	templates {
+		mime text/css
+	}
+	file_server
+}
+handle_path /sso/modulo-theme/* {
+	header Cache-Control "public, max-age=604800"
+	root * /srv/sign-in-theme
+	file_server
+}

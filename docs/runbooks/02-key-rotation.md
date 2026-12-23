@@ -29,6 +29,8 @@
 - **Logos' callers.** `apis/logos` holds `LOGOS_MCP_TOKEN_PRAXIS` and `LOGOS_MCP_TOKEN_TECHNE`, each of 32
   characters or more. Both must be there before Logos and Techne's workers start. Logos reads a changed token
   without a restart; restart the Techne workers.
+- **Chora's callers.** `apis/chora` holds `CHORA_MCP_TOKEN_TECHNE` and `CHORA_TOKEN_PRAXIS`. Chora and
+  Praxis read a changed token without a restart; restart the Techne workers.
 - **Registry token** (`infra/oikos/ghcr-pull`, `username` and `token`): a classic GitHub token with only
   `read:packages`. Without it the kubelet cannot pull the private images of Morphe and Logos and Kyverno
   cannot check their signatures. It expires: replace it in OpenBao before that.
