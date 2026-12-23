@@ -54,6 +54,10 @@ spec:
     remoteRef:
       key: apis/metron
       property: METRON_MCP_TOKEN_TECHNE
+  - secretKey: LOGOS_MCP_TOKEN
+    remoteRef:
+      key: apis/logos
+      property: LOGOS_MCP_TOKEN_TECHNE
   - secretKey: MORPHE_MCP_TOKEN
     remoteRef:
       key: apis/morphe

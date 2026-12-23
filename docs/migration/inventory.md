@@ -57,8 +57,7 @@ Nothing to move. Techne and Laplace only have CI and release workflows, which bu
 repository itself. Charta's `backend/wrangler.toml` is application config that its local
 `wrangler dev` needs. The environments of Techne, Laplace and Chora are defined here in `apps/`.
 
-Chora has its own repository, split from Charta. Logos has no repository yet. Morphe has one, and
-nothing to move.
+Chora has its own repository, split from Charta. Logos and Morphe have theirs, and nothing to move.
 
 ## Not moved
 

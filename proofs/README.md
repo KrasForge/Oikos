@@ -13,4 +13,5 @@ or connection that violates one of the statements in `prove.py`. CI runs it for 
   Paths have at most eight segments. The NetworkPolicy of the plugin chart is not covered; it
   adds connections between a plugin, the backend and NATS.
 
-This stands in for the `Logos` repository of the platform roadmap, which does not exist.
+Logos keeps the same statements and more in `models/oikos`, bound to the digests of these files, so
+Praxis can ask whether they still hold. This copy stays: a change here needs no other repository.

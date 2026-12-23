@@ -4,7 +4,7 @@
 
 | Tier | For | How |
 |---|---|---|
-| User namespace | Techne workers running Bubblewrap | `hostUsers: false` and the seccomp profile `profiles/oikos-bwrap.json` |
+| User namespace | Techne workers and Logos running Bubblewrap | `hostUsers: false` and the seccomp profile `profiles/oikos-bwrap.json` |
 | Micro-VM | Third-party Modulo plugins | `runtimeClassName: kata-clh` (Cloud Hypervisor) |
 | KVM device | Laplace | QEMU in an unprivileged pod with `devices.kubevirt.io/kvm` |
 

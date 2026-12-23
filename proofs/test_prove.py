@@ -16,6 +16,7 @@ import rego
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 POLICY = "policies/opa/modulo-edge/policy.rego"
 MODULO = "policies/cilium/modulo/policy.yaml"
+LOGOS = "policies/cilium/logos/policy.yaml"
 APP = "apps/modulo/modulo.yaml"
 
 
@@ -49,6 +50,15 @@ class Sabotage(unittest.TestCase):
         start = text.index("\t[valid, _, payload] :=")
         end = text.index("}\n", text.index("is_number(payload.exp)"))
         self.broken(POLICY, text[start:end], "\t[_, payload, _] := io.jwt.decode(token)\n\tis_number(payload.exp)\n", "genuine token")
+
+    def test_logos_may_resolve_names(self):
+        rule = "egress:\n  - toEndpoints:\n    - matchLabels:\n        k8s:io.kubernetes.pod.namespace: kube-system\n    toPorts:\n    - ports:\n      - port: '53'\n        protocol: ANY\n"
+        self.broken(LOGOS, "egress: []\n", rule, "Logos opens no connection")
+
+    # The callers' own policies would still close what Logos alone opened to them; the internet has none.
+    def test_logos_from_the_internet(self):
+        for statement in ("connect to logos", "Logos answers on nothing but MCP", "nothing outside the cluster"):
+            self.broken(LOGOS, "  ingress:\n", "  ingress:\n  - fromEntities:\n    - world\n", statement)
 
     def test_audience_not_checked(self):
         self.broken(POLICY, '\t\t"aud": data.edge.audience,\n', "", "genuine token")

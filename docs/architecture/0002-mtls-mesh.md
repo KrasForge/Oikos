@@ -7,8 +7,8 @@ trust-manager publishes the CA bundle to namespaces labelled `oikos.io/mesh=mtls
 application namespace denies traffic both ways by default (`policies/cilium`) and lists its
 few allowed flows. Admin and MCP services are reachable only over the tailnet.
 
-Praxis (8443), Noesis (8443), Metron's MCP servers (8150), the Techne workers (8710) and Laplace's
-MCP gateway (1236) require client certificates from this CA, and a bearer token as well. Plain HTTP remains for Noesis on
+Praxis (8443), Noesis (8443), Metron's MCP servers (8150), Logos (8300), the Techne workers (8710)
+and Laplace's MCP gateway (1236) require client certificates from this CA, and a bearer token as well. Plain HTTP remains for Noesis on
 8000 (Modulo's brief, metrics); only the network policy protects it.
 
 At the public edge OPA verifies the token's signature, issuer, audience and expiry against

@@ -17,8 +17,7 @@ publishes a signed image, and Oikos takes the new digest through a pull request.
 | Zitadel | Authelia | One person signs in. Authelia needs 200 MB and a few files; Keycloak, used until 2026-12-22, needed 1.2 GB, an operator and a database of its own. |
 | MCP and API ports 8100, 8150 | The ports the applications use (Praxis and Noesis: 8443 with mutual TLS) | The applications decide their ports. |
 | Laplace as a KubeVirt machine | QEMU in an unprivileged pod | KubeVirt cannot boot its kernel file or offer its serial ports on TCP. |
-| Policy proof in `Logos` | `proofs/` in this repository | Logos does not exist. |
-| Logos | No manifests | There is no such repository yet. |
+| Policy proof in `Logos` | Also `proofs/` in this repository | A change here is proven in its own CI, without another repository. Logos has the same statements and more (`models/oikos`), and binds them to the digests of these files. |
 | Chora with a GPU pool, `VolSync` and access to Noesis and Metron | One pod that draws in software and has no way out | Its pictures have to be the same on every machine. An operator puts evidence on its volume; scenes and runs can be made again. |
 
 `clusters/netcup-compose` is the environment that runs today. `clusters/prod` is the target
