@@ -80,6 +80,29 @@ spec:
   preventDelete: true
 
 ---
+apiVersion: jetstream.nats.io/v1beta2
+kind: Stream
+metadata:
+  name: metron-monitor
+  namespace: nats
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  name: METRON_MONITOR
+  description: Alerts of Metron's monitors on published tables, opened and closed
+  subjects:
+  - metron.monitor.*
+  storage: file
+  retention: limits
+  discard: old
+  maxAge: 720h
+  maxBytes: 5368709120
+  duplicateWindow: 24h
+  replicas: 1
+  preventDelete: true
+
+---
 # NATS has no accounts yet, so reaching it means being allowed to publish anywhere.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

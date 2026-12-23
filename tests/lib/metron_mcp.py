@@ -32,7 +32,12 @@ def call(surface, tool, arguments):
     result = answer.json()["result"]
     if result.get("isError"):
         raise SystemExit("error: " + result["content"][0]["text"])
-    return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+    found = result.get("structuredContent") or json.loads(result["content"][0]["text"])
+    if "spilled" in found:  # more than 2 KiB: the whole answer is a resource
+        read = post(surface, "resources/read", {"uri": found["spilled"]["uri"]})
+        read.raise_for_status()
+        found = json.loads(read.json()["result"]["contents"][0]["text"])
+    return found
 
 
 command, *rest = sys.argv[1:]
