@@ -61,7 +61,16 @@ http://caddy:8081 {
 		X-Content-Type-Options nosniff
 		-Server
 	}
-	reverse_proxy noesis:8000
+	# Agent runs build knowledge graphs and spend the budget for models. They are for this host only:
+	# http://127.0.0.1:8012, for example through an SSH tunnel. The caller's address is no help here,
+	# since rootless Docker and proxies in front hide it.
+	@agent path /api/v1/agent /api/v1/agent/*
+	handle @agent {
+		respond "The agent API is not public" 403
+	}
+	handle {
+		reverse_proxy noesis:8000
+	}
 }
 
 {$PRAXIS_SITE} {
