@@ -25,10 +25,10 @@ async def main(granted):
         [{"resource": "executor", "actions": ["execute"], "scope": f"mcp:chora/{tool}"} for tool in granted]))
     bridge = Bridge({c.name: c for c in config.connectors}, grants, Path(mkdtemp()), Fence())
 
-    async def simulate(scene):
-        answer = await bridge.invoke("chora", "simulate_scenario", {"scene": scene, "scenario": "lobby/scenario.json"})
+    async def simulate(scene, **edits):
+        answer = await bridge.invoke("chora", "simulate_scenario", {"scene": scene, "scenario": "lobby/scenario.json", **edits})
         failed = [c["name"] for c in answer["checks"] if c["status"] != "pass"]
-        return {"run": answer["run"], "approved": answer["approved"], "signed": answer["signed"], "failed": failed,
+        return {"scene": answer.get("scene", scene), "run": answer["run"], "approved": answer["approved"], "signed": answer["signed"], "failed": failed,
                 "pictures": sorted(uri.split("/")[-1].removesuffix(".png") for uri in answer["renders"].values())}
 
     async def snapshot(scene):
@@ -38,9 +38,8 @@ async def main(granted):
     try:
         blocked = (await bridge.invoke("chora", "import_scene", {"manifest": "lobby/blocked.json"}))["scene"]
         first = await simulate(blocked)
-        moved = await bridge.invoke("chora", "import_scene", {
-            "base": blocked, "edits": [{"op": "move", "id": "crate", "by": [0, 1]}]})
-        print(json.dumps({"blocked": first, "moved": await simulate(moved["scene"]),
+        moved = await simulate(blocked, edits=[{"op": "move", "id": "crate", "by": [0, 1]}])
+        print(json.dumps({"blocked": first, "moved": moved,
                           "snapshot": await snapshot(moved["scene"])}))
     except BridgeError as error:
         print(error.code)
