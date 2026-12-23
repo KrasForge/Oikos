@@ -10,6 +10,11 @@ for f in modulo.env recovered-modulo.env recovered-noesis.env; do
   [[ -f $env_dir/$f ]] && env_files+=(--env-file "$env_dir/$f")
 done
 files=(-f compose.yml -f overrides/local.yml -f overrides/no-static-resources.yml -f overrides/netcup.yml)
+# With a DNS token Caddy gets a public certificate, and MODULO_HOST replaces modulo.localhost.
+if [[ -f $env_dir/dns-token ]]; then
+  export DNS_TOKEN_FILE=$env_dir/dns-token
+  files+=(-f overrides/dns-certificate.yml)
+fi
 site=${OIKOS_SITE_FILE:-$env_dir/compose.site-zt.yml}
 [[ -f $site ]] && files+=(-f "$site")
 status=0
