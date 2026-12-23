@@ -16,7 +16,8 @@ docker run -d --name "$net-noesis" --network "$net" --network-alias noesis -e RO
   -v "$root/tests/edge/stub:/stub:ro" "$py_image" python /stub/backend.py >/dev/null
 docker run -d --name "$net-caddy" --network "$net" -p "127.0.0.1:$port:80" \
   -e MODULO_SITE=http://modulo.test -e MODULO_HOST=modulo.test -e NOESIS_SITE=http://noesis.test -e PRAXIS_SITE=http://praxis.test \
-  -v "$root/clusters/netcup-compose/Caddyfile:/etc/caddy/Caddyfile:ro" "$caddy_image" >/dev/null
+  -v "$root/clusters/netcup-compose/Caddyfile:/etc/caddy/Caddyfile:ro" \
+  -v "$root/infrastructure/30-identity-gateway/authelia/theme:/srv/sign-in-theme:ro" "$caddy_image" >/dev/null
 
 request() { curl -s --path-as-is -o /dev/null -w '%{http_code}' -H 'Host: noesis.test' "$@" || true; }
 for _ in $(seq 60); do [[ $(request "http://127.0.0.1:$port/health") == 200 ]] && break; sleep 1; done
