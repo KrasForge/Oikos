@@ -26,6 +26,7 @@ services:
       - MODULO_DOMAIN=${MODULO_DOMAIN:?set MODULO_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../infrastructure/30-identity-gateway/authelia/theme:/srv/sign-in-theme:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
