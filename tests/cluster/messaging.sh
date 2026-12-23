@@ -22,18 +22,18 @@ kubectl -n noesis run box --image="$box" --env=NATS_URL=nats://nats.nats:4222 --
 kubectl -n noesis wait pod/box --for=condition=Ready --timeout=3m
 nats() { kubectl -n noesis exec box -- nats "$@"; }
 kubectl -n nats wait stream --all --for=condition=Ready --timeout=3m
-subjects=$(for s in NOESIS_WATCHES METRON_ASSET METRON_CIRCUIT; do nats stream info "$s" --json | jq -r '"\(.config.subjects[0]) \(.config.storage)"'; done | paste -sd,)
-if [[ $subjects == "noesis.watches.* file,metron.asset.* file,metron.circuit.* file" ]]; then ok "the three planned streams exist, on disk"; else bad "streams: $subjects"; fi
+subjects=$(for s in NOESIS_WATCHES METRON_ASSET METRON_CIRCUIT METRON_MONITOR; do nats stream info "$s" --json | jq -r '"\(.config.subjects[0]) \(.config.storage)"'; done | paste -sd,)
+if [[ $subjects == "noesis.watches.* file,metron.asset.* file,metron.circuit.* file,metron.monitor.* file" ]]; then ok "the four planned streams exist, on disk"; else bad "streams: $subjects"; fi
 
 for n in 1 2 3 4 5; do nats request "noesis.watches.ci" "message $n" >/dev/null 2>&1; done
-nats request metron.asset.built a >/dev/null 2>&1; nats request metron.circuit.opened b >/dev/null 2>&1
+nats request metron.asset.built a >/dev/null 2>&1; nats request metron.circuit.opened b >/dev/null 2>&1; nats request metron.monitor.alert c >/dev/null 2>&1
 messages() { nats stream info "$1" --json | jq .state.messages; }
 uid=$(kubectl -n nats get pod nats-0 -o jsonpath='{.metadata.uid}')
 kubectl -n nats delete pod nats-0 >/dev/null
 kubectl -n nats rollout status statefulset/nats --timeout=3m >/dev/null
 [[ $(kubectl -n nats get pod nats-0 -o jsonpath='{.metadata.uid}') != "$uid" ]] || bad "the NATS pod was not replaced"
 for _ in {1..20}; do messages NOESIS_WATCHES >/dev/null 2>&1 && break; sleep 2; done
-if [[ "$(messages NOESIS_WATCHES) $(messages METRON_ASSET) $(messages METRON_CIRCUIT)" == "5 1 1" ]]; then ok "messages persist in a new NATS pod"; else bad "messages lost in the restart"; fi
+if [[ "$(messages NOESIS_WATCHES) $(messages METRON_ASSET) $(messages METRON_CIRCUIT) $(messages METRON_MONITOR)" == "5 1 1 1" ]]; then ok "messages persist in a new NATS pod"; else bad "messages lost in the restart"; fi
 
 if kubectl -n default run outsider --image="$box" --restart=Never --rm -i --command -- nats --server nats://nats.nats:4222 --timeout 5s stream ls >/dev/null 2>&1; then
   bad "any namespace reaches NATS"
