@@ -13,6 +13,7 @@ services:
       PRAXIS_SITE: ${PRAXIS_SITE:?set PRAXIS_SITE in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../infrastructure/30-identity-gateway/authelia/theme:/srv/sign-in-theme:ro
       - ${OIKOS_STATE_DIR:-/srv/knowledge/stack}/media-cache:/srv/media-cache:ro
       - caddy_data:/data
       - caddy_config:/config

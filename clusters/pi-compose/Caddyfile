@@ -31,7 +31,10 @@ http://caddy:8081 {
 	}
 
 	handle /sso* {
-		import authelia
+		import /srv/sign-in-theme/theme.caddy
+		handle {
+			import authelia
+		}
 	}
 
 	# Everything else — the built frontend.
