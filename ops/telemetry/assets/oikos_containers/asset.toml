@@ -6,8 +6,8 @@ key = ["at", "service"]
 source = { path = "/srv/telemetry/samples.csv", format = "csv" }
 columns = [
   { name = "at", type = "timestamp", required = true },
-  { name = "profile", type = "string", required = true },
-  { name = "service", type = "string", required = true },
+  { name = "profile", type = "text", required = true },
+  { name = "service", type = "text", required = true },
   { name = "memory_bytes", type = "integer", unit = "B" },
   { name = "peak_bytes", type = "integer", unit = "B" },
   { name = "limit_bytes", type = "integer", unit = "B" },

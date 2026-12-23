@@ -197,7 +197,9 @@ services:
       retries: 8
       start_period: 180s
       start_interval: 3s
-    networks: [oikos_ingress, oikos_mesh]
+    networks:
+      oikos_ingress: {aliases: [backend]} # nginx in the frontend's image does not start without this name
+      oikos_mesh: {}
 
   modulo-frontend:
     <<: *control-plane

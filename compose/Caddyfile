@@ -59,7 +59,10 @@ https://{$OIKOS_HOST}:8444 {
 			trust_pool file /etc/oikos/break-glass/ca.crt
 		}
 	}
-	@drill vars {tls_client_subject} CN=oikos-drill
-	respond @drill "The drill's certificate does not open this door" 403
-	import modulo
+	# `route` keeps this order; without it Caddy would run the handlers of Modulo first.
+	route {
+		@other not vars {http.request.tls.client.subject} CN=oikos-owner
+		respond @other "Only the owner's certificate opens this door" 403
+		import modulo
+	}
 }

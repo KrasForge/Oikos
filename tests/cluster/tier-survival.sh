@@ -4,7 +4,7 @@
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/tier.sh"
 new_tier compact
-oikosctl up step-ca postgres praxis authelia modulo-backend modulo-frontend caddy > "$work/up.log" 2>&1 || { tail -5 "$work/up.log"; oikosctl compose logs --tail 40 modulo-backend; exit 1; }
+oikosctl up step-ca postgres praxis authelia modulo-backend modulo-frontend caddy > "$work/up.log" 2>&1 || { tail -5 "$work/up.log"; oikosctl compose ps -a; oikosctl compose logs --tail 15; exit 1; }
 ok "the control plane is healthy"
 mapfile -t containers < <(oikosctl compose ps -q)
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "${containers[@]}"
@@ -48,6 +48,9 @@ json.dump({"requests": len(took), "failed": len(failed), "p95": round(took[int(l
 PY
 load=$!
 sleep 4
+# Docker's event has the time at which the container ended. Asked for afterwards, it leaves out the last second.
+docker events --filter event=die --filter label=com.docker.compose.service=metron --filter "label=com.docker.compose.project=$OIKOS_COMPOSE_PROJECT" --format '{{.TimeNano}}' > "$work/died" & events=$!
+sleep 1
 code=0
 oikosctl heavy run metron python -c '
 import time
@@ -60,10 +63,11 @@ expect "the bomb is killed by its own limit" "137 no" "$code $(grep -q survived 
 read -r megabytes at < <(tail -1 "$work/bomb.log")
 limit=$(sed -n 's/^METRON_MEM_MB=//p' profiles/.env.compact)
 if ((megabytes <= limit && megabytes >= limit - 256)); then ok "it got $megabytes MB of $limit MB"; else bad "it got $megabytes MB of $limit MB"; fi
-# Docker's event has the time at which the container ended.
-ended=$(docker events --since 60s --until 0s --filter event=die --filter "label=com.docker.compose.service=metron" --filter "label=com.docker.compose.project=$OIKOS_COMPOSE_PROJECT" --format '{{.TimeNano}}' | tail -1)
+for _ in {1..20}; do [[ -s $work/died ]] && break; sleep 0.1; done
+kill $events; wait $events 2>/dev/null || true
+ended=$(tail -1 "$work/died")
 took=$((ended / 1000000 - at))
-if ((took < 1000)); then ok "dead $took ms after its last allocation"; else bad "dead $took ms after its last allocation"; fi
+if ((took >= 0 && took < 1000)); then ok "dead $took ms after its last allocation"; else bad "dead $took ms after its last allocation"; fi
 wait $load
 cat "$work/latency.json"; echo
 expect "Modulo dropped nothing" "600 0" "$(jq -r '"\(.requests) \(.failed)"' "$work/latency.json")"

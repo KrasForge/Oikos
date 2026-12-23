@@ -4,6 +4,7 @@ ROOT/vault/pki/secrets.sops.json holds one JSON object. Only an age identity ope
 or a YubiKey through age-plugin-yubikey). What the containers read is rendered from it with the
 templates the cluster uses (apps/), so tokens and roles are the same on every tier.
 """
+import base64
 import getpass
 import hashlib
 import io
@@ -68,8 +69,8 @@ def rendered(s, name):
         "postgres.env": env(POSTGRES_PASSWORD=k["POSTGRES_PASSWORD"], AUTHELIA_DB_PASSWORD=k["AUTHELIA_DB_PASSWORD"]),
         "authelia.env": env(AUTHELIA_STORAGE_POSTGRES_PASSWORD=k["AUTHELIA_DB_PASSWORD"]),
         "modulo.env": env(SPRING_DATASOURCE_PASSWORD=k["POSTGRES_PASSWORD"], MODULO_SECURITY_JWT_SECRET=k["MODULO_SECURITY_JWT_SECRET"],
-                          MODULO_SECURITY_API_KEY=k["MODULO_SECURITY_API_KEY"], MODULO_SECURITY_ENCRYPTION_KEY=k["MODULO_SECURITY_ENCRYPTION_KEY"],
-                          MODULO_REMOTE_CREDENTIAL_KEY=k["MODULO_REMOTE_CREDENTIAL_KEY"], PRAXIS_MODULO_TOKEN=t["PRAXIS_MODULO"],
+                          MODULO_SECURITY_API_KEY="mod_" + k["MODULO_SECURITY_API_KEY"], MODULO_SECURITY_ENCRYPTION_KEY=k["MODULO_SECURITY_ENCRYPTION_KEY"],
+                          MODULO_REMOTE_CREDENTIAL_KEY=base64.b64encode(bytes.fromhex(k["MODULO_REMOTE_CREDENTIAL_KEY"])).decode(), PRAXIS_MODULO_TOKEN=t["PRAXIS_MODULO"],
                           NOESIS_API_KEY=s["noesis_keys"]["modulo"]),
         "praxis.env": env(PRAXIS_DISPATCH_TOKEN=t["PRAXIS_DISPATCH"]),
         "noesis.env": env(JWT_SECRET_KEY=k["NOESIS_JWT_SECRET"], API_KEY_SALT=k["NOESIS_API_KEY_SALT"]),

@@ -31,6 +31,9 @@ issue() { # name, uid, dns names
   # shellcheck disable=SC2086 # one argument each
   step ca certificate "$1" "$next/tls.crt" "$next/tls.key" $sans --not-after "${hours}h" --provisioner oikos \
     --provisioner-password-file "$STEPPATH/password" --ca-url https://localhost:9000 --root "$STEPPATH/certs/root_ca.crt" --force >/tmp/log 2>&1 || { cat /tmp/log >&2; return 1; }
+  # Modulo reads PKCS#8 only, and the others read it too.
+  step crypto key format --pkcs8 --pem --no-password --insecure --out "$next/pkcs8" "$next/tls.key" >/tmp/log 2>&1 || { cat /tmp/log >&2; return 1; }
+  mv "$next/pkcs8" "$next/tls.key"
   cp "$STEPPATH/certs/root_ca.crt" "$next/ca.pem"
   publish "$dir" "$uid" "$next"
   chmod 755 "$dir"

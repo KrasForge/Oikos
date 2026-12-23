@@ -48,7 +48,9 @@ def pressure(directory, kind):
 
 def sample(name, at=None):
     """One row for each container of this project, and one for the whole machine."""
-    at = at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    if at is None:  # with milliseconds: `at` and the service are the key of Metron's table
+        seconds = time.time()
+        at = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{int(seconds * 1000) % 1000:03d}Z"
     project = os.environ.get("OIKOS_COMPOSE_PROJECT", "oikos")
     listed = subprocess.run(["docker", "ps", "--no-trunc", "--filter", f"label=com.docker.compose.project={project}",
                              "--format", '{{.ID}} {{.Label "com.docker.compose.service"}}'], check=True, capture_output=True, text=True).stdout
