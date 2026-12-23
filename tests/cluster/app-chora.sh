@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The real Chora, Praxis host and Techne worker under the real network policies: Chora starts with the work,
-# a worker's tools measure and simulate a layout, Praxis lets only an approved layout pass, and the pictures
-# are the same as on every other machine.
+# a worker's tools measure and simulate a layout, Praxis lets only an approved layout pass, and the state
+# hashes and pictures are the same as on every other machine.
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/apps.sh"
 seccomp_and_no_cni "$work/kind.yaml"
@@ -73,7 +73,7 @@ tar cf - -C "$lobby/.." lobby | in_chora tar xf - -C /work --no-same-owner
 
 layouts() { kubectl -n techne exec -i "$worker" -c worker -- python - "$@" < tests/lib/chora_layouts.py 2>"$work/layouts.err" | tail -1; }
 expect "without a grant for the simulation: refused" capability_not_granted "$(layouts import_scene)"
-layouts import_scene simulate_scenario > "$work/layouts.json"
+layouts import_scene simulate_scenario render_snapshot > "$work/layouts.json"
 got() { jq -c "$1" "$work/layouts.json"; }
 expect "the blocked exit fails width and evacuation" '["min_clearance","max_evacuation"]' "$(got .blocked.failed)" || cat "$work/layouts.err"
 expect "the moved crate is approved" '[true,[]]' "$(got '[.moved.approved, .moved.failed]')"
@@ -81,7 +81,10 @@ expect "both receipts are signed" '[true,true]' "$(got '[.blocked.signed, .moved
 for name in blocked moved; do
   expect "$name: the pictures of every other machine" "$(awk -v n="$name-" 'index($2, n) == 1 {print $1}' "$lobby/expected.sha256" | sort | xargs)" \
     "$(got ".$name.pictures[]" | tr -d '"' | xargs)"
+  expect "$name: the state hashes of every other machine" "$(jq -Sc ".$name" "$lobby/expected-simulation.json")" \
+    "$(in_chora cat "/work/.chora/runs/$(got ".$name.run" | tr -d '"')/receipt.json" | jq -Sc .simulation)"
 done
+expect "render_snapshot draws the plan of every other machine" '"5827d4097d802830c36e24e425b6dac4a3e346980fcbfe6861c64d61055c5167"' "$(got .snapshot)"
 
 # Praxis: a change holds the layout, the scenario and Chora's run. The worker only unpacks what a run left.
 judged() { # run of the receipt, run whose layout is under review
