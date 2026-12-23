@@ -1,4 +1,4 @@
-# The few secrets that must exist before External Secrets can work (docs/runbooks/01-cold-bootstrap.md).
+# The few secrets that must exist before External Secrets can work (openwiki/operations/cold-bootstrap.md).
 # Everything else lives in OpenBao. To make the real file, on the machine that holds the Age key:
 #   cp bootstrap.example.yaml bootstrap.sops.yaml   # fill in every REPLACE-ME, do not commit yet
 #   sops encrypt --in-place bootstrap.sops.yaml     # now it can be committed

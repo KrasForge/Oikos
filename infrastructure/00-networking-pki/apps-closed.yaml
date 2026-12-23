@@ -1,7 +1,7 @@
 # Every namespace of an application is closed from the start; policies/cilium opens what each one
 # needs. Cilium brings a new policy into force with a delay, on a machine that has just started
 # over ten seconds, and a pod without a policy in force may connect anywhere. This one is there
-# before the first application. It must be applied together with Cilium (runbook 01).
+# before the first application. It must be applied together with Cilium (openwiki/operations/cold-bootstrap.md).
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:

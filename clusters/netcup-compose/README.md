@@ -3,7 +3,7 @@
 The live stack: Caddy, Modulo (frontend, backend), Authelia (sign-in), PostgreSQL with pgvector,
 Noesis, Praxis, plus on the netcup host the Noesis intake MCP and the embeddings sidecar.
 It moved here from `Modulo/deploy/oci` (and the files that existed only on the server)
-on 2026-12-21; `docs/migration/inventory.md` lists every file.
+on 2026-12-21; `docs/migration/inventory.md` in commit d4c58a9 lists every file.
 
 ## Checkouts
 
