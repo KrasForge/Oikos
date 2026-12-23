@@ -19,6 +19,7 @@ publishes a signed image, and Oikos takes the new digest through a pull request.
 | Laplace as a KubeVirt machine | QEMU in an unprivileged pod | KubeVirt cannot boot its kernel file or offer its serial ports on TCP. |
 | Policy proof in `Logos` | Also `proofs/` in this repository | A change here is proven in its own CI, without another repository. Logos has the same statements and more (`models/oikos`), and binds them to the digests of these files. |
 | Chora with a GPU pool, `VolSync` and access to Noesis and Metron | One pod that draws in software and has no way out | Its pictures have to be the same on every machine. An operator puts evidence on its volume; scenes and runs can be made again. |
+| K3s and FluxCD for the tier `cluster` (v2.0) | Talos and Argo CD | They are built and tested here already. A second cluster stack would need the same policies, proofs and tests again. |
 
 `clusters/netcup-compose` is the environment that runs today. `clusters/prod` is the target
 and has never been deployed: it needs a machine with at least 16 cores and 64 GB of memory.

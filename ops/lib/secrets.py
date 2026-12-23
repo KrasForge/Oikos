@@ -1,0 +1,278 @@
+"""Secrets: made once, kept sealed with SOPS and age, opened only into RUN (a tmpfs).
+
+ROOT/vault/pki/secrets.sops.json holds one JSON object. Only an age identity opens it (SOPS_AGE_KEY_FILE,
+or a YubiKey through age-plugin-yubikey). What the containers read is rendered from it with the
+templates the cluster uses (apps/), so tokens and roles are the same on every tier.
+"""
+import getpass
+import hashlib
+import io
+import json
+import os
+import pathlib
+import re
+import secrets as random
+import subprocess
+import tarfile
+import tempfile
+
+from . import compose
+from .profile import ROOT, Refused, choose
+
+TOKENS = ("PRAXIS_MODULO", "PRAXIS_OPS", "PRAXIS_MONITORING", "PRAXIS_REGISTRY", "PRAXIS_DISPATCH", "NOESIS_MCP_PRAXIS",
+          "NOESIS_MCP_TECHNE", "NOESIS_MCP_MODULO", "METRON_TECHNE", "LOGOS_PRAXIS", "LOGOS_TECHNE", "CHORA_PRAXIS",
+          "CHORA_TECHNE", "MORPHE_PRAXIS", "MORPHE_TECHNE", "AUDIT_CORE_TECHNE", "LAPLACE")
+KEYS = ("POSTGRES_PASSWORD", "AUTHELIA_DB_PASSWORD", "MODULO_SECURITY_JWT_SECRET", "MODULO_SECURITY_API_KEY",
+        "MODULO_SECURITY_ENCRYPTION_KEY", "MODULO_REMOTE_CREDENTIAL_KEY", "NOESIS_JWT_SECRET", "NOESIS_API_KEY_SALT",
+        "RESTIC_PASSWORD")
+SIGN_IN = ("session", "storage", "hmac", "jwks")
+
+
+def render(text, values):
+    """The part of Go's templates that apps/ uses: a value, its SHA-256, and `range $i := until N`."""
+    def lookup(match):
+        value = values[match[1]]
+        return hashlib.sha256(value.encode()).hexdigest() if match[2] else value
+
+    def repeat(match):
+        return "".join(match[2].replace("{{ $i }}", str(i)).replace("{{ $.", "{{ .") for i in range(min(int(match[1]), 1)))
+
+    text = re.sub(r"\{\{- range \$i := until (\d+) \}\}(.*?)\{\{- end \}\}", repeat, text, flags=re.S)
+    text = re.sub(r"\{\{ \.(\w+)( \| sha256sum)? \}\}", lookup, text)
+    left = re.search(r"\{\{.*?\}\}", text)
+    if left:
+        raise Refused(f"cannot render {left[0]}")
+    return text
+
+
+def rendered(s, name):
+    """path below RUN/secrets -> (text, uid)."""
+    t = s["tokens"]
+    me = os.getuid()  # docker compose reads *.env as this user
+    k = s["keys"]
+
+    def env(**values):
+        return "".join(f"{key}={value}\n" for key, value in values.items() if value), me
+
+    praxis = render((ROOT / "apps/praxis/host.toml").read_text(), {
+        "modulo": t["PRAXIS_MODULO"], "ops": t["PRAXIS_OPS"], "monitoring": t["PRAXIS_MONITORING"], "registry": t["PRAXIS_REGISTRY"]})
+    noesis = {"praxis": t["NOESIS_MCP_PRAXIS"], "techne": t["NOESIS_MCP_TECHNE"], "modulo": t["NOESIS_MCP_MODULO"],
+              "praxis_api": s["noesis_keys"]["praxis"], "modulo_api": s["noesis_keys"]["modulo"]}
+    from .profile import load
+    worker = re.sub(r"(?m)^capacity = \d+", f"capacity = {load(name)['TECHNE_MAX_PARALLEL_SUBAGENTS']}", (ROOT / "apps/techne/worker.toml").read_text())
+
+    def clients(**scopes):
+        return json.dumps({t[token]: {"client_id": token.rsplit("_", 1)[1].lower(), "scopes": allowed} for token, allowed in scopes.items()})
+
+    files = {
+        "postgres.env": env(POSTGRES_PASSWORD=k["POSTGRES_PASSWORD"], AUTHELIA_DB_PASSWORD=k["AUTHELIA_DB_PASSWORD"]),
+        "authelia.env": env(AUTHELIA_STORAGE_POSTGRES_PASSWORD=k["AUTHELIA_DB_PASSWORD"]),
+        "modulo.env": env(SPRING_DATASOURCE_PASSWORD=k["POSTGRES_PASSWORD"], MODULO_SECURITY_JWT_SECRET=k["MODULO_SECURITY_JWT_SECRET"],
+                          MODULO_SECURITY_API_KEY=k["MODULO_SECURITY_API_KEY"], MODULO_SECURITY_ENCRYPTION_KEY=k["MODULO_SECURITY_ENCRYPTION_KEY"],
+                          MODULO_REMOTE_CREDENTIAL_KEY=k["MODULO_REMOTE_CREDENTIAL_KEY"], PRAXIS_MODULO_TOKEN=t["PRAXIS_MODULO"],
+                          NOESIS_API_KEY=s["noesis_keys"]["modulo"]),
+        "praxis.env": env(PRAXIS_DISPATCH_TOKEN=t["PRAXIS_DISPATCH"]),
+        "noesis.env": env(JWT_SECRET_KEY=k["NOESIS_JWT_SECRET"], API_KEY_SALT=k["NOESIS_API_KEY_SALT"]),
+        "techne.env": env(PRAXIS_HARNESS_REGISTRY_TOKEN=t["PRAXIS_REGISTRY"], PRAXIS_HARNESS_KERNEL_TOKEN=t["PRAXIS_DISPATCH"],
+                          ANTHROPIC_API_KEY=s["external"].get("ANTHROPIC_API_KEY") or "unset", NOESIS_MCP_TOKEN=t["NOESIS_MCP_TECHNE"],
+                          LAPLACE_MCP_TOKEN=t["LAPLACE"], METRON_MCP_TOKEN=t["METRON_TECHNE"], LOGOS_MCP_TOKEN=t["LOGOS_TECHNE"],
+                          MORPHE_MCP_TOKEN=t["MORPHE_TECHNE"], CHORA_MCP_TOKEN=t["CHORA_TECHNE"]),
+        "praxis/host.toml": (praxis, 10002),
+        "praxis/noesis-token": (s["noesis_keys"]["praxis"], 10002),
+        "praxis/logos-token": (t["LOGOS_PRAXIS"], 10002),
+        "praxis/chora-token": (t["CHORA_PRAXIS"], 10002),
+        "praxis/morphe-token": (t["MORPHE_PRAXIS"], 10002),
+        "noesis/mcp-tokens.json": (render((ROOT / "apps/noesis/mcp-tokens.json").read_text(), noesis), 10001),
+        "noesis/api-keys.json": (render((ROOT / "apps/noesis/api-keys.json").read_text(), noesis), 10001),
+        "techne/worker.toml": (worker, 1000),
+        "techne/hardware-engineer.md": ((ROOT / "apps/techne/hardware-engineer.md").read_text(), 1000),
+        "techne/spatial-engineer.md": ((ROOT / "apps/techne/spatial-engineer.md").read_text(), 1000),
+        "logos/mcp-tokens.json": (clients(LOGOS_PRAXIS=["logos:check"], LOGOS_TECHNE=["logos:check", "logos:prove"]), 1000),
+        "chora/tokens.json": (clients(CHORA_TECHNE=["chora:use"], CHORA_PRAXIS=["chora:validate"]), 10001),
+        "morphe/tokens.json": (clients(MORPHE_TECHNE=["morphe:read", "morphe:build"], MORPHE_PRAXIS=["morphe:validate"]), 1000),
+        "audit-core/clients.json": (clients(AUDIT_CORE_TECHNE=["audit:run"]), 1000),
+        "receipts/key.pem": (s["receipt_key"], me),
+        "restic-password": (k["RESTIC_PASSWORD"], me),
+        "authelia/users/users.yml": (s["users"], 0),
+        "break-glass/ca.crt": (s["break_glass"]["ca.crt"], 0),
+        "drill/tls.crt": (s["break_glass"]["drill.crt"], me),
+        "drill/tls.key": (s["break_glass"]["drill.key"], me),
+    }
+    for key in SIGN_IN:
+        files[f"authelia/secrets/{key}"] = (s["sign_in"][key], 0)
+    for path, text in s["step_ca"].items():
+        files[f"step-ca/{path}"] = (text, 0)
+    for path, text in s.get("files", {}).items():  # what only an owner has, for example chora/key.pem
+        files[path] = (text, {"chora": 10001}.get(path.split("/")[0], 1000))
+    return files
+
+
+def deposit(directory, files):
+    """Puts files with their owners below a directory. Through Docker, because only root may give files away."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        seen = set()
+        for path, (text, uid) in files.items():
+            for parent in reversed(pathlib.PurePosixPath(path).parents[:-1]):
+                if str(parent) not in seen:
+                    seen.add(str(parent))
+                    entry = tarfile.TarInfo(str(parent))
+                    entry.type, entry.mode, entry.uid, entry.gid = tarfile.DIRTYPE, 0o700, uid, uid
+                    archive.addfile(entry)
+            data = text.encode()
+            entry = tarfile.TarInfo(path)
+            entry.size, entry.mode, entry.uid, entry.gid = len(data), 0o400, uid, uid
+            archive.addfile(entry, io.BytesIO(data))
+    subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "-v", f"{directory}:/out", compose.images()["ALPINE_IMAGE"],
+                    "tar", "-x", "-C", "/out"], input=buffer.getvalue(), check=True)
+
+
+def sealed_file():
+    return compose.paths()[0] / "vault" / "pki" / "secrets.sops.json"
+
+
+def sops(*arguments, **options):
+    try:
+        # From /, because sops would otherwise read this repository's .sops.yaml, which is for the cluster.
+        return subprocess.run(["sops", *arguments], check=True, capture_output=True, text=True, cwd="/", **options).stdout
+    except FileNotFoundError:
+        raise Refused("sops is missing: `mise install`, then run this through `mise exec --`") from None
+    except subprocess.CalledProcessError as error:
+        raise Refused("sops: " + error.stderr.strip().splitlines()[-1]) from None
+
+
+def seal(content, recipients, target):
+    if not recipients or not all(re.fullmatch(r"age1[0-9a-z]+", r) for r in recipients):
+        raise Refused("--recipient needs the public key of age (age1...); the secret half stays offline")
+    text = sops("encrypt", "--age", ",".join(recipients), "--input-type", "json", "--output-type", "json", "/dev/stdin", input=json.dumps(content))
+    if "ENC[AES256_GCM" not in text:
+        raise Refused("sops wrote something that is not encrypted")
+    deposit(target.parent, {target.name: (text, os.getuid())})
+
+
+def unseal(name):
+    file = sealed_file()
+    if not file.exists():
+        raise Refused(f"no secrets at {file}: run `oikosctl init` first")
+    content = json.loads(sops("decrypt", "--input-type", "json", "--output-type", "json", str(file)))
+    run = compose.paths()[1]
+    files = {f"secrets/{path}": value for path, value in rendered(content, name).items()}
+    egress = json.dumps(compose.egress_config((ROOT / "security/egress_proxy/allowlist.txt").read_text()))
+    image = compose.images()["ALPINE_IMAGE"]
+    # The directories stay, because running containers have them mounted; only the files are new.
+    names = " ".join(line.split()[0] for line in (ROOT / "security/pki/services.txt").read_text().splitlines() if line and line[0] != "#")
+    subprocess.run(["docker", "run", "--rm", "--network", "none", "-v", f"{run}:/out", image, "sh", "-ec",
+                    f"mkdir -p /out/secrets /out/egress; find /out/secrets /out/egress -type f -delete; mkdir -p /out/secrets /out/egress /out/locks /out/tls/ca; cd /out/tls; mkdir -p {names};"
+                    f"chmod 755 /out/secrets /out/egress; chown 10002:{os.getgid()} /out/locks; chmod 2775 /out/locks"], check=True)
+    deposit(run, files)
+    subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "-v", f"{run}/egress:/out", image, "sh", "-c",
+                    "cat > /out/envoy.json; chmod 444 /out/envoy.json"], input=egress.encode(), check=True)
+    return content
+
+
+def certificates():
+    """The internal CA with step-ca's files, and the break-glass CA with its two client certificates."""
+    image = compose.images()["STEP_CA_IMAGE"]
+    names = [n for line in (ROOT / "security/pki/services.txt").read_text().splitlines() if line and line[0] != "#" for n in line.split()[2:]]
+    script = r"""
+set -eu; umask 077; cd /tmp; export STEPPATH=/tmp/ca; mkdir ca out out/offline
+head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > password
+{ step ca init --deployment-type standalone --name Oikos --dns step-ca.oikos --dns localhost --address :9000 \
+  --provisioner oikos --password-file password --provisioner-password-file password --no-db; } >/dev/null 2>&1
+jq --arg names "$NAMES" '.authority.claims = {"minTLSCertDuration": "5m", "maxTLSCertDuration": "72h", "defaultTLSCertDuration": "24h"}
+  | .authority.policy = {"x509": {"allow": {"dns": ($names | split(" "))}}} | del(.logger) | .root = "/etc/step-ca/certs/root_ca.crt"
+  | .crt = "/etc/step-ca/certs/intermediate_ca.crt" | .key = "/etc/step-ca/secrets/intermediate_ca_key"' ca/config/ca.json > ca/config/new
+mv ca/config/new ca/config/ca.json
+mkdir -p out/step/config out/step/certs out/step/secrets
+cp ca/config/ca.json out/step/config/; cp ca/certs/*.crt out/step/certs/; cp ca/secrets/intermediate_ca_key out/step/secrets/; cp password out/step/password
+cp ca/secrets/root_ca_key out/offline/internal-root.key; cp password out/offline/internal-root.password
+mkdir out/bg
+step certificate create "Oikos break glass" out/bg/ca.crt out/offline/break-glass-ca.key --profile root-ca --no-password --insecure >/dev/null 2>&1
+for who in owner drill; do
+  step certificate create "oikos-$who" $who.crt $who.key --profile leaf --not-after 8760h --ca out/bg/ca.crt --ca-key out/offline/break-glass-ca.key --no-password --insecure >/dev/null 2>&1
+done
+mv drill.crt drill.key out/bg/; mv owner.crt out/offline/break-glass-owner.crt; mv owner.key out/offline/break-glass-owner.key
+cd out; find . -type f | while read -r f; do jq -n --arg k "${f#./}" --rawfile v "$f" '{($k): $v}'; done | jq -s add
+"""
+    out = subprocess.run(["docker", "run", "--rm", "--network", "none", "--tmpfs", "/tmp:mode=1777", "-e", "NAMES=" + " ".join(names + ["localhost", "step-ca.oikos"]),
+                          "--entrypoint", "sh", image, "-c", script], check=True, capture_output=True, text=True).stdout
+    found = json.loads(out)
+
+    def part(prefix):
+        return {k[len(prefix):]: v for k, v in found.items() if k.startswith(prefix)}
+    return part("step/"), part("bg/"), part("offline/")
+
+
+def init(args):
+    choose(args)
+    root, _ = compose.paths()
+    target = sealed_file()
+    if target.exists():
+        raise Refused(f"{target} exists; its keys open the data that is there. To change it: `oikosctl edit`")
+    offline = pathlib.Path(args.offline)
+    if offline.exists() and any(offline.iterdir()):
+        raise Refused(f"{offline} is not empty")
+    password = os.environ.get("SIGN_IN_PASSWORD") or getpass.getpass(f"Password for {args.user} (12 characters or more): ")
+    folders = "vault/postgres:999 vault/noesis:10001 vault/metron:1000 vault/packs:1000 vault/modulo/blobs:1001 vault/praxis:10002 vault/chora:10001 " \
+              "vault/morphe:1000 vault/pki/caddy:0 vault/receipts:0 scratch/metron_spill:1000 scratch/praxis_sandboxes:1000 scratch/basanos_journals:1000 " \
+              "scratch/laplace:1000 scratch/fetch:65534 scratch/telemetry:0"
+    owner = f"{os.getuid()}:{os.getgid()}"
+    subprocess.run(["docker", "run", "--rm", "--network", "none", "-v", f"{root}:/out", compose.images()["ALPINE_IMAGE"], "sh", "-ec",
+                    f'cd /out; for f in {folders}; do mkdir -p "${{f%:*}}"; chown "${{f#*:}}:${{f#*:}}" "${{f%:*}}"; chmod 750 "${{f%:*}}"; done;'
+                    f"chown {owner} vault vault/pki vault/receipts scratch/telemetry; chmod 755 scratch/telemetry; chmod 700 vault/pki"], check=True)
+    step_ca, break_glass, kept = certificates()
+    with tempfile.TemporaryDirectory(dir=os.environ.get("XDG_RUNTIME_DIR")) as work:
+        subprocess.run([str(ROOT / "infrastructure/30-identity-gateway/authelia/init.sh"), work, args.user, args.email, args.name],
+                       env={**os.environ, "SIGN_IN_PASSWORD": password}, check=True, stdout=subprocess.DEVNULL)
+        sign_in = {key: pathlib.Path(work, "secrets", key).read_text() for key in SIGN_IN}
+        users = pathlib.Path(work, "users", "users.yml").read_text()
+    content = {
+        "tokens": {name: random.token_hex(24) for name in TOKENS},
+        "keys": {name: random.token_hex(32) for name in KEYS},
+        "noesis_keys": {name: "nn_" + random.token_hex(24) for name in ("praxis", "modulo")},
+        "external": {"ANTHROPIC_API_KEY": os.environ.get("ANTHROPIC_API_KEY", "")},
+        "receipt_key": subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519"], check=True, capture_output=True, text=True).stdout,
+        "sign_in": sign_in, "users": users, "step_ca": step_ca, "break_glass": break_glass, "files": {},
+    }
+    seal(content, args.recipient, target)
+    offline.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for name, text in kept.items():
+        file = offline / name
+        file.touch(mode=0o600)
+        file.write_text(text)
+    print(f"sealed: {target}\nMove {offline} to a medium that stays offline, and delete it here: it has the root key and the break-glass certificate.")
+
+
+def edit(args):
+    return subprocess.run(["sops", "edit", str(sealed_file())]).returncode
+
+
+def scan(args):
+    """Refuses a file in Git that looks sealed by its name but is not, and any .env with a value for a secret."""
+    listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split("\0")
+    bad = []
+    for name in filter(None, listed):
+        file = ROOT / name
+        if not file.is_file() or name.startswith("legacy/"):
+            continue
+        if re.search(r"[^/]\.sops\.(ya?ml|json|env)$", name) and "ENC[AES256_GCM" not in file.read_text(errors="replace"):
+            bad.append(f"{name} is not encrypted")
+        if re.search(r"(^|/)\.env(\.|$)", name) and not name.endswith(".example"):
+            for line in file.read_text(errors="replace").splitlines():
+                if re.match(r"\s*\w*(PASSWORD|SECRET|TOKEN|API_KEY|PRIVATE_KEY)\w*\s*=\s*[^\s$]", line):
+                    bad.append(f"{name}: {line.split('=')[0].strip()} has a value")
+    for line in bad:
+        print("FAIL " + line)
+    return 1 if bad else 0
+
+
+def register(commands):
+    parser = commands.add_parser("init", help="directories, keys and certificates of a new installation")
+    for flag, text in (("--user", "sign-in name"), ("--email", "its address"), ("--name", "its full name"),
+                       ("--offline", "directory for what must not stay on this machine")):
+        parser.add_argument(flag, required=True, help=text)
+    parser.add_argument("--recipient", action="append", required=True, help="public age key; repeat it for a second key")
+    parser.set_defaults(run=init)
+    commands.add_parser("unseal", help="write the secrets into RUN").set_defaults(run=lambda a: unseal(choose(a)) and None)
+    commands.add_parser("edit", help="change sealed secrets in an editor").set_defaults(run=edit)
+    commands.add_parser("secret-scan", help="no plaintext secrets among the files in Git").set_defaults(run=scan)

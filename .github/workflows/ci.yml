@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-edge]
+        target: [lint, test-policy, validate-schemas, validate-nodes, validate-charts, test-compose, test-tiers, test-edge]
     steps:
       - uses: actions/checkout@v5
       - uses: jdx/mise-action@v3

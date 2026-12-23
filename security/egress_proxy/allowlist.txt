@@ -1,0 +1,8 @@
+# Hosts that acquisition containers may reach, on port 443. One name for each line; *.example.org is every
+# name below it. A name here is a way out for data as well, so add as few as possible.
+api.crossref.org
+api.openalex.org
+api.semanticscholar.org
+export.arxiv.org
+files.pythonhosted.org
+pypi.org

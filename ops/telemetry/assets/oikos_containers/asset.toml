@@ -1,0 +1,20 @@
+# Memory, pressure and OOM kills of every container (oikosctl telemetry), as one of Metron's tables.
+id = "oikos_containers"
+title = "Containers of this machine"
+version = 1
+key = ["at", "service"]
+source = { path = "/srv/telemetry/samples.csv", format = "csv" }
+columns = [
+  { name = "at", type = "timestamp", required = true },
+  { name = "profile", type = "string", required = true },
+  { name = "service", type = "string", required = true },
+  { name = "memory_bytes", type = "integer", unit = "B" },
+  { name = "peak_bytes", type = "integer", unit = "B" },
+  { name = "limit_bytes", type = "integer", unit = "B" },
+  { name = "oom_kills", type = "integer" },
+  { name = "cpu_usec", type = "integer", unit = "us" },
+  { name = "memory_some_avg60", type = "number", unit = "%" },
+  { name = "memory_full_avg60", type = "number", unit = "%" },
+  { name = "io_some_avg60", type = "number", unit = "%" },
+  { name = "io_full_avg60", type = "number", unit = "%" },
+]

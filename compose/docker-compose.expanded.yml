@@ -1,0 +1,20 @@
+# Tier L: the solvers stay up. A task still takes a slot, so at most three of them work at a time.
+x-warm: &warm
+  restart: unless-stopped
+  profiles: !reset []
+services:
+  metron:
+    <<: *warm
+    command: [metron, orchestrate, --every, "60"]
+  logos: *warm
+  morphe: *warm
+  chora:
+    <<: *warm
+    devices: [/dev/dri]
+    group_add: ["${OIKOS_RENDER_GID:-105}"]
+  # audit-core joins them once its image is published (#84).
+  laplace:
+    <<: *warm
+    command: [/opt/laplace/tools/laplace-run, --kvm, --no-net, --disk, /disk/laplace.img]
+    devices: [/dev/kvm]
+    group_add: ["${OIKOS_KVM_GID:-36}"]
