@@ -51,13 +51,13 @@ the same Dockerfile (an older copy on the server was not taken over).
 |---|---|---|
 | `imported/compose/`, `imported/variants/docker/`, the Compose files of `dbt`, `spark` and `services/metrics-api`, the CDC and nginx stack scripts | `legacy/metron-pipelines/` | Old pipeline stacks (Airflow, Marquez, MLflow, Spark, CDC, Qdrant). Unused. The pipeline code stays in Metron. |
 
-## Techne, Laplace, Charta (the base of Chora)
+## Techne, Laplace, Charta, Chora
 
 Nothing to move. Techne and Laplace only have CI and release workflows, which build the
 repository itself. Charta's `backend/wrangler.toml` is application config that its local
-`wrangler dev` needs. Their environments are defined here in `apps/`.
+`wrangler dev` needs. The environments of Techne, Laplace and Chora are defined here in `apps/`.
 
-Chora lives in Charta and has its environment in `apps/chora`. Logos has no repository yet.
+Chora has its own repository, split from Charta. Logos has no repository yet.
 
 ## Not moved
 
