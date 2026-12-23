@@ -37,6 +37,7 @@ spec:
         dispatch-token: '{{ .dispatch }}'
         noesis-token: '{{ .noesis }}'
         morphe-token: '{{ .morphe }}'
+        chora-token: '{{ .chora }}'
   data:
   - secretKey: modulo
     remoteRef:
@@ -66,6 +67,10 @@ spec:
     remoteRef:
       key: apis/morphe
       property: MORPHE_TOKEN_PRAXIS
+  - secretKey: chora
+    remoteRef:
+      key: apis/chora
+      property: CHORA_TOKEN_PRAXIS
 
 ---
 apiVersion: cert-manager.io/v1
@@ -236,6 +241,8 @@ spec:
             path: noesis-token
           - key: morphe-token
             path: morphe-token
+          - key: chora-token
+            path: chora-token
       - name: reload
         configMap:
           name: praxis-host
