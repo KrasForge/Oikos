@@ -18,7 +18,7 @@ kubectl -n garden rollout status deployment/garden --timeout=180s
 find_edge
 
 site() { # name, text: a zip as Modulo compiles it
-  rm -rf "$work/$1"; mkdir "$work/$1"
+  rm -rf "$work/${1:?}"; mkdir "$work/$1"
   echo "<h1>$2</h1>" > "$work/$1/index.html"; echo "<p>$2</p>" > "$work/$1/first-note.html"; echo 'h1 {}' > "$work/$1/style.css"
   (cd "$work/$1" && sha256sum -- *.html *.css > SHA256SUMS)
 }
@@ -53,6 +53,7 @@ if [[ $(page /) == *'Second edition'* ]]; then ok "the site survives a new pod";
 
 # A route from the garden to Modulo's address must not be accepted.
 yq 'select(.kind == "HTTPRoute") | .metadata.name = "impostor" | .spec.hostnames = ["modulo.oikos.example"] | .spec.parentRefs[0].sectionName = "https"' "$work/garden.yaml" | kubectl apply -f - >/dev/null
-kubectl -n garden wait httproute/impostor --for=jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}'=False --timeout=60s >/dev/null &&
-  ok "the garden cannot answer under Modulo's name" || bad "the garden's route was accepted for Modulo's name"
+if kubectl -n garden wait httproute/impostor --for=jsonpath='{.status.parents[0].conditions[?(@.type=="Accepted")].status}'=False --timeout=60s >/dev/null; then
+  ok "the garden cannot answer under Modulo's name"
+else bad "the garden's route was accepted for Modulo's name"; fi
 finish
