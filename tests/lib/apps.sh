@@ -21,7 +21,7 @@ platform() { # certificates, trust bundle, External Secrets and the storage clas
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=oikos-root-test \
     -addext keyUsage=critical,keyCertSign,cRLSign -keyout "$work/root.key" -out "$work/root.crt" 2>/dev/null
   kubectl -n cert-manager create secret tls oikos-root-ca --cert="$work/root.crt" --key="$work/root.key" >/dev/null
-  yq 'select(.metadata.name != "letsencrypt")' infrastructure/00-networking-pki/pki.yaml | kubectl apply -f - >/dev/null
+  apply_pki >/dev/null
   kubectl wait clusterissuer/oikos-internal --for=condition=Ready --timeout=120s >/dev/null
   # Same class name as production, on kind's local volumes.
   kubectl get storageclass standard -o json | jq '.metadata = {name: "local-nvme"}' | kubectl apply -f - >/dev/null
