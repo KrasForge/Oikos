@@ -17,7 +17,7 @@ taint='[.items[] | select(any(.spec.taints[]?; .key == "node.cilium.io/agent-not
 expect "machines closed to pods before Cilium runs" 2 "$(jq "$taint" "$work/nodes-before-cilium.json")"
 expect "machines still closed with Cilium running" 0 "$(kubectl get nodes -o json | jq "$taint")"
 
-for app in praxis noesis metron morphe techne laplace modulo; do
+for app in praxis noesis metron morphe techne laplace logos modulo; do
   yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f - >/dev/null
   kustomize build "policies/cilium/$app" | kubectl apply -f - >/dev/null
 done
@@ -44,7 +44,8 @@ pod praxis probe 8443 "$kvm_node"; pod noesis probe 8443 "$kvm_node"
 pod techne probe 8710 "$core_node"; pod metron probe 8150 "$core_node"
 pod morphe probe 8250 "$core_node"
 pod open probe 8080 "$core_node"
-for ns in praxis noesis techne metron morphe open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
+pod logos probe 8300 "$core_node"
+for ns in praxis noesis techne metron morphe logos open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
 ip() { kubectl -n "$1" get pod probe -o jsonpath='{.status.podIP}'; }
 probe() { kubectl -n "$1" exec probe -- /agnhost connect "$2" --timeout=5s 2>&1; } # namespace host:port
 
@@ -82,8 +83,8 @@ denied "pod to internet by name (techne to example.com)" techne example.com:443 
 # their policies open 80 and 443 to the internet; nothing opens another port.
 allowed "unrestricted namespace to the internet, port 853" open 1.1.1.1:853
 for ns in modulo laplace; do pod $ns probe 9999 "$kvm_node"; kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=120s; done
-for ns in praxis techne noesis metron morphe modulo laplace; do denied "$ns to the internet, port 853" $ns 1.1.1.1:853 --to-ip 1.1.1.1; done
-for ns in noesis techne metron morphe modulo laplace; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
+for ns in praxis techne noesis metron morphe modulo laplace logos; do denied "$ns to the internet, port 853" $ns 1.1.1.1:853 --to-ip 1.1.1.1; done
+for ns in noesis techne metron morphe modulo laplace logos; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
 
 # Metron's MCP servers: only for Techne's workers, and only that port.
 denied "techne to morphe:8250 without the workers' label" techne "$(ip morphe):8250" --to-namespace morphe
@@ -101,6 +102,13 @@ for ns in noesis metron modulo open; do denied "$ns to morphe:8250" $ns "$(ip mo
 denied "morphe to the internet" morphe 1.1.1.1:443 --to-ip 1.1.1.1
 denied "morphe to praxis" morphe "$(ip praxis):8443" --to-namespace praxis
 denied "morphe to the name server" morphe "$(kubectl -n kube-system get pods -l k8s-app=kube-dns -o jsonpath='{.items[0].status.podIP}'):53" --to-namespace kube-system
+
+# Logos: only for its three callers, only that port, and it opens nothing itself.
+for ns in praxis techne modulo; do allowed "listed flow ($ns to logos:8300)" $ns "$(ip logos):8300"; done
+for ns in noesis metron open; do denied "$ns to logos:8300" $ns "$(ip logos):8300" --to-namespace logos; done
+denied "praxis to another port of logos" praxis "$(ip logos):8301" --to-namespace logos
+denied "logos to the internet" logos 1.1.1.1:443 --to-ip 1.1.1.1
+denied "logos to one of its callers" logos "$(ip praxis):8443" --to-namespace praxis
 
 denied "laplace to the internet" laplace 1.1.1.1:443 --to-ip 1.1.1.1
 allowed "listed flow (techne to praxis:8443)" techne "$(ip praxis):8443"

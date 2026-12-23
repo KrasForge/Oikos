@@ -69,3 +69,14 @@ ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
 client_certfile = "/etc/praxis/tls/tls.crt"
 client_keyfile = "/etc/praxis/tls/tls.key"
 {{- end }}
+
+# Formal proofs as a condition of automatic approvals (Praxis docs/host.md, "Proofs from Logos"). A Praxis
+# without this feature refuses the whole file, so enable it together with the first image that has it:
+# add `logos-token: '{{ "{{" }} .logos }}'` and the key LOGOS_MCP_TOKEN_PRAXIS of apis/logos to the
+# ExternalSecret in praxis.yaml, and raise praxis_ref in tests/images/refs.sh.
+# [logos]
+# base_url = "https://logos.logos.svc:8300"
+# token_file = "/etc/praxis/config/logos-token"
+# ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
+# client_certfile = "/etc/praxis/tls/tls.crt"
+# client_keyfile = "/etc/praxis/tls/tls.key"

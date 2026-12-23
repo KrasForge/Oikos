@@ -23,6 +23,7 @@ bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
 bao_put apis/noesis "{\"NOESIS_MCP_TOKEN_TECHNE\": \"$(token)\", \"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\", \"MODULO_NOESIS_TOKEN\": \"nn_$(token)\"}"
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
+bao_put apis/logos "{\"LOGOS_MCP_TOKEN_TECHNE\": \"$(token)\"}"
 bao_apply
 deploy praxis
 kubectl -n praxis rollout status statefulset/praxis --timeout=240s
