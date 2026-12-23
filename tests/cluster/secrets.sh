@@ -55,7 +55,7 @@ yq -o=json '.spec.syncPolicy.managedNamespaceMetadata' "$work/external-secrets.y
 kubectl patch namespace external-secrets --type merge --patch-file "$work/labels.json"
 for ns in tailscale external-dns openbao; do kubectl create namespace "$ns"; done
 SOPS_AGE_KEY_FILE=$work/age.key sops decrypt "$work/clone/$security/bootstrap.sops.yaml" | kubectl apply -f -
-yq 'select(.metadata.name != "letsencrypt")' infrastructure/00-networking-pki/pki.yaml | kubectl apply -f -
+apply_pki
 kubectl -n cert-manager wait certificate/oikos-internal-ca --for=condition=Ready --timeout=2m
 kubectl apply -f tests/cluster/secrets/openbao.yaml
 # In production this name points to a machine outside the cluster.
