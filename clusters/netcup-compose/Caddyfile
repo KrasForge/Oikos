@@ -48,7 +48,10 @@ http://caddy:8081 {
 		file_server
 	}
 	handle /sso* {
-		import authelia
+		import /srv/sign-in-theme/theme.caddy
+		handle {
+			import authelia
+		}
 	}
 	handle {
 		reverse_proxy frontend:80

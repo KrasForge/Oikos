@@ -37,6 +37,7 @@ test-compose: ## Unit tests of the single-server deployment, hosts and plugin re
 	node --test apps/modulo/marketplace/test-marketplace-deployment.mjs >/dev/null
 
 test-edge: ## Envoy and OPA end to end with forged and valid tokens
+	$(RUN) tests/edge/sign-in-theme.sh
 	$(RUN) tests/edge/e2e.sh
 
 test-kind: ## Admission policies on a real API server
