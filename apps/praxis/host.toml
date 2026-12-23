@@ -52,6 +52,18 @@ client_certfile = "/etc/praxis/tls/tls.crt"
 client_keyfile = "/etc/praxis/tls/tls.key"
 timeout_seconds = 60
 
+# The same for building layouts: the receipt in the change has to be Chora's (apps/chora), for that very
+# layout, and approved. Chora runs the checks again before it answers.
+[[validators]]
+name = "chora"
+base_url = "https://chora.chora.svc:8200"
+path = "/v1/validate"
+token_file = "/etc/praxis/config/chora-token"
+ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/praxis/tls/tls.crt"
+client_keyfile = "/etc/praxis/tls/tls.key"
+timeout_seconds = 180
+
 [limits]
 requests_per_minute = 120
 client_requests_per_minute = 1200

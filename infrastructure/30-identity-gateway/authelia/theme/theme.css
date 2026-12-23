@@ -1,0 +1,81 @@
+@import url("{{.OriginalReq.URL.Path}}?original=1");
+/*
+ * Modulo's look for Authelia: the colours, card and mark of the former Keycloak theme and of the app's
+ * default theme "bart" (frontend/src/styles/index.css). Caddy serves this file in place of Authelia's
+ * stylesheet and imports that one first, so Authelia itself is unchanged. If an update of Authelia
+ * renames something here, its own look shows through; signing in keeps working.
+ */
+@font-face { font-family: Inter; src: url("/sso/modulo-theme/inter.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+
+:root, [data-theme] {
+  --background: #151414; --foreground: #edf0f2;
+  --card: #1b1919; --card-foreground: #edf0f2;
+  --popover: #1b1919; --popover-foreground: #edf0f2;
+  --primary: #d95a3c; --primary-foreground: #17110f;
+  --secondary: #9a9ea9; --secondary-foreground: #17110f;
+  --info: #9a9ea9; --info-foreground: #17110f;
+  --muted: #242020; --muted-foreground: #9a9ea9;
+  --accent: #242020; --accent-foreground: #edf0f2;
+  --destructive: #eb7072; --destructive-foreground: #17110f;
+  --border: #2e2a2a; --input: #423c3c; --ring: #fdbc4b; --divider: #2e2a2a;
+  --radius: 10px; --custom-icon: #d95a3c; --custom-loading-bar: #d95a3c;
+  color-scheme: dark;
+}
+html, body {
+  background: #151414; color: var(--foreground);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased;
+}
+body { min-height: 100vh; background: radial-gradient(680px 460px at 50% 30%, rgba(217, 90, 60, 0.1), transparent 72%), #151414; }
+header button { color: var(--muted-foreground); font-size: 13px; }
+
+/* The card, with the mark above it */
+[id$="-stage"] > div { max-width: 412px; padding-inline: 16px; }
+[id$="-stage"] > div > div {
+  position: relative; margin-top: 60px; padding: 30px; background: var(--card);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px -20px rgba(0, 0, 0, 0.65);
+}
+[id$="-stage"] > div > div::before {
+  content: ""; position: absolute; top: -60px; left: calc(50% - 20px); width: 40px; height: 40px;
+  background: center / contain no-repeat url("/sso/modulo-theme/mark.svg");
+}
+div:has(> #UserSvg) { display: none; }
+h5 { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
+#first-factor-stage h5 { font-size: 0; margin-bottom: 14px; }
+#first-factor-stage h5::after { content: "Own your knowledge."; display: block; font-size: 19px; line-height: 28px; }
+
+/* Fields: the label above the box, not inside it */
+[data-slot="floating-input"] {
+  height: 40px; padding: 0 12px; background: #121010; border-color: var(--input);
+  border-radius: 7px; font-size: 14px; display: block;
+}
+[data-slot="floating-input"][type="password"], #password-textfield { padding-right: 42px; }
+[data-slot="floating-input"]:focus { border-color: var(--ring); box-shadow: 0 0 0 3px rgba(253, 188, 75, 0.22); }
+[data-slot="floating-input"][aria-invalid="true"] { border-color: var(--destructive); }
+[data-slot="floating-input"] ~ label {
+  top: 0; left: 0; transform: none; translate: none; transition: none;
+  color: var(--foreground); font-size: 13px; font-weight: 500; line-height: 20px;
+}
+div:has(> [data-slot="floating-input"]) { padding-top: 26px; }
+div:has(> [data-slot="floating-input"]) ~ button { top: auto; bottom: 0; height: 40px; transform: none; translate: none; }
+[data-slot="checkbox"] { background: #121010; }
+[data-slot="checkbox"][data-checked] { background: var(--primary); }
+label[data-slot="label"] { color: var(--muted-foreground); font-size: 13px; }
+
+/* Buttons */
+[data-slot="button"] { border-radius: 7px; font-size: 14px; font-weight: 600; letter-spacing: 0.01em; text-transform: none; }
+[data-slot="button"][data-variant="default"]:hover { background: #e26a4c; }
+[data-slot="button"]:focus-visible { box-shadow: 0 0 0 3px rgba(253, 188, 75, 0.35); }
+#passkey-sign-in-button { background: transparent; color: var(--foreground); border: 1px solid var(--input); }
+#passkey-sign-in-button:hover { background: var(--accent); }
+[data-slot="separator"] ~ span { font-size: 12px; text-transform: none; }
+#root a { color: var(--faint, #74777f); }
+
+/* Settings, notices and messages */
+nav.bg-primary { background: var(--card); color: var(--foreground); border-bottom: 1px solid var(--border); }
+nav.bg-primary button { color: var(--foreground); }
+#second-factor-stage p, [id="2fa-container"] p, .information-icon { color: var(--muted-foreground); }
+[data-slot="toast"], [data-slot="toast"] * { color: var(--foreground); }
+[data-slot="toast"] { background: #231f1f; border-color: var(--input); border-radius: 7px; }
+[data-slot="toast"][data-type="error"] { background: #2d1a1a; border-color: #6b3435; }
+[data-slot="toast"][data-type="error"], [data-slot="toast"][data-type="error"] * { color: var(--destructive); }
