@@ -15,7 +15,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 3650 
   -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
   -keyout "$work/root.key" -out "$work/root.pem" 2>/dev/null
 kubectl -n cert-manager create secret tls oikos-root-ca --cert "$work/root.pem" --key "$work/root.key"
-yq 'select(.metadata.name != "letsencrypt")' infrastructure/00-networking-pki/pki.yaml | kubectl apply -f -
+apply_pki
 if kubectl -n cert-manager wait certificate/oikos-internal-ca --for=condition=Ready --timeout=120s; then ok "the root signed the intermediate"; else bad "no intermediate"; finish; fi
 
 yq 'select(.kind == "Namespace")' apps/praxis/praxis.yaml | kubectl apply -f -

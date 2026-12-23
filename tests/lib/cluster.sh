@@ -43,6 +43,18 @@ install() { # application-name: the same chart, version and values Argo CD would
     --create-namespace -f "$work/$app.values.yaml" --wait --timeout 6m >/dev/null 2>"$work/$app.log" || { cat "$work/$app.log"; state_of "$(yq .spec.destination.namespace "$work/$app.yaml")"; return 1; }
   echo "installed $app"
 }
+# The internal CA and its trust bundle, without the public issuer. A webhook's pod can be ready a moment
+# before its Service leads to it. Argo CD would try again, so this does too, but only for that error.
+apply_pki() {
+  local out
+  yq 'select(.metadata.name != "letsencrypt")' infrastructure/00-networking-pki/pki.yaml > "$work/pki.yaml"
+  for _ in {1..30}; do
+    if out=$(kubectl apply -f "$work/pki.yaml" 2>&1); then echo "applied the internal CA"; return 0; fi
+    grep -q 'failed calling webhook' <<<"$out" || break
+    sleep 2
+  done
+  echo "$out" >&2; return 1
+}
 refused() { # label, policy that must refuse it, kubectl arguments
   local label=$1 policy=$2 out; shift 2
   if out=$(kubectl "$@" --dry-run=server 2>&1); then echo "FAIL $label was admitted"; fail=1
