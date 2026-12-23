@@ -27,13 +27,14 @@ talos_cleanup() {
 # On a busy runner the emulated TPM sometimes answers the firmware too late. The firmware then
 # stops measuring for that boot (seen in swtpm.log: the last PCR 7 event and PCR 11 are missing),
 # so the TPM rightly keeps the disk key. A real machine would need the same cure: another boot.
-# At most twice per machine, so keys that never fit still fail the test.
+# Usually one more boot is enough, but slow runners have had three bad ones in a row. At most six per
+# machine, about five minutes, so keys that never fit still fail the test.
 watch_tpm() {
   local log machine cycles
   while sleep 10; do
     for log in "$work"/talos/oikos/oikos-*-1.log; do
       machine=$(basename "$log" .log); cycles=$(cat "$work/$machine.cycles" 2>/dev/null || echo 0)
-      if ((cycles < 2 && $(sudo tac "$log" | sed '/starting swtpm:/q' | grep -ac 'failed to call key handler') > 20)); then
+      if ((cycles < 6 && $(sudo tac "$log" | sed '/starting swtpm:/q' | grep -ac 'failed to call key handler') > 20)); then
         echo $((cycles + 1)) > "$work/$machine.cycles"
         echo "note: power-cycling $machine, its firmware lost the emulated TPM during boot"
         sudo python3 -c 'import socket, sys, time
