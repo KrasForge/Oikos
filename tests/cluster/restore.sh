@@ -121,8 +121,12 @@ printf '%s\n' "${instants[@]}" | jq -Rnc '{apiVersion: "v1", kind: "Pod", metada
 kubectl -n metron wait pod/instants --for=condition=Ready --timeout=4m || kubectl -n metron describe pod/instants | tail -20
 for n in "${instants[@]}"; do
   wal=$(kubectl -n metron exec instants -- sh -c "cd /instants/$n && stat -c %s catalog.db-wal orchestrator.db-wal" | paste -sd' ')
-  if [[ $wal =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]] && out=$(kubectl -n metron exec instants -- metron --root "/instants/$n" doctor 2>&1); then ok "instant $n, with $wal bytes in the two -wal files: $out"
+  # doctor compares DuckLake with the catalog, if it is there.
+  if [[ $wal =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]] && kubectl -n metron exec instants -- test -s "/instants/$n/ducklake.db" && out=$(kubectl -n metron exec instants -- metron --root "/instants/$n" doctor 2>&1); then ok "instant $n, with $wal bytes in the two -wal files: $out"
   else bad "instant $n (-wal: $wal): $out"; fi
+  # catalog.db gets a publication first, so a snapshot can hold a DuckLake that is one behind. It has to catch up.
+  if out=$(kubectl -n metron exec instants -- env METRON_DUCKLAKE=on metron --root "/instants/$n" doctor 2>&1) && ! grep -q "ducklake.db" <<<"$out"; then ok "instant $n: DuckLake has every table"
+  else bad "instant $n: DuckLake did not catch up: $out"; fi
 done
 kubectl -n metron delete pod/instants --wait >/dev/null
 kubectl -n metron delete pvc,volumesnapshot "${instants[@]/#/instant-}" >/dev/null
