@@ -109,6 +109,7 @@ spec:
           metron metron-lakehouse
           lakehouse-reader metron-lakehouse read-only
           noesis noesis-vintages
+          laplace laplace-failures
           chora chora-artifacts
           cnpg cnpg-wal
           volsync volsync-restic
@@ -147,7 +148,7 @@ spec:
         matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: In
-          values: [garage, modulo, praxis, noesis, metron, dr-verify]
+          values: [garage, modulo, praxis, noesis, metron, laplace, dr-verify]
     ports:
     - port: 3900
   - from:

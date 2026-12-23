@@ -108,6 +108,42 @@ spec:
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
 metadata:
+  name: garage-laplace
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-laplace
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-laplace
+        property: secret_key
+
+---
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
   name: garage-noesis
   namespace: garage
   annotations:
@@ -486,6 +522,14 @@ spec:
   - secretKey: lakehouse-reader.secret
     remoteRef:
       key: infra/oikos/garage-lakehouse-reader
+      property: secret_key
+  - secretKey: laplace.id
+    remoteRef:
+      key: infra/oikos/garage-laplace
+      property: access_key
+  - secretKey: laplace.secret
+    remoteRef:
+      key: infra/oikos/garage-laplace
       property: secret_key
   - secretKey: noesis.id
     remoteRef:
