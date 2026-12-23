@@ -1,9 +1,9 @@
-# The client secret for Argo CD's Keycloak login. Argo CD reads only Secrets with this label.
-# Wave 3, with Keycloak: External Secrets exists from wave 1 on.
+# The client secret for Argo CD's login with Authelia. Argo CD reads only Secrets with this label.
+# Wave 3, with Authelia: External Secrets exists from wave 1 on.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: keycloak-clients
+  name: sign-in-clients
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: '3'
@@ -14,7 +14,7 @@ spec:
     kind: ClusterSecretStore
     name: openbao
   target:
-    name: keycloak-clients
+    name: sign-in-clients
     template:
       metadata:
         labels:
@@ -22,5 +22,5 @@ spec:
   data:
   - secretKey: argocd
     remoteRef:
-      key: infra/oikos/keycloak-clients
+      key: infra/oikos/sign-in-clients
       property: argocd

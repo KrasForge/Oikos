@@ -9,11 +9,8 @@ Modulo	20abd7fc	deploy/oci/compose.release.yml	clusters/netcup-compose/compose.r
 Modulo	20abd7fc	deploy/oci/compose.yml	clusters/netcup-compose/compose.yml
 Modulo	20abd7fc	deploy/oci/embeddings/server.py	clusters/netcup-compose/embeddings/server.py
 Modulo	20abd7fc	deploy/oci/init-env.sh	clusters/netcup-compose/init-env.sh
-Modulo	20abd7fc	deploy/oci/keycloak.Containerfile	clusters/netcup-compose/keycloak.Containerfile
 Modulo	20abd7fc	deploy/oci/offsite-drill.sh	clusters/netcup-compose/offsite-drill.sh
-Modulo	20abd7fc	deploy/oci/postgres-init/10-keycloak.sh	clusters/netcup-compose/postgres-init/10-keycloak.sh
 Modulo	20abd7fc	deploy/oci/release.sh	clusters/netcup-compose/release.sh
-Modulo	20abd7fc	deploy/oci/render-realm.sh	clusters/netcup-compose/render-realm.sh
 Modulo	20abd7fc	deploy/oci/restore-drill.sh	clusters/netcup-compose/restore-drill.sh
 Modulo	20abd7fc	deploy/oci/schema.sh	clusters/netcup-compose/schema.sh
 Modulo	20abd7fc	deploy/oci/status.sh	clusters/netcup-compose/status.sh
@@ -50,11 +47,6 @@ Modulo	20abd7fc	infra/opa/config-audit.yaml	policies/opa/modulo-edge/config-audi
 Modulo	20abd7fc	infra/opa/config.yaml	policies/opa/modulo-edge/config.yaml
 Modulo	20abd7fc	infra/opa/policy.rego	policies/opa/modulo-edge/policy.rego
 Modulo	20abd7fc	infra/opa/policy_test.rego	policies/opa/modulo-edge/policy_test.rego
-Modulo	20abd7fc	infra/keycloak/chart/Chart.yaml	infrastructure/30-identity-gateway/keycloak/chart/Chart.yaml
-Modulo	20abd7fc	infra/keycloak/chart/README.md	infrastructure/30-identity-gateway/keycloak/chart/README.md
-Modulo	20abd7fc	infra/keycloak/chart/templates/configmap.yaml	infrastructure/30-identity-gateway/keycloak/chart/templates/configmap.yaml
-Modulo	20abd7fc	infra/keycloak/chart/values.dev.yaml	infrastructure/30-identity-gateway/keycloak/chart/values.dev.yaml
-Modulo	20abd7fc	infra/keycloak/realm/modulo-realm.json	infrastructure/30-identity-gateway/keycloak/realm/modulo-realm.json
 Modulo	20abd7fc	infra/otel/otel-config.yaml	legacy/modulo-monitoring/otel/otel-config.yaml
 Modulo	20abd7fc	infra/personal/README.md	hosts/personal/README.md
 Modulo	20abd7fc	infra/personal/ansible.cfg	hosts/personal/ansible.cfg
@@ -141,7 +133,6 @@ Modulo	20abd7fc	scripts/verify-workstation-bootstrap.py	hosts/personal/verify-wo
 Modulo	20abd7fc	scripts/verify-noesis-lifecycle.py	clusters/netcup-compose/tests/verify-noesis-lifecycle.py
 Modulo	20abd7fc	scripts/deploy-marketplace-release.mjs	apps/modulo/marketplace/deploy-marketplace-release.mjs
 Modulo	20abd7fc	scripts/test-marketplace-deployment.mjs	apps/modulo/marketplace/test-marketplace-deployment.mjs
-Modulo	20abd7fc	dev/README.md	infrastructure/30-identity-gateway/keycloak/DEV-REALM.md
 Metron	c082101	imported/compose/airflow/.env.example	legacy/metron-pipelines/compose/airflow/.env.example
 Metron	c082101	imported/compose/airflow/Dockerfile	legacy/metron-pipelines/compose/airflow/Dockerfile
 Metron	c082101	imported/compose/airflow/Dockerfile.dockerignore	legacy/metron-pipelines/compose/airflow/Dockerfile.dockerignore

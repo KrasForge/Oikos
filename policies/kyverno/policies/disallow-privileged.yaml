@@ -9,7 +9,7 @@ spec:
   matchConstraints:
     namespaceSelector:
       matchExpressions:
-        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, morphe, techne, laplace, logos, modulo, ops-mcp]}
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, morphe, chora, techne, laplace, logos, modulo, ops-mcp]}
     resourceRules:
       - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
   variables:

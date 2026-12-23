@@ -19,7 +19,7 @@ working without Oikos (OIKOS-INV-06).
 | `argocd/` | `apps/modulo/argocd-legacy/` (legacy App-of-Apps) | Superseded by `clusters/prod/argocd-root/`. |
 | `k8s/nats/` | `legacy/modulo-nats/` | Core NATS for the plugin event bridge. |
 | `infra/envoy/`, `infra/opa/`, `docker-compose.envoy-opa.yml` | `policies/opa/`, `infrastructure/30-identity-gateway/envoy/` | Edge ext_authz policy and its tests. |
-| `infra/keycloak/` | `infrastructure/30-identity-gateway/keycloak/` | Dev chart and realm. |
+| `infra/keycloak/` | removed on 2026-12-22 | Dev chart and realm. Authelia replaced Keycloak. |
 | `infra/otel/` | `legacy/modulo-monitoring/` | Collector config, replaced by Alloy (Modulo keeps a dev copy in `dev/`). |
 | `infra/personal/` | `hosts/personal/` | Ansible for the owner's workstations and servers. |
 | `monitoring/` | `infrastructure/60-observability-dr/monitoring/` | Alert rules (with promtool tests), dashboards; Modulo keeps the dev Prometheus/Grafana/Loki config in `dev/monitoring/`. |
@@ -51,13 +51,13 @@ the same Dockerfile (an older copy on the server was not taken over).
 |---|---|---|
 | `imported/compose/`, `imported/variants/docker/`, the Compose files of `dbt`, `spark` and `services/metrics-api`, the CDC and nginx stack scripts | `legacy/metron-pipelines/` | Old pipeline stacks (Airflow, Marquez, MLflow, Spark, CDC, Qdrant). Unused. The pipeline code stays in Metron. |
 
-## Techne, Laplace, Charta (the base of Chora)
+## Techne, Laplace, Charta, Chora
 
 Nothing to move. Techne and Laplace only have CI and release workflows, which build the
 repository itself. Charta's `backend/wrangler.toml` is application config that its local
-`wrangler dev` needs. Their environments are defined here in `apps/`.
+`wrangler dev` needs. The environments of Techne, Laplace and Chora are defined here in `apps/`.
 
-Chora and Morphe have no repositories yet.
+Chora has its own repository, split from Charta. Logos and Morphe have theirs, and nothing to move.
 
 ## Not moved
 

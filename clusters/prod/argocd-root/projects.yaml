@@ -18,7 +18,6 @@ spec:
   - https://cloudnative-pg.github.io/charts
   - https://git.deuxfleurs.fr/Deuxfleurs/garage.git
   - https://github.com/KrasForge/Oikos.git
-  - https://github.com/keycloak/keycloak-k8s-resources.git
   - https://github.com/kubernetes-csi/external-snapshotter.git
   - https://github.com/kubernetes-sigs/gateway-api.git
   - https://grafana-community.github.io/helm-charts
@@ -59,6 +58,8 @@ spec:
     namespace: metron
   - server: https://kubernetes.default.svc
     namespace: morphe
+  - server: https://kubernetes.default.svc
+    namespace: chora
   - server: https://kubernetes.default.svc
     namespace: techne
   - server: https://kubernetes.default.svc

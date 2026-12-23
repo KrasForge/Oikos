@@ -2,7 +2,7 @@
 
 For when Git, Argo CD or the identity provider is unavailable.
 
-1. The kubeconfig from the encrypted OpenTofu state works without Keycloak.
+1. The kubeconfig from the encrypted OpenTofu state works without Authelia.
 2. Argo CD undoes manual changes. Pause one application first:
    `kubectl -n argocd patch application NAME --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'`.
 3. If Kyverno blocks the repair, add a `PolicyException` for that workload. Do not remove the policies.

@@ -1,3 +1,19 @@
+# Authelia refuses requests that did not come in over HTTPS under its public name. Setting both here
+# also lets a client that knows this server under another name (a private one) renew its tokens.
+(authelia) {
+	reverse_proxy authelia:9091 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {$MODULO_HOST}
+	}
+}
+
+# Not published: the backend fetches Authelia's signing keys here.
+http://caddy:8081 {
+	handle /sso/jwks.json {
+		import authelia
+	}
+}
+
 {$MODULO_SITE} {
 	encode zstd gzip
 	header {
@@ -31,14 +47,8 @@
 		root * /srv
 		file_server
 	}
-	handle /auth/callback {
-		reverse_proxy frontend:80
-	}
-	handle /auth/silent-callback {
-		reverse_proxy frontend:80
-	}
-	handle /auth/* {
-		reverse_proxy keycloak:8080
+	handle /sso* {
+		import authelia
 	}
 	handle {
 		reverse_proxy frontend:80

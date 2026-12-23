@@ -2,7 +2,7 @@
 # One traceparent through the real Modulo, Praxis, Techne and Noesis is one tree in Tempo: a signed-in
 # user submits a task, Praxis reads its context from Noesis and dispatches it to a Techne worker.
 # Alloy, Tempo and the network policies are ours. Stand-ins: the model behind the worker, and
-# Keycloak, of which only the key set is served.
+# Authelia, of which only the key set is served.
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/apps.sh"
 seccomp_and_no_cni "$work/kind.yaml"
@@ -32,6 +32,7 @@ bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
 bao_put apis/logos "{\"LOGOS_MCP_TOKEN_TECHNE\": \"$(token)\"}"
+bao_put apis/morphe "{\"MORPHE_MCP_TOKEN_TECHNE\": \"$(token)\", \"MORPHE_TOKEN_PRAXIS\": \"$(token)\"}"
 bao_apply
 
 echo "--- Tempo and Alloy"
@@ -64,10 +65,10 @@ backend_only() {
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
 python3 tests/edge/tokens.py "$work"
-kubectl create namespace keycloak >/dev/null
-kubectl -n keycloak create secret generic stub-tokens --from-file="$work/jwks.json" --from-file="$work/tokens.json" >/dev/null
-kubectl -n keycloak create configmap stub --from-file=tests/edge/stub/idp.py >/dev/null
-kubectl -n keycloak apply -f - >/dev/null <<'YAML'
+kubectl create namespace authelia >/dev/null
+kubectl -n authelia create secret generic stub-tokens --from-file="$work/jwks.json" --from-file="$work/tokens.json" >/dev/null
+kubectl -n authelia create configmap stub --from-file=tests/edge/stub/idp.py >/dev/null
+kubectl -n authelia apply -f - >/dev/null <<'YAML'
 apiVersion: v1
 kind: Pod
 metadata: {name: stub-idp, labels: {app: stub-idp}}
@@ -81,7 +82,7 @@ spec:
 ---
 apiVersion: v1
 kind: Service
-metadata: {name: keycloak-service}
+metadata: {name: authelia}
 spec: {selector: {app: stub-idp}, ports: [{port: 8080}]}
 YAML
 scripted_model_files tests/lib/tracing_probe.py

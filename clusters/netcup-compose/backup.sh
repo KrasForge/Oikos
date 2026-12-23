@@ -9,7 +9,7 @@ backup_root=$(realpath "$backup_root")
 # "$backup_root/wal" is pruned only back to the OLDEST retained local base, and this
 # database generates ~9 GB of WAL/day, so a large local window overflows the 96 GB
 # root disk (that is what caused the 2026-10-04 disk-full outage that crashed Postgres
-# and broke Keycloak login). The off-host restic repo keeps the long-term history
+# and broke sign-in). The off-host restic repo keeps the long-term history
 # (17 daily / 8 weekly / 12 monthly / 3 yearly); local is only the fast-restore window.
 local_base_retention_days=${LOCAL_BASE_RETENTION_DAYS:-3}
 exec 9>"$backup_root/.backup.lock"

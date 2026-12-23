@@ -3,7 +3,7 @@
 # pruning.
 #
 # Usage:  ./backup.sh [target-dir]      (default: /mnt/backup/modulo)
-# Cron:   15 3 * * *  /home/pi/Modulo/deploy/pi/backup.sh >> /var/log/modulo-backup.log 2>&1
+# Cron:   15 3 * * *  /home/pi/Oikos/clusters/pi-compose/backup.sh >> /var/log/modulo-backup.log 2>&1
 #
 # GoBD note: these backups are what make the vault's retention promises real.
 # Point the target at an external disk, and test a restore (see README).
@@ -29,9 +29,12 @@ mkdir -p "$BACKUP_DIR"
 echo "[$STAMP] postgres: live dump"
 "${COMPOSE[@]}" exec -T db pg_dump -U "${POSTGRES_USER:-modulo}" "${POSTGRES_DB:-modulodb}" \
   | gzip > "$BACKUP_DIR/postgres-$STAMP.sql.gz"
+# Passkeys and lasting sign-ins; needs generated/sign-in/secrets/storage to be of use.
+"${COMPOSE[@]}" exec -T db pg_dump -U "${POSTGRES_USER:-modulo}" authelia \
+  | gzip > "$BACKUP_DIR/authelia-$STAMP.sql.gz"
 
 echo "[$STAMP] pruning backups older than $KEEP_DAYS days"
-find "$BACKUP_DIR" -name 'postgres-*.sql.gz' -mtime "+$KEEP_DAYS" -delete
+find "$BACKUP_DIR" \( -name 'postgres-*.sql.gz' -o -name 'authelia-*.sql.gz' \) -mtime "+$KEEP_DAYS" -delete
 
 echo "[$STAMP] done:"
 # shellcheck disable=SC2012 # a human-readable listing of the newest backups

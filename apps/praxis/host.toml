@@ -40,6 +40,18 @@ client_certfile = "/etc/praxis/tls/tls.crt"
 client_keyfile = "/etc/praxis/tls/tls.key"
 publication = "manual"
 
+# A contract that names the validator `morphe` completes only with fabrication files whose receipt
+# Morphe (apps/morphe) accepts. While Morphe starts from zero the check is `unavailable`, never a pass.
+[[validators]]
+name = "morphe"
+base_url = "https://morphe.morphe.svc:8250"
+path = "/v1/validate"
+token_file = "/etc/praxis/config/morphe-token"
+ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/praxis/tls/tls.crt"
+client_keyfile = "/etc/praxis/tls/tls.key"
+timeout_seconds = 60
+
 [limits]
 requests_per_minute = 120
 client_requests_per_minute = 1200

@@ -64,18 +64,21 @@ class Sabotage(unittest.TestCase):
         self.broken(POLICY, '\t\t"aud": data.edge.audience,\n', "", "genuine token")
 
     def test_keys_from_elsewhere(self):
-        self.broken("policies/opa/modulo-edge/data.json", "http://keycloak-service.keycloak.svc:8080", "http://keycloak.example", "genuine token")
+        self.broken("policies/opa/modulo-edge/data.json", "http://authelia.authelia.svc:8080", "http://authelia.example", "genuine token")
 
     def test_token_without_expiry(self):
         self.broken(POLICY, "is_number(payload.exp)", "true", "genuine token")
 
     def test_identity_from_a_header(self):
-        self.broken(POLICY, 'roles contains role if some role in claims.realm_access.roles',
-                    'roles contains role if some role in claims.realm_access.roles\n\nroles contains "admin" if http_request.headers["x-role"] == "admin"', "genuine token")
+        self.broken(POLICY, 'roles contains role if some role in claims.groups',
+                    'roles contains role if some role in claims.groups\n\nroles contains "admin" if http_request.headers["x-role"] == "admin"', "genuine token")
 
     def test_identity_from_metadata(self):
-        self.broken(POLICY, 'roles contains role if some role in claims.realm_access.roles',
+        self.broken(POLICY, 'roles contains role if some role in claims.groups',
                     'roles contains role if some role in input.attributes.metadataContext.filterMetadata.jwt.roles', "can be modelled")
+
+    def test_any_client_is_an_editor(self):
+        self.broken(POLICY, "claims.client_id == data.edge.release_gate", 'claims.client_id == "modulo-frontend"', "with a role in Modulo")
 
     def test_new_public_route(self):
         self.broken(POLICY, '\t["ws"],\n', '\t["ws"],\n\t["api", "notes"],\n', "genuine token")
@@ -162,7 +165,7 @@ class Agreement(unittest.TestCase):
              "/api/./plugins", "/api/s/../plugins", "/api/s/..x", "/api/plugins;a=b", "/api/health\\x", "/api/a\nb"]
     methods = ["GET", "HEAD", "POST", "OPTIONS"]
     tokens = [None, *[{"valid": v, "exp": e, "roles": r} for v, e in ((True, True), (True, False), (False, True))
-                      for r in ([], ["admin"], ["editor"], ["viewer"], ["plugin-reviewer"], ["viewer", "plugin-developer"], ["other"])]]
+                      for r in ([], ["admin"], ["editor"], ["viewer"], ["plugin-reviewer"], ["viewer", "plugin-developer"], ["other"], ["client-modulo-load-test"], ["client-modulo-frontend", "viewer"])]]
 
     def test_model_matches_opa(self):
         cases = [{"path": p, "method": m, "token": t, "preflight": f} for p, m, t, f in itertools.product(self.paths, self.methods, self.tokens, (False, True))]
@@ -176,9 +179,10 @@ class Agreement(unittest.TestCase):
             (pathlib.Path(directory) / "mock.rego").write_text("""package mock
 import rego.v1
 send(_) := {"status_code": 200, "body": {"keys": [{"kty": "RSA", "use": "sig"}]}}
-verify(token, _) := [p[0] == "g", {}, object.union(expiry(p[1]), {"realm_access": {"roles": split(p[2], "_")}})] if p := split(token, ".")
+verify(token, _) := [p[0] == "g", {}, object.union(expiry(p[1]), said(split(p[2], "_")))] if p := split(token, ".")
 expiry("e") := {"exp": 1}
 expiry("n") := {}
+said(all) := {"groups": [g | some g in all; not startswith(g, "client-")], "client_id": concat("", [trim_prefix(g, "client-") | some g in all; startswith(g, "client-")])}
 answers := [a | some one in input
 	a := data.envoy.authz.allow with input as one with http.send as send with io.jwt.decode_verify as verify]
 """)
@@ -198,7 +202,7 @@ answers := [a | some one in input
             values += [(present, z3.BoolVal(case["preflight"] if name != "authorization" else bool(token))) for name, (present, _) in request.headers.items()]
             values += [(request.genuine, z3.BoolVal(bool(token and token["valid"]))), (request.expires, z3.BoolVal(bool(token and token["exp"])))]
             values += [(says, z3.BoolVal(bool(token and role in token["roles"]))) for role, says in request.says.items()]
-            values += [(fact, z3.BoolVal(True)) for fact in request.facts.values()]  # the realm's keys are available
+            values += [(fact, z3.BoolVal(True)) for fact in request.facts.values()]  # Authelia's keys are available
             result = z3.simplify(z3.substitute(allow, *values))
             self.assertTrue(z3.is_true(result) or z3.is_false(result), f"undecided for {case}: {result}")
             self.assertEqual(z3.is_true(result), answer, case)

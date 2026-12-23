@@ -17,11 +17,14 @@ spec:
   matchConstraints:
     namespaceSelector:
       matchExpressions:
-        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, morphe, techne, laplace, logos, modulo, ops-mcp]}
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, morphe, chora, techne, laplace, logos, modulo, ops-mcp]}
     resourceRules:
       - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
   matchImageReferences:
     - glob: ghcr.io/krasforge/*
+  # Morphe's image is private; the signatures of the others can be read without it.
+  credentials:
+    secrets: [ghcr-pull]
   validationConfigurations:
     mutateDigest: false
     verifyDigest: true
