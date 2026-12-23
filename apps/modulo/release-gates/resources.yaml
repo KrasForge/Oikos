@@ -19,7 +19,7 @@ spec:
   data:
   - secretKey: CLIENT_SECRET
     remoteRef:
-      key: infra/oikos/keycloak-clients
+      key: infra/oikos/sign-in-clients
       property: modulo_load_test
 
 ---

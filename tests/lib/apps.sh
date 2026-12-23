@@ -41,7 +41,7 @@ bao_apply() {
 deploy() { # app [filter]: its kustomization with the test images, minus what other tests prove
   # Network policies stay when Cilium runs. Volume backups need storage that kind does not have.
   local keep=false; kubectl get crd ciliumnetworkpolicies.cilium.io >/dev/null 2>&1 && keep=true
-  kustomize build "apps/$1" | sed -E 's#ghcr\.io/krasforge/([a-z-]+)@sha256:0{64}#oikos.test/\1:ci#' \
+  kustomize build "apps/$1" | sed -E 's#ghcr\.io/krasforge/([a-z-]+)@sha256:[0-9a-f]{64}#oikos.test/\1:ci#' \
     | keep=$keep yq 'select((.kind != "CiliumNetworkPolicy" or env(keep)) and .kind != "ReplicationSource" and (.metadata.name | test("-restic$") | not))' \
     | "${2:-cat}" > "$work/$1.yaml"
   yq 'select(.kind == "Namespace")' "$work/$1.yaml" | kubectl apply -f - >/dev/null

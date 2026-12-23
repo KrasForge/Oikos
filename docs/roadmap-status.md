@@ -18,14 +18,14 @@ repository. The last column names the CI job.
 | [009](https://github.com/KrasForge/Oikos/issues/11) signatures, SBOM, Trivy | **proven** with a test identity | the first real publish from `main` | `Admission of signed images`, `supply-trivy` |
 | [010](https://github.com/KrasForge/Oikos/issues/12) sandboxes | **proven** on Talos virtual machines | real hardware | `sandboxes`, `virtualization` |
 | [011](https://github.com/KrasForge/Oikos/issues/13) Garage, CNPG, VolSync | **proven**, encrypted at rest | a target for the off-site copy | `storage` |
-| [012](https://github.com/KrasForge/Oikos/issues/14) Keycloak, Envoy, OPA | **proven**, passkey login included | sign-in to Argo CD and Grafana; public certificate | `edge`, `test-edge` |
+| [012](https://github.com/KrasForge/Oikos/issues/14) Authelia, Envoy, OPA | **proven**, passkey login included | sign-in to Argo CD and Grafana; public certificate | `edge`, `test-edge` |
 | [013](https://github.com/KrasForge/Oikos/issues/15) NATS, KEDA, Kubo | **proven** |  | `messaging` |
 | [014](https://github.com/KrasForge/Oikos/issues/16) Praxis | **proven** | trigger endpoint for NATS events | `app-praxis` |
 | [015](https://github.com/KrasForge/Oikos/issues/17) Noesis | **proven** |  | `app-noesis` |
 | [016](https://github.com/KrasForge/Oikos/issues/18) Metron | orchestrator, sensors, circuits, S3 copy, events, signed receipts and MCP **proven** | a Praxis host that runs Metron's waves; the first real image | `app-metron`, `network`, `Admission of signed images` |
 | [017](https://github.com/KrasForge/Oikos/issues/19) Techne | **proven** |  | `app-techne` |
 | [018](https://github.com/KrasForge/Oikos/issues/20) Chora | not started | the repository does not exist |  |
-| [019](https://github.com/KrasForge/Oikos/issues/21) Morphe, Logos | manifests of Morphe; its network policy is tested with a stand-in | Morphe's image, a run of the real server in a cluster, its entries in the configurations of Praxis and Techne; Logos does not exist | `network` |
+| [019](https://github.com/KrasForge/Oikos/issues/21) Morphe, Logos | manifests of Morphe with its published image; Praxis asks it for verdicts and Techne's workers use its tools, tested with a stand-in because the image is private | a run of the real server in a cluster; Logos does not exist | `network`, `app-techne` |
 | [020](https://github.com/KrasForge/Oikos/issues/22) Laplace | **proven** | nightly fuzz and DST sweeps | `app-laplace` |
 | [021](https://github.com/KrasForge/Oikos/issues/23) Modulo | **proven** with stub images | the real images; Kata plugins | `modulo` |
 | [022](https://github.com/KrasForge/Oikos/issues/24) ops-mcp | **proven** | the image is not published yet | `opsmcp` |

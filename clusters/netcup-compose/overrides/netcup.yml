@@ -6,13 +6,10 @@ services:
   caddy:
     ports: !override
       - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
     mem_limit: 128m
   db:
     mem_limit: 768m
-  keycloak:
-    mem_limit: 1280m
-    environment:
-      JAVA_OPTS_KC_HEAP: "-XX:InitialRAMPercentage=30 -XX:MaxRAMPercentage=65"
   backend:
     mem_limit: 2560m  # 1 GB heap + ~550 MB native was OOM-killed at 1536m
     volumes:

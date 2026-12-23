@@ -11,7 +11,7 @@ configMapGenerator:
 - name: modulo-slo-env
   literals:
   - CLIENT_ID=modulo-load-test
-  - TOKEN_URL=http://keycloak-service.keycloak.svc:8080/auth/realms/modulo/protocol/openid-connect/token
+  - TOKEN_URL=http://authelia.authelia.svc:8080/sso/api/oidc/token
 - name: modulo-dast
   files:
   - scan.py

@@ -14,11 +14,11 @@ publishes a signed image, and Oikos takes the new digest through a pull request.
 |---|---|---|
 | VolSync with Kopia | VolSync with restic | Upstream VolSync has no Kopia mover. Restic encrypts too and the Compose host already uses it. |
 | Kata through `kata-deploy` | Talos extension `siderolabs/kata-containers` | Talos' host is read-only; `kata-deploy` cannot install there. |
-| Zitadel | Keycloak operator | Modulo's realm, clients and theme already live in Keycloak. |
+| Zitadel | Authelia | One person signs in. Authelia needs 200 MB and a few files; Keycloak, used until 2026-12-22, needed 1.2 GB, an operator and a database of its own. |
 | MCP and API ports 8100, 8150 | The ports the applications use (Praxis and Noesis: 8443 with mutual TLS) | The applications decide their ports. |
 | Laplace as a KubeVirt machine | QEMU in an unprivileged pod | KubeVirt cannot boot its kernel file or offer its serial ports on TCP. |
 | Policy proof in `Logos` | `proofs/` in this repository | Logos does not exist. |
-| Chora, Morphe, Logos | No manifests | There are no such repositories yet. |
+| Chora, Logos | No manifests | There are no such repositories yet. |
 
 `clusters/netcup-compose` is the environment that runs today. `clusters/prod` is the target
 and has never been deployed: it needs a machine with at least 16 cores and 64 GB of memory.

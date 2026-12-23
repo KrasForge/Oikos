@@ -29,12 +29,13 @@ export const options = {
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max'],
 };
 
-// The service account modulo-load-test is an editor and owns only the notes it creates here.
+// The client modulo-load-test counts as an editor and owns only the notes it creates here.
 export function setup() {
   const answer = http.post(__ENV.TOKEN_URL, {
     grant_type: 'client_credentials',
     client_id: __ENV.CLIENT_ID,
     client_secret: __ENV.CLIENT_SECRET,
+    audience: 'modulo-api',
   });
   if (answer.status !== 200) throw new Error(`no token: ${answer.status}`);
   return { token: answer.json('access_token') };

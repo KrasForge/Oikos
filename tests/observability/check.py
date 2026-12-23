@@ -152,7 +152,7 @@ def tempo():
 
 
 def login():
-    """The login goes to Keycloak's realm "oikos" with the client that the realm expects."""
+    """The login goes to Authelia with the client that it expects."""
     class Stay(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *_):
             return None
@@ -161,14 +161,14 @@ def login():
     opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=context))
     try:
         opener.open(f"{GRAFANA}/login/generic_oauth", timeout=30)
-        sys.exit("FAIL no redirect to Keycloak")
+        sys.exit("FAIL no redirect to Authelia")
     except urllib.error.HTTPError as answer:
         target = urllib.parse.urlsplit(answer.headers["Location"])
     asked = dict(urllib.parse.parse_qsl(target.query))
-    assert target.netloc + target.path == "modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/auth", target
+    assert target.netloc + target.path == "modulo.oikos.example/sso/api/oidc/authorization", target
     assert asked["client_id"] == "grafana" and asked["code_challenge_method"] == "S256", asked
     assert asked["redirect_uri"] == "https://grafana.oikos.internal/login/generic_oauth", asked
-    print("ok   login redirects to Keycloak")
+    print("ok   login redirects to Authelia")
 
 
 if __name__ == "__main__":

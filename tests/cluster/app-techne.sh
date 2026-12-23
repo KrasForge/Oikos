@@ -23,6 +23,9 @@ bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
 bao_put apis/noesis "{\"NOESIS_MCP_TOKEN_TECHNE\": \"$(token)\", \"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\", \"MODULO_NOESIS_TOKEN\": \"nn_$(token)\"}"
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
+bao_put apis/morphe "$(jq -n --arg t "$(token)" --arg p "$(token)" --arg k "$(openssl genpkey -algorithm ed25519 | openssl pkey -pubout)" \
+  '{MORPHE_MCP_TOKEN_TECHNE: $t, MORPHE_TOKEN_PRAXIS: $p, RECEIPT_PUBLIC_KEY: $k}')"
+bao_put infra/oikos/ghcr-pull '{"username": "nobody", "token": "not-a-token"}'
 bao_apply
 deploy praxis
 kubectl -n praxis rollout status statefulset/praxis --timeout=240s
@@ -36,11 +39,30 @@ techne_patch() {
 }
 deploy techne techne_patch
 
+# Morphe's own manifests, with a stand-in for its private image (tests/lib/morphe_stub.py).
+kubectl create namespace morphe --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl -n morphe create configmap stub --from-file=tests/lib/morphe_stub.py >/dev/null
+# shellcheck disable=SC2329 # deploy calls it
+morphe_patch() {
+  yq '(select(.kind == "Deployment") | .spec.template.spec) |= (del(.initContainers)
+    | .containers[0].image = "oikos.test/techne:ci" | .containers[0].command = ["python", "/stub/morphe_stub.py"]
+    | .containers[0].resources = {"requests": {"cpu": "50m", "memory": "128Mi"}}
+    | .containers[0].volumeMounts += [{"name": "stub", "mountPath": "/stub"}]
+    | .volumes += [{"name": "stub", "configMap": {"name": "stub"}}])'
+}
+deploy morphe morphe_patch
+
 client_namespace modulo
 kubectl -n modulo create configmap call --from-file=tests/lib/praxis_call.py
 call_pod modulo praxis
 call() { kubectl -n modulo exec client -- python /call/praxis_call.py "$@"; }
 monitor() { kubectl -n modulo exec client -- python /call/praxis_call.py GET /metrics --token "$monitoring" | sed -n "s/^\(200 \)\?$1 //p"; }
+submit_checked() { # shell command: it completes only if Morphe accepts the receipt in fab/
+  call POST /v1/processes --token "$modulo" --user alice --data "$(jq -nc --arg c "$1" \
+    '{objective: "make fabrication files", executor: "harness", inputs: {argv: ["sh", "-c", $c]},
+      contract: {required_outputs: ["fab/receipt.json"], validators: [{check_id: "fabrication", validator: "morphe"}]}}')" \
+    | sed 's/^202 //' | jq -r .process_id
+}
 submit() { # shell command that ends by writing result.txt
   call POST /v1/processes --token "$modulo" --user alice --data "$(jq -nc --arg c "$1" \
     '{objective: "run it", executor: "harness", inputs: {argv: ["sh", "-c", $c]}, contract: {required_outputs: ["result.txt"]}}')" \
@@ -54,6 +76,9 @@ workers_are() { [[ $(kubectl -n techne get pods -l app=techne-worker -o name | w
 
 eventually "the ScaledObject reads Praxis" 180 kubectl -n techne wait scaledobject/techne-worker --for=condition=Ready --timeout=1s
 eventually "no work, no workers" 240 workers_are 0
+# shellcheck disable=SC2329
+morphe_runs() { [[ $(kubectl -n morphe get deployment morphe -o jsonpath='{.status.readyReplicas}') == "$1" ]]; }
+expect "no work, no Morphe" "" "$(kubectl -n morphe get deployment morphe -o jsonpath='{.status.readyReplicas}')"
 
 a=$(submit 'sleep 20; echo a > result.txt') b=$(submit 'sleep 20; echo b > result.txt')
 expect "both processes wait" 2 "$(monitor praxis_dispatch_queue_pending)"
@@ -65,15 +90,26 @@ expect "nothing waits any more" 0 "$(monitor praxis_dispatch_queue_pending)"
 expect "the workers' prompt cache usage is counted" 360 "$(monitor praxis_usage_cache_read_input_tokens_total)"
 expect "no event was unreadable for the metrics" "" "$(monitor praxis_metrics_events_skipped_total)"
 
+# Morphe came with the work. Praxis asks it about a receipt, a worker calls its tools.
+eventually "KEDA started Morphe for them" 120 morphe_runs 1
+good=$(submit_checked 'mkdir fab; echo "{\"signed\": true}" > fab/receipt.json')
+forged=$(submit_checked 'mkdir fab; echo "{\"signed\": false}" > fab/receipt.json')
+eventually "a receipt that Morphe accepts completes the process" 180 state_is "$good" completed
+eventually "a receipt that Morphe refuses fails it" 180 state_is "$forged" failed
+expect "only Praxis asked for the verdicts" "/v1/validate praxis allowed" "$(kubectl -n morphe logs deployment/morphe | grep validate | sort -u)"
+
 # A worker that is told to stop while it works.
-c=$(submit 'sleep 45; echo c > result.txt')
+c=$(submit 'sleep 60; echo c > result.txt')
 eventually "a third process runs" 180 state_is "$c" running
 worker=$(kubectl -n praxis exec praxis-0 -c praxis -- python -c "
 import json, sqlite3
 row = sqlite3.connect('file:/data/runtime.db?mode=ro', uri=True).execute('SELECT worker_id FROM worker_assignments WHERE process_id = ?', ('$c',)).fetchone()
 print(row[0])")
 check=$(kubectl -n techne exec "$worker" -c worker -- praxis-harness check --config /etc/techne/config/worker.toml 2>&1 || true)
-expect "praxis-harness check in the cluster" ok "$check"
+expect "praxis-harness check in the cluster, playbook included" ok "$check"
+tools() { kubectl -n techne exec -i "$worker" -c worker -- python - "$1" < tests/lib/morphe_tools.py 2>&1 | tail -1; }
+expect "granted: the worker uses a tool of Morphe" '{"status": "PASS", "project": "reference-node"}' "$(tools mcp:morphe/build_parametric_cad)"
+expect "granted for another tool only: refused" capability_not_granted "$(tools mcp:morphe/audit_bom)"
 kubectl -n techne logs -f "$worker" -c worker > "$work/worker.log" 2>&1 & logs=$!
 kubectl -n techne delete pod "$worker" --wait=false
 sleep 8
