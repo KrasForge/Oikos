@@ -26,6 +26,8 @@
   refuses receipts of the old key; keep the old public key in `TRUSTED_KEYS` as long as they should count.
 - **Morphe's callers.** `apis/morphe` holds `MORPHE_MCP_TOKEN_TECHNE` and `MORPHE_TOKEN_PRAXIS`, each of 32
   characters or more. Morphe and Praxis read a changed token without a restart; restart the Techne workers.
+- **Chora's callers.** `apis/chora` holds `CHORA_MCP_TOKEN_TECHNE` and `CHORA_TOKEN_PRAXIS`. Chora and
+  Praxis read a changed token without a restart; restart the Techne workers.
 - **Registry token** (`infra/oikos/ghcr-pull`, `username` and `token`): a classic GitHub token with only
   `read:packages`. Without it the kubelet cannot pull Morphe's private image and Kyverno cannot check its
   signature. It expires: replace it in OpenBao before that.

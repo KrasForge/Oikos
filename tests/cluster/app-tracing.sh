@@ -31,6 +31,7 @@ bao_put apis/modulo "$(jq -n --arg j "$(token)" --arg a "mod_$(token)" --arg e "
 bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
+bao_put apis/chora "{\"CHORA_MCP_TOKEN_TECHNE\": \"$(token)\", \"CHORA_TOKEN_PRAXIS\": \"$(token)\"}"
 bao_put apis/morphe "{\"MORPHE_MCP_TOKEN_TECHNE\": \"$(token)\", \"MORPHE_TOKEN_PRAXIS\": \"$(token)\"}"
 bao_apply
 
