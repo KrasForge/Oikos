@@ -21,6 +21,9 @@
 - **Morphe's receipt key** signs fabrication files and stays with the person who approves them, never in
   the cluster. OpenBao has only the public key (`apis/morphe`, `RECEIPT_PUBLIC_KEY`, PEM). After a
   change, Praxis refuses every file signed with the old key; sign those that still count again.
+- **Chora's receipt key** (`apis/chora`, `RECEIPT_PRIVATE_KEY`) signs what its simulations measured. Make a
+  new one with `chora keygen`, put the printed file in `TRUSTED_KEYS`, and restart Chora. Praxis then
+  refuses receipts of the old key; keep the old public key in `TRUSTED_KEYS` as long as they should count.
 - **Morphe's callers.** `apis/morphe` holds `MORPHE_MCP_TOKEN_TECHNE` and `MORPHE_TOKEN_PRAXIS`, each of 32
   characters or more. Morphe and Praxis read a changed token without a restart; restart the Techne workers.
 - **Registry token** (`infra/oikos/ghcr-pull`, `username` and `token`): a classic GitHub token with only
