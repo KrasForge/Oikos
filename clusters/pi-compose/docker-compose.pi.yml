@@ -1,17 +1,17 @@
 # Minimal Modulo deployment for a Raspberry Pi 5 home server (arm64), #386.
 #
 # Core stack only: Caddy (the single exposed service) → frontend / backend /
-# Keycloak, with Postgres internal to the compose network. No
+# Authelia, with Postgres internal to the compose network. No
 # observability sidecars, no IPFS node, no OPA — the backend runs with the
 # OTel SDK disabled and IPFS integration off. Memory limits total ~3 GB so an
 # 8 GB Pi keeps comfortable headroom.
 #
-# Usage (from deploy/pi/):
+# Usage (from clusters/pi-compose, with Modulo checked out next to Oikos):
 #   cp .env.example .env   # then fill in every value
 #   docker compose -f docker-compose.pi.yml up -d --build
 #
 # All builds and images here are arm64-ready (Temurin, node:alpine, nginx,
-# pgvector pg16, Keycloak 24, Caddy 2).
+# pgvector pg16, Authelia 4, Caddy 2).
 
 name: modulo-pi
 
@@ -22,8 +22,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      # e.g. "modulo.lan:80" (plain HTTP on the LAN/tailnet) or a real domain
-      # for automatic HTTPS. See README for the options.
+      # e.g. "modulo.local" or a real domain, always HTTPS. See README for the options.
       - MODULO_DOMAIN=${MODULO_DOMAIN:?set MODULO_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -32,16 +31,17 @@ services:
     depends_on:
       - frontend
       - backend
-      - keycloak
+      - authelia
     mem_limit: 128m
     restart: unless-stopped
 
   frontend:
     environment:
-      MODULO_OIDC_ISSUER: ${MODULO_URL}/auth/realms/modulo
+      MODULO_OIDC_ISSUER: ${MODULO_URL}/sso
       MODULO_OIDC_CLIENT_ID: modulo-frontend
+      MODULO_OIDC_LOGOUT_URL: ${MODULO_URL}/sso/logout?rd=${MODULO_URL}/
     build:
-      context: ../..
+      context: ${MODULO_CONTEXT:-../../../Modulo}
       dockerfile: frontend/Dockerfile
     mem_limit: 128m
     restart: unless-stopped
@@ -53,7 +53,7 @@ services:
 
   backend:
     build:
-      context: ../../backend
+      context: ${MODULO_CONTEXT:-../../../Modulo}/backend
       dockerfile: Dockerfile
     environment:
       - SPRING_PROFILES_ACTIVE=docker
@@ -67,10 +67,9 @@ services:
       - MODULO_SECURITY_JWT_SECRET=${MODULO_SECURITY_JWT_SECRET:?set MODULO_SECURITY_JWT_SECRET in .env}
       - MODULO_SECURITY_API_KEY=${MODULO_SECURITY_API_KEY:?set MODULO_SECURITY_API_KEY in .env}
       - MODULO_SECURITY_ENCRYPTION_KEY=${MODULO_SECURITY_ENCRYPTION_KEY:?set MODULO_SECURITY_ENCRYPTION_KEY in .env}
-      # Keycloak sits behind Caddy at /auth: JWKS over the internal network,
-      # issuer validated against the browser-facing URL.
-      - MODULO_SECURITY_KEYCLOAK_JWK_SET_URI=http://keycloak:8080/auth/realms/modulo/protocol/openid-connect/certs
-      - MODULO_SECURITY_KEYCLOAK_ISSUER_URI=${MODULO_URL}/auth/realms/modulo
+      # Signing keys over the internal network, issuer as the browser sees it.
+      - MODULO_SECURITY_OIDC_JWK_SET_URI=http://caddy:8081/sso/jwks.json
+      - MODULO_SECURITY_OIDC_ISSUER_URI=${MODULO_URL}/sso
       # No collector / no IPFS node in this stack.
       - OTEL_SDK_DISABLED=true
       - MODULO_INTEGRATIONS_IPFS_ENABLED=false
@@ -84,8 +83,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      keycloak:
-        condition: service_started
     mem_limit: 1536m
     restart: unless-stopped
     healthcheck:
@@ -94,22 +91,34 @@ services:
       timeout: 10s
       retries: 3
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:24.0
-    # start-dev matches the existing stack; production-mode hardening is a
-    # documented follow-up. /auth relative path keeps everything same-origin
-    # behind Caddy; proxy headers make redirects use the public URL.
-    command: ["start-dev", "--import-realm", "--http-relative-path=/auth", "--proxy-headers=xforwarded"]
+  # Sign-in. ../../infrastructure/30-identity-gateway/authelia/init.sh writes the account and the secrets.
+  authelia:
+    image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
     environment:
-      - KEYCLOAK_ADMIN=${KEYCLOAK_ADMIN:?set KEYCLOAK_ADMIN in .env}
-      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
-      - KC_HEALTH_ENABLED=true
-      - JAVA_OPTS_APPEND=-XX:MaxRAMPercentage=60.0
+      PUID: "0" # reads files that only their owner may read
+      PGID: "0"
+      X_AUTHELIA_CONFIG: /settings/configuration.yml
+      X_AUTHELIA_CONFIG_FILTERS: template
+      SIGN_IN_HOST: ${MODULO_DOMAIN:?set MODULO_DOMAIN in .env}
+      AUTHELIA_STORAGE_POSTGRES_ADDRESS: tcp://db:5432
+      AUTHELIA_STORAGE_POSTGRES_DATABASE: authelia
+      AUTHELIA_STORAGE_POSTGRES_USERNAME: authelia
+      AUTHELIA_STORAGE_POSTGRES_PASSWORD: ${AUTHELIA_DB_PASSWORD:?set AUTHELIA_DB_PASSWORD in .env}
     volumes:
-      - ../../keycloak/realm-modulo.json:/opt/keycloak/data/import/realm-modulo.json:ro
-      - ../../keycloak/themes:/opt/keycloak/themes:ro
-    mem_limit: 768m
+      - ../../infrastructure/30-identity-gateway/authelia/configuration.yml:/settings/configuration.yml:ro
+      - ${SIGN_IN_DIR:-./generated/sign-in}/secrets:/secrets:ro
+      - ${SIGN_IN_DIR:-./generated/sign-in}/users:/users:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m # 190 MB in use; every check of a password takes 64 MB more
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9091/sso/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   db:
     image: pgvector/pgvector:pg16 # migration V19 creates the "vector" extension
@@ -117,9 +126,11 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-modulodb}
       - POSTGRES_USER=${POSTGRES_USER:-modulo}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      - AUTHELIA_DB_PASSWORD=${AUTHELIA_DB_PASSWORD:?set AUTHELIA_DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../../database/init/01-init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+      - ../netcup-compose/postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
+      - ${MODULO_CONTEXT:-../../../Modulo}/database/init/01-init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     mem_limit: 512m
     restart: unless-stopped
     healthcheck:

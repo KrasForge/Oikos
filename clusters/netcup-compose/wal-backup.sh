@@ -14,7 +14,7 @@ flock -n 9 || { echo 'Another backup is running; WAL sync will retry next hour.'
 
 # Prune local archived WAL FIRST, before any off-host step, so a transient restic/offsite
 # outage can never stall local pruning and let WAL fill the disk — that cascade filled the
-# 96 GB root disk on 2026-10-04, crash-looped Postgres and broke Keycloak login. We only ever
+# 96 GB root disk on 2026-10-04, crash-looped Postgres and broke sign-in. We only ever
 # drop WAL older than the OLDEST local base backup, so local point-in-time recovery is intact.
 oldest_base_epoch=
 for snapshot in "$backup_root"/20*; do

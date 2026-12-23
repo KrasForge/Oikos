@@ -28,7 +28,7 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
    because Cilium brings policies into force with a delay. Then install `argo-cd` as
    `argocd` into the namespace `argocd`, with the versions and values from
    `infrastructure/00-networking-pki/applications.yaml` and
-   `clusters/prod/argocd-root/platform.yaml`. Then `talosctl health` must pass.
+   `clusters/prod/argocd-root/platform.yaml` and in Authelia's manifest and `keys.Caddyfile`. Then `talosctl health` must pass.
 3. **Storage.** `data_disk` gave the node an encrypted partition for TopoLVM. Create the volume
    group and thin pool on it once; Talos has no shell, so a pod runs its `lvm`:
    ```sh
@@ -68,11 +68,10 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
 7. **Garage keys.** Nothing to do: External Secrets generates them and stores them under
    `infra/oikos`. Copy `infra/oikos/cnpg-encryption` and `infra/oikos/volsync-*` offline: without
    them no backup can be read.
-8. **Keycloak.** The realms `modulo` and `oikos` are imported from
-   `infrastructure/30-identity-gateway/realms.yaml`; the users have to be created. Argo CD admits the
-   realm roles `platform-admin` and `platform-viewer` of `oikos`; until then use its local `admin` account.
+8. **Sign-in.** Authelia starts once its account and secrets are in OpenBao
+   (`infrastructure/30-identity-gateway/authelia/README.md`). Until then use Argo CD's local `admin` account.
 9. **Data.** Restore PostgreSQL and the volumes as `dr-verify` does
    (`infrastructure/60-observability-dr/dr-verify/restore.yaml`), into the application namespaces.
 
 Before step 5, replace `modulo.oikos.example` with the real host name, also in the Argo CD values in
-`clusters/prod/argocd-root/platform.yaml`.
+`clusters/prod/argocd-root/platform.yaml` and in Authelia's manifest and `keys.Caddyfile`.

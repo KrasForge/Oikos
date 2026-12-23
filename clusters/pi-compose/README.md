@@ -1,7 +1,7 @@
 # Modulo on a Raspberry Pi 5 (#386)
 
 The minimal self-hosted deployment: the core stack (backend, frontend,
-Postgres, Keycloak) behind a single Caddy reverse proxy, tuned for an
+Postgres, Authelia) behind a single Caddy reverse proxy, tuned for an
 8 GB Pi 5. No observability sidecars, no IPFS node — everything the workspace,
 audit, and business plugins need, nothing else. All data stays on hardware you
 own.
@@ -24,20 +24,24 @@ sudo usermod -aG docker $USER   # then re-login
 ## Setup
 
 ```sh
-git clone https://github.com/Ikey168/Modulo.git
-cd Modulo/deploy/pi
+git clone https://github.com/KrasForge/Modulo.git
+git clone https://github.com/KrasForge/Oikos.git
+cd Oikos/clusters/pi-compose
 cp .env.example .env
 nano .env        # fill in EVERY value — generation commands are in the file
 ```
 
 Pick how you'll reach the Pi (sets `MODULO_URL` + `MODULO_DOMAIN` in `.env`):
 
-| Access | MODULO_URL | MODULO_DOMAIN | Notes |
-|---|---|---|---|
-| LAN, by IP | `http://192.168.x.x` | `:80` | simplest |
-| LAN, mDNS | `http://modulo.local` | `modulo.local:80` | needs avahi (default on Pi OS) |
-| Tailscale (recommended) | `http://<pi>.<tailnet>.ts.net` | `<pi>.<tailnet>.ts.net:80` | reachable anywhere, nothing exposed to the internet |
-| Public domain | `https://modulo.example.com` | `modulo.example.com` | Caddy fetches Let's Encrypt certs automatically; requires DNS + open 80/443 |
+| Access | MODULO_DOMAIN | Notes |
+|---|---|---|
+| LAN, mDNS | `modulo.local` | needs avahi (default on Pi OS) |
+| Tailscale (recommended) | `<pi>.<tailnet>.ts.net` | reachable anywhere, nothing exposed to the internet |
+| Public domain | `modulo.example.com` | Caddy fetches public certificates automatically; requires DNS + open 80/443 |
+
+`MODULO_URL` is always `https://` and that name, because Authelia refuses plain HTTP. For the first two, Caddy
+signs the certificate itself; [trust it once on every device](../netcup-compose/README.md#certificate-for-a-private-name).
+For a `.ts.net` name add `tls internal` to the site in the `Caddyfile`.
 
 For a smart-contract-audit vault, **Tailscale is the sweet spot**: you get
 access from anywhere without exposing a single port to the internet.
@@ -45,6 +49,7 @@ access from anywhere without exposing a single port to the internet.
 Then:
 
 ```sh
+../../infrastructure/30-identity-gateway/authelia/init.sh generated/sign-in USER EMAIL "FULL NAME"
 docker compose -f docker-compose.pi.yml up -d --build
 ```
 
@@ -54,9 +59,8 @@ seconds; rebuilds after `git pull` only recompile what changed. (Impatient?
 Build on a PC with `docker buildx build --platform linux/arm64` and load the
 images over.)
 
-First login: open `MODULO_URL`. The Keycloak realm (`modulo`) is imported on
-first start; create your user in the Keycloak admin console at
-`MODULO_URL/auth/admin/` with the admin credentials from `.env`.
+First login: open `MODULO_URL` and sign in with the account you gave to `init.sh`. Passwords and
+passkeys: [Sign-in](../netcup-compose/README.md#sign-in), with `-f docker-compose.pi.yml`.
 
 ## What runs where
 
@@ -65,13 +69,13 @@ first start; create your user in the Keycloak admin console at
 | caddy | `caddy:2-alpine` | 128 MB |
 | frontend | nginx serving the Vite build | 128 MB |
 | backend | Spring Boot (Temurin 17) | 1.5 GB |
-| keycloak | `quay.io/keycloak/keycloak:24.0` | 768 MB |
+| authelia | `authelia/authelia:4.39.28` | 512 MB |
 | db | `pgvector/pgvector:pg16` | 512 MB |
 
 Committed total ≈ 3 GB; an 8 GB Pi keeps more than half free for page cache and builds.
-Only Caddy publishes ports (80/443) — Postgres and Keycloak are not
-reachable from the network directly; Keycloak is served through Caddy at
-`/auth`.
+Only Caddy publishes ports (80/443); Postgres and Authelia are not
+reachable from the network directly; Authelia is served through Caddy at
+`/sso`.
 
 ## Backups (do this — GoBD depends on it)
 
@@ -79,9 +83,10 @@ reachable from the network directly; Keycloak is served through Caddy at
 sudo mkdir -p /mnt/backup/modulo     # ideally an external disk mountpoint
 ./backup.sh                          # or: ./backup.sh /path/to/target
 crontab -e                           # add:
-# 15 3 * * * /home/pi/Modulo/deploy/pi/backup.sh >> /var/log/modulo-backup.log 2>&1
+# 15 3 * * * /home/pi/Oikos/clusters/pi-compose/backup.sh >> /var/log/modulo-backup.log 2>&1
 ```
 
+`generated/sign-in` holds the account and secrets of the sign-in: copy it once to a safe place.
 `backup.sh` takes a live `pg_dump`, then prunes files older than `KEEP_DAYS` (default 30). Copy the target dir
 off-site periodically (e.g. `rsync` to a Storage Box or an encrypted USB disk
 you rotate).
@@ -97,8 +102,8 @@ gunzip -c /mnt/backup/modulo/postgres-<stamp>.sql.gz \
 ## Updating
 
 ```sh
-cd ~/Modulo && git pull
-cd deploy/pi && docker compose -f docker-compose.pi.yml up -d --build
+git -C ~/Modulo pull && git -C ~/Oikos pull
+cd ~/Oikos/clusters/pi-compose && docker compose -f docker-compose.pi.yml up -d --build
 ```
 
 `MODULO_URL` is baked into the frontend at build time — if you change it,
@@ -114,9 +119,6 @@ works.
 
 ## Known limits / follow-ups
 
-- Keycloak runs in `start-dev` mode (matches the repo's main compose file).
-  Fine on a LAN/tailnet; before exposing to the public internet, move it to
-  production mode with a database and hostname config.
 - Blueprint webhooks (`/api/public/blueprints/webhook/...`) are only reachable
   from wherever Caddy is reachable — on a tailnet that means your own devices,
   which is usually what you want for a home server.

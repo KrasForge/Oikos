@@ -22,7 +22,7 @@ from . import cluster, proposals
 from .guard import Refused, untrusted
 
 log = logging.getLogger("ops-mcp")
-Namespace = Literal["modulo", "praxis", "techne", "noesis", "metron", "laplace", "argocd", "observability", "keycloak",
+Namespace = Literal["modulo", "praxis", "techne", "noesis", "metron", "laplace", "argocd", "observability", "authelia",
                     "envoy-gateway-system", "cert-manager", "external-secrets", "kyverno", "cnpg-system", "garage", "nats",
                     "keda", "volsync-system", "kube-system"]
 DnsName = Annotated[str, Field(pattern=r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")]

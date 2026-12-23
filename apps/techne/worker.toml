@@ -58,3 +58,23 @@ bearer_env = "METRON_MCP_TOKEN"
 ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
 client_certfile = "/etc/techne/tls/tls.crt"
 client_keyfile = "/etc/techne/tls/tls.key"
+
+# Hardware gates: collisions, stress, ERC/DRC, bill of materials. There while Praxis has work.
+[mcp.morphe]
+transport = "http"
+url = "https://morphe.morphe.svc:8250/mcp"
+bearer_env = "MORPHE_MCP_TOKEN"
+discovery = "live"
+ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
+client_certfile = "/etc/techne/tls/tls.crt"
+client_keyfile = "/etc/techne/tls/tls.key"
+
+# Techne's examples/playbooks/hardware-engineer.md: change parameters until the assembly fits.
+# A process gets it with metadata.harness.playbooks = ["sha256:<this digest>"].
+[playbooks.hardware-engineer]
+path = "/etc/techne/config/hardware-engineer.md"
+sha256 = "0b0544f185f0fcd02988de3276b39f5ffcb59428c2c71ba5aa0c541daff9d10b"
+version = "1"
+
+[routing.hardware-engineer]
+models = ["anthropic/claude-sonnet-5-5"]

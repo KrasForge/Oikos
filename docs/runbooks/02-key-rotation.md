@@ -24,6 +24,11 @@
 - **Chora's receipt key** (`apis/chora`, `RECEIPT_PRIVATE_KEY`) signs what its simulations measured. Make a
   new one with `chora keygen`, put the printed file in `TRUSTED_KEYS`, and restart Chora. Praxis then
   refuses receipts of the old key; keep the old public key in `TRUSTED_KEYS` as long as they should count.
+- **Morphe's callers.** `apis/morphe` holds `MORPHE_MCP_TOKEN_TECHNE` and `MORPHE_TOKEN_PRAXIS`, each of 32
+  characters or more. Morphe and Praxis read a changed token without a restart; restart the Techne workers.
+- **Registry token** (`infra/oikos/ghcr-pull`, `username` and `token`): a classic GitHub token with only
+  `read:packages`. Without it the kubelet cannot pull Morphe's private image and Kyverno cannot check its
+  signature. It expires: replace it in OpenBao before that.
 - **OpenBao access.** The cluster holds no OpenBao credential: External Secrets logs in with a
   ten-minute service account token. After a change of the Kubernetes CA or API address run
   `infrastructure/10-security-policy/openbao/configure.sh` again. To cut the cluster off:

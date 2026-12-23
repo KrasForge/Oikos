@@ -1,34 +1,33 @@
-# Sites on localhost and smaller memory limits (was compose.local-recovery.yml). The netcup
+# Modulo on https://modulo.localhost:8443 (certificate from Caddy's own authority, see README.md) and
+# smaller memory limits (was compose.local-recovery.yml). The netcup
 # server loads it too, under overrides/netcup.yml; a laptop can use it alone.
 services:
   caddy:
     ports: !override
-      - "127.0.0.1:80:80"
+      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8443:443"
     environment:
-      MODULO_SITE: "http://modulo.localhost"
+      MODULO_SITE: "https://modulo.localhost"
+      MODULO_HOST: "modulo.localhost:8443"
       NOESIS_SITE: "http://noesis.localhost"
       PRAXIS_SITE: "http://praxis.localhost"
   db:
     mem_limit: 384m
-  keycloak:
-    mem_limit: 640m
+  authelia:
     environment:
-      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx384m"
-      KC_PROXY_HEADERS: xforwarded
-      KC_HOSTNAME: "http://modulo.localhost:8080"
+      SIGN_IN_HOST: "modulo.localhost:8443"
   backend:
     mem_limit: 512m
     environment:
       JAVA_OPTS: "-XX:+UseContainerSupport -Xms96m -Xmx320m -XX:+UseG1GC -Djava.security.egd=file:/dev/./urandom"
-      MODULO_SECURITY_KEYCLOAK_ISSUER_URI: "http://modulo.localhost:8080/auth/realms/modulo"
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: "http://modulo.localhost:8080/auth/realms/modulo"
+      MODULO_SECURITY_OIDC_ISSUER_URI: "https://modulo.localhost:8443/sso"
   frontend:
     image: modulo-oci-frontend:local-recovery
     build:
       args:
-        VITE_API_URL: "http://modulo.localhost:8080/api"
-        VITE_KEYCLOAK_URL: "http://modulo.localhost:8080/auth"
+        VITE_API_URL: "https://modulo.localhost:8443/api"
     environment:
-      MODULO_OIDC_ISSUER: "http://modulo.localhost:8080/auth/realms/modulo"
+      MODULO_OIDC_ISSUER: "https://modulo.localhost:8443/sso"
+      MODULO_OIDC_LOGOUT_URL: "https://modulo.localhost:8443/sso/logout?rd=https://modulo.localhost:8443/"
   praxis:
     mem_limit: 192m

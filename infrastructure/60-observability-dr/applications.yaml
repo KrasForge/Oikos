@@ -384,20 +384,20 @@ spec:
             reporting_enabled: false
             check_for_updates: false
             check_for_plugin_updates: false
-          # Login through Keycloak's realm "oikos" (infrastructure/30-identity-gateway). The local
-          # administrator from OpenBao has no form; it works over the API when Keycloak is down.
+          # Login through Authelia (infrastructure/30-identity-gateway/authelia). The local
+          # administrator from OpenBao has no form; it works over the API when Authelia is down.
           auth:
             disable_login_form: true
           auth.generic_oauth:
             enabled: true
-            name: Keycloak
+            name: Authelia
             client_id: grafana
-            scopes: openid profile email
+            scopes: openid profile email groups
             use_pkce: true
-            auth_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/auth
-            token_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/token
-            api_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/userinfo
-            signout_redirect_url: https://modulo.oikos.example/auth/realms/oikos/protocol/openid-connect/logout
+            auth_url: https://modulo.oikos.example/sso/api/oidc/authorization
+            token_url: https://modulo.oikos.example/sso/api/oidc/token
+            api_url: https://modulo.oikos.example/sso/api/oidc/userinfo
+            signout_redirect_url: https://modulo.oikos.example/sso/logout
             login_attribute_path: preferred_username
             role_attribute_path: contains(groups[*], 'platform-admin') && 'Admin' || contains(groups[*], 'platform-viewer') && 'Viewer'
             # Without one of the two roles there is no login.

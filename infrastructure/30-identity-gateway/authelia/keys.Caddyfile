@@ -1,0 +1,20 @@
+# Runs next to Authelia. Authelia answers only requests that look like HTTPS under its public name, which
+# Modulo's backend, OPA and k6 cannot imitate. This adds those headers, for the paths they need.
+{
+	admin off
+	persist_config off
+	storage file_system /tmp/caddy
+}
+
+http://:8080 {
+	@internal path /sso/jwks.json /sso/api/oidc/token
+	handle @internal {
+		reverse_proxy 127.0.0.1:9091 {
+			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-Host modulo.oikos.example
+		}
+	}
+	handle {
+		respond 404
+	}
+}

@@ -22,6 +22,9 @@ spec:
       - {apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods]}
   matchImageReferences:
     - glob: ghcr.io/krasforge/*
+  # Morphe's image is private; the signatures of the others can be read without it.
+  credentials:
+    secrets: [ghcr-pull]
   validationConfigurations:
     mutateDigest: false
     verifyDigest: true
