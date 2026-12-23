@@ -90,6 +90,7 @@ MAY_CONNECT = {
     "laplace": {"techne", "praxis", "tailscale"},
     "logos": {"praxis", "techne", "modulo"},
     "audit-core": {"techne", "modulo"},
+    "garden": {"envoy-gateway-system"},
 }
 # Who may reach Modulo's web port: only through the gateway, where OPA decides; the release gate
 # calls the canary directly and Modulo checks its token like any other.
@@ -119,6 +120,8 @@ def network_statements(f, open_):
         ("Logos opens no connection, not even inside the cluster", z3.And(open_, pod(source, {"logos"}))),
         ("audit-core answers on nothing but MCP", z3.And(open_, pod(destination, {"audit-core"}), f.port != 8350)),
         ("audit-core opens no connection, not even inside the cluster", z3.And(open_, pod(source, {"audit-core"}))),
+        ("the public garden answers on nothing but its web port", z3.And(open_, pod(destination, {"garden"}), f.port != 8080)),
+        ("the public garden opens no connection, not even inside the cluster", z3.And(open_, pod(source, {"garden"}))),
     ]
     for app, peers in MAY_CONNECT.items():
         never.append((f"only {', '.join(sorted(peers))} connect to {app}", z3.And(open_, pod(destination, {app}), z3.Not(pod(source, peers)))))
@@ -126,6 +129,7 @@ def network_statements(f, open_):
         never.append((f"{app} reaches the internet only as listed", z3.And(open_, pod(source, {app}), to_world, z3.Not(allowed))))
     possible = [
         ("the gateway reaches Modulo", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"modulo"}), f.port == 8080)),
+        ("the gateway reaches the public garden", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"garden"}), f.port == 8080)),
         ("Techne reaches Praxis", z3.And(open_, pod(source, {"techne"}), pod(destination, {"praxis"}))),
         ("Techne reaches Metron over MCP", z3.And(open_, pod(source, {"techne"}), pod(destination, {"metron"}), f.port == 8150)),
         *[(f"{who} reaches Logos", z3.And(open_, pod(source, {who}), pod(destination, {"logos"}), f.port == 8300)) for who in ("praxis", "techne", "modulo")],

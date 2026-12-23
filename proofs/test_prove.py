@@ -18,6 +18,7 @@ POLICY = "policies/opa/modulo-edge/policy.rego"
 MODULO = "policies/cilium/modulo/policy.yaml"
 LOGOS = "policies/cilium/logos/policy.yaml"
 AUDIT = "policies/cilium/audit-core/policy.yaml"
+GARDEN = "policies/cilium/garden/policy.yaml"
 APP = "apps/modulo/modulo.yaml"
 
 
@@ -56,6 +57,7 @@ class Sabotage(unittest.TestCase):
         rule = "egress:\n  - toEndpoints:\n    - matchLabels:\n        k8s:io.kubernetes.pod.namespace: kube-system\n    toPorts:\n    - ports:\n      - port: '53'\n        protocol: ANY\n"
         self.broken(LOGOS, "egress: []\n", rule, "Logos opens no connection")
         self.broken(AUDIT, "egress: []\n", rule, "audit-core opens no connection")
+        self.broken(GARDEN, "egress: []\n", rule, "the public garden opens no connection")
 
     # The callers' own policies would still close what Logos alone opened to them; the internet has none.
     def test_logos_from_the_internet(self):
