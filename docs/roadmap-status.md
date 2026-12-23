@@ -18,7 +18,7 @@ repository. The last column names the CI job.
 | [009](https://github.com/KrasForge/Oikos/issues/11) signatures, SBOM, Trivy | **proven** with a test identity | the first real publish from `main` | `Admission of signed images`, `supply-trivy` |
 | [010](https://github.com/KrasForge/Oikos/issues/12) sandboxes | **proven** on Talos virtual machines | real hardware | `sandboxes`, `virtualization` |
 | [011](https://github.com/KrasForge/Oikos/issues/13) Garage, CNPG, VolSync | **proven**, encrypted at rest | a target for the off-site copy | `storage` |
-| [012](https://github.com/KrasForge/Oikos/issues/14) Keycloak, Envoy, OPA | **proven**, passkey login included | sign-in to Argo CD and Grafana; public certificate | `edge`, `test-edge` |
+| [012](https://github.com/KrasForge/Oikos/issues/14) Authelia, Envoy, OPA | **proven**, passkey login included | sign-in to Argo CD and Grafana; public certificate | `edge`, `test-edge` |
 | [013](https://github.com/KrasForge/Oikos/issues/15) NATS, KEDA, Kubo | **proven** |  | `messaging` |
 | [014](https://github.com/KrasForge/Oikos/issues/16) Praxis | **proven** | trigger endpoint for NATS events | `app-praxis` |
 | [015](https://github.com/KrasForge/Oikos/issues/17) Noesis | **proven** |  | `app-noesis` |

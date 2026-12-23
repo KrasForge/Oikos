@@ -2,14 +2,14 @@
 set -eu
 
 if [ "$#" -ne 1 ]; then
-  echo "usage: $0 <http(s)://public-host>" >&2
+  echo "usage: $0 <https://public-host[:port]>" >&2
   exit 2
 fi
 
 public_url=${1%/}
 case "$public_url" in
-  http://*|https://*) ;;
-  *) echo "public URL must start with http:// or https://" >&2; exit 2 ;;
+  https://*) ;;
+  *) echo "the public URL must start with https://, sign-in refuses plain HTTP" >&2; exit 2 ;;
 esac
 
 if [ -e .env ]; then
@@ -17,22 +17,18 @@ if [ -e .env ]; then
   exit 1
 fi
 
-case "$public_url" in
-  https://*) modulo_site=${public_url#https://} ;;
-  http://*) modulo_site=$public_url ;;
-esac
+modulo_host=${public_url#https://}
 
 umask 077
 {
-  printf 'MODULO_SITE=%s\n' "$modulo_site"
+  printf 'MODULO_SITE=%s\n' "${modulo_host%:*}"
+  printf 'MODULO_HOST=%s\n' "$modulo_host"
   printf 'MODULO_URL=%s\n' "$public_url"
   printf 'NOESIS_CONTEXT=/srv/noesis\n'
   printf 'POSTGRES_DB=modulodb\n'
   printf 'POSTGRES_USER=modulo\n'
   printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
-  printf 'KEYCLOAK_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)"
-  printf 'KEYCLOAK_ADMIN=admin\n'
-  printf 'KEYCLOAK_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+  printf 'AUTHELIA_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)"
   printf 'MODULO_SECURITY_JWT_SECRET=%s\n' "$(openssl rand -base64 48 | tr -d '\n')"
   printf 'MODULO_SECURITY_API_KEY=mod_%s\n' "$(openssl rand -hex 24)"
   printf 'MODULO_SECURITY_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 16)"

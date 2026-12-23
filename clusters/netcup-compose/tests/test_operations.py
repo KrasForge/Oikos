@@ -30,10 +30,10 @@ class GateTests(unittest.TestCase):
                             return self.respond(503 if failure == 'health' else 200)
                         if self.path == '/runtime-config.js':
                             self.send_response(200); self.end_headers()
-                            self.wfile.write(('window.__MODULO_CONFIG__ = ' + json.dumps({'oidcIssuer': base + '/auth/realms/modulo'}) + ';').encode())
+                            self.wfile.write(('window.__MODULO_CONFIG__ = ' + json.dumps({'oidcIssuer': base + '/sso'}) + ';').encode())
                             return
                         if 'openid-configuration' in self.path:
-                            return self.respond(200, {'issuer': base + '/auth/realms/modulo'})
+                            return self.respond(200, {'issuer': base + '/sso'})
                         if self.path == '/api/notes':
                             return self.respond(200 if self.headers.get('Authorization') or failure == 'public' else 401, [])
                         if state['deleted']: return self.respond(404)

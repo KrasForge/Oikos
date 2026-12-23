@@ -1,0 +1,238 @@
+# Sign-in for Modulo, Argo CD and Grafana: Authelia under /sso on Modulo's host, as on the Compose host.
+# Settings: authelia/configuration.yml. Account and secrets come from OpenBao, see authelia/README.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: authelia
+  labels:
+    oikos.io/public: 'true'
+
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: authelia-db
+  namespace: authelia
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+spec:
+  instances: 1
+  storage:
+    size: 1Gi
+    storageClass: local-nvme
+  bootstrap:
+    initdb:
+      database: authelia
+      owner: authelia
+
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: authelia
+  namespace: authelia
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: authelia
+  # users, session, storage, hmac, jwks, argocd_hash, grafana_hash, modulo_load_test_hash
+  dataFrom:
+  - extract:
+      key: infra/oikos/authelia
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: authelia
+  namespace: authelia
+  annotations:
+    argocd.argoproj.io/sync-wave: '1'
+spec:
+  # Sessions are in memory, so one instance.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: authelia
+  template:
+    metadata:
+      labels:
+        app: authelia
+    spec:
+      automountServiceAccountToken: false
+      # Authelia reads every variable AUTHELIA_*, also those Kubernetes makes for the Service.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: authelia
+        image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286afbe6033afce385302520b0368122d43a6f54
+        ports:
+        - containerPort: 9091
+          name: http
+        env:
+        - name: X_AUTHELIA_CONFIG
+          value: /settings/configuration.yml
+        - name: X_AUTHELIA_CONFIG_FILTERS
+          value: template
+        # Otherwise it writes a file for Docker's health check into the read-only image and stops.
+        - name: AUTHELIA_SERVER_DISABLE_HEALTHCHECK
+          value: 'true'
+        - name: SIGN_IN_HOST
+          value: modulo.oikos.example
+        - name: SIGN_IN_PLATFORM
+          value: 'true'
+        - name: AUTHELIA_STORAGE_POSTGRES_ADDRESS
+          value: tcp://authelia-db-rw:5432
+        - name: AUTHELIA_STORAGE_POSTGRES_DATABASE
+          value: authelia
+        - name: AUTHELIA_STORAGE_POSTGRES_USERNAME
+          value: authelia
+        - name: AUTHELIA_STORAGE_POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: authelia-db-app
+              key: password
+        readinessProbe:
+          httpGet:
+            path: /sso/api/health
+            port: http
+        livenessProbe:
+          httpGet:
+            path: /sso/api/health
+            port: http
+          periodSeconds: 30
+          failureThreshold: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: settings
+          mountPath: /settings
+        - name: secrets
+          mountPath: /secrets
+        - name: users
+          mountPath: /users
+        - name: tmp
+          mountPath: /tmp
+      - name: keys
+        image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+        ports:
+        - containerPort: 8080
+          name: keys
+        readinessProbe:
+          tcpSocket:
+            port: keys
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+            # Not used, but the binary carries it and would not start without.
+            add:
+            - NET_BIND_SERVICE
+        volumeMounts:
+        - name: settings
+          mountPath: /etc/caddy/Caddyfile
+          subPath: keys.Caddyfile
+        - name: tmp
+          mountPath: /tmp
+          subPath: keys
+      volumes:
+      - name: settings
+        configMap:
+          name: authelia-settings
+      - name: secrets
+        secret:
+          secretName: authelia
+          defaultMode: 0440
+      - name: users
+        secret:
+          secretName: authelia
+          defaultMode: 0440
+          items:
+          - key: users
+            path: users.yml
+      - name: tmp
+        emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: authelia
+  namespace: authelia
+spec:
+  selector:
+    app: authelia
+  ports:
+  # For the gateway.
+  - name: http
+    port: 9091
+    targetPort: http
+  # Signing keys and tokens for the cluster (authelia/keys.Caddyfile).
+  - name: keys
+    port: 8080
+    targetPort: keys
+
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: authelia
+  namespace: authelia
+spec:
+  parentRefs:
+  - name: public
+    namespace: envoy-gateway-system
+    sectionName: https
+  hostnames:
+  - modulo.oikos.example
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /sso
+    filters:
+    # The only name it may believe it has, whatever the visitor sends.
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        set:
+        - name: X-Forwarded-Host
+          value: modulo.oikos.example
+        - name: X-Forwarded-Proto
+          value: https
+    backendRefs:
+    - name: authelia
+      port: 9091
