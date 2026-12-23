@@ -67,6 +67,8 @@ spec:
   - server: https://kubernetes.default.svc
     namespace: logos
   - server: https://kubernetes.default.svc
+    namespace: audit-core
+  - server: https://kubernetes.default.svc
     namespace: modulo
   - server: https://kubernetes.default.svc
     namespace: release-gates
