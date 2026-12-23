@@ -68,6 +68,43 @@ spec:
         property: secret_key
 
 ---
+# Reads Metron's published tables and cannot write them (apps/noesis).
+apiVersion: external-secrets.io/v1alpha1
+kind: PushSecret
+metadata:
+  name: garage-lakehouse-reader
+  namespace: garage
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1h
+  updatePolicy: IfNotExists
+  deletionPolicy: None
+  secretStoreRefs:
+  - kind: ClusterSecretStore
+    name: openbao
+  selector:
+    generatorRef:
+      apiVersion: generators.external-secrets.io/v1alpha1
+      kind: Password
+      name: hex
+  template:
+    data:
+      access_key: 'GK{{ substr 0 24 .id }}'
+      secret_key: '{{ .secret }}'
+  data:
+  - match:
+      secretKey: access_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-lakehouse-reader
+        property: access_key
+  - match:
+      secretKey: secret_key
+      remoteRef:
+        remoteKey: infra/oikos/garage-lakehouse-reader
+        property: secret_key
+
+---
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
 metadata:
@@ -441,6 +478,14 @@ spec:
   - secretKey: metron.secret
     remoteRef:
       key: infra/oikos/garage-metron
+      property: secret_key
+  - secretKey: lakehouse-reader.id
+    remoteRef:
+      key: infra/oikos/garage-lakehouse-reader
+      property: access_key
+  - secretKey: lakehouse-reader.secret
+    remoteRef:
+      key: infra/oikos/garage-lakehouse-reader
       property: secret_key
   - secretKey: noesis.id
     remoteRef:
