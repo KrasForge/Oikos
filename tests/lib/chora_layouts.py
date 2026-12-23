@@ -7,7 +7,6 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from tempfile import mkdtemp
 
 from praxis_harness.authority import GrantView
 from praxis_harness.bridge import Bridge, BridgeError
@@ -23,7 +22,7 @@ async def main(granted):
     config = load_config(Path("/etc/techne/config/worker.toml"))
     grants = GrantView.from_json(json.dumps(
         [{"resource": "executor", "actions": ["execute"], "scope": f"mcp:chora/{tool}"} for tool in granted]))
-    bridge = Bridge({c.name: c for c in config.connectors}, grants, Path(mkdtemp()), Fence())
+    bridge = Bridge({c.name: c for c in config.connectors}, grants, Fence())
 
     async def simulate(scene, **edits):
         answer = await bridge.invoke("chora", "simulate_scenario", {"scene": scene, "scenario": "lobby/scenario.json", **edits})
