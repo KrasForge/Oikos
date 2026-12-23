@@ -53,6 +53,51 @@ SQL
 archive_wal
 database_backup ci-1
 
+echo "--- failover"
+# A client that commits one row after another through the Service, and notes each row it was promised.
+kubectl -n modulo apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: {name: client}
+spec:
+  restartPolicy: Never
+  securityContext: {runAsNonRoot: true, runAsUser: 26, runAsGroup: 26, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: client
+      image: $(kubectl -n modulo get cluster modulo-db -o jsonpath='{.spec.imageName}')
+      env:
+        - {name: PGHOST, value: modulo-db-rw}
+        - {name: PGDATABASE, value: modulodb}
+        - {name: PGUSER, valueFrom: {secretKeyRef: {name: modulo-db-app, key: username}}}
+        - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: modulo-db-app, key: password}}}
+        - {name: PGCONNECT_TIMEOUT, value: "2"}
+      command:
+        - bash
+        - -c
+        - |
+          psql -qc 'create table promised (n int primary key)'
+          for ((n = 1; ; n++)); do
+            timeout 3 psql -qc "insert into promised values (\$n)" 2>/dev/null && echo "\$(date +%s%3N) \$n"
+            sleep 0.1
+          done
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+YAML
+kubectl -n modulo wait pod/client --for=condition=Ready --timeout=2m >/dev/null
+sleep 10
+primary=$(kubectl -n modulo get cluster modulo-db -o jsonpath='{.status.currentPrimary}')
+kubectl -n modulo delete pod "$primary" --grace-period=0 --force >/dev/null 2>&1
+sleep 45
+kubectl -n modulo logs client > "$work/promised"
+new=$(kubectl -n modulo get cluster modulo-db -o jsonpath='{.status.currentPrimary}')
+if [[ $new != "$primary" ]]; then ok "$new took over from $primary"; else bad "$primary is still the primary"; fi
+gap=$(awk 'NR > 1 && $1 - last > gap {gap = $1 - last} {last = $1} END {print gap + 0}' "$work/promised")
+if ((gap > 0 && gap < 10000 && $(date +%s%3N) - $(tail -1 "$work/promised" | cut -d' ' -f1) < 10000)); then ok "writes stopped for $gap ms"; else bad "writes stopped for $gap ms, the limit is 10000"; fi
+kubectl -n modulo exec "$new" -c postgres -- psql -U postgres -d modulodb -qAtc 'select n from promised' | sort > "$work/kept"
+lost=$(cut -d' ' -f2 "$work/promised" | sort | comm -23 - "$work/kept" | wc -l)
+if ((lost == 0)); then ok "all $(wc -l < "$work/promised") committed rows are there"; else bad "$lost committed rows are gone"; fi
+kubectl -n modulo delete pod client --grace-period=1 >/dev/null
+kubectl -n modulo wait cluster/modulo-db --for=condition=Ready --timeout=5m
+
 echo "--- what Garage stores"
 # The off-site job's container has both buckets configured, with the encryption key.
 bao kv put secret/infra/oikos/offsite endpoint=http://garage.garage:3900 region=us-east-1 bucket=offsite-test \

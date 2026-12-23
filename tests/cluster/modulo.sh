@@ -85,7 +85,7 @@ expect "stable version, no token" 401 /api/me
 trap 'kill $users 2>/dev/null || true; cleanup' EXIT
 
 bad_release() { # tag, metric that has to fail
-  local tag=$1 metric=$2 since stop
+  local tag=$1 metric=$2 since stop verdict
   since=$(date +%s)
   rollout "$tag"
   if ! wait_for 600 '.status.abort == true'; then bad "release $tag was not aborted"; state | jq .status; analyses; return; fi
@@ -93,8 +93,14 @@ bad_release() { # tag, metric that has to fail
   if [[ $(analyses) =~ $metric=(Failed|Error) ]]; then ok "release $tag aborted by $metric"; else bad "release $tag aborted, but not by $metric"; fi
   awk -v s="$since" '$1 >= s' "$work/traffic" > "$work/before"
   if grep -q "backend $tag" "$work/before"; then ok "release $tag had real traffic before"; else bad "release $tag never had traffic"; fi
-  sleep 3; stop=$(date +%s)
+  for _ in {1..60}; do [[ $(weights) == "modulo-backend=100 modulo-backend-canary=0" ]] && break; sleep 1; done
+  stop=$(date +%s)
   if [[ $(weights) == "modulo-backend=100 modulo-backend-canary=0" ]]; then ok "route is back at 100/0"; else bad "route is at $(weights)"; fi
+  # From the reading that found the violation to the last request the bad release can get.
+  verdict=$(kubectl -n modulo get analysisruns -l "rollouts-pod-template-hash=$(state | jq -r .status.currentPodHash)" -o json |
+    jq --arg m "$metric" '[.items[].status.metricResults[]? | select(.name == $m) | .measurements[]? | select(.phase == "Failed" or .phase == "Error") | .finishedAt | fromdate] | max // 0')
+  if ((verdict > 0 && stop - verdict <= 60)); then ok "release $tag rolled back $((stop - verdict)) s after the verdict"; else bad "rollback of $tag took $((stop - verdict)) s after the verdict"; fi
+  sleep 3; stop=$(date +%s)
   sleep 15
   awk -v s="$stop" '$1 > s' "$work/traffic" > "$work/after"
   if [[ $(wc -l < "$work/after") -gt 20 ]] && ! grep -qv '200 backend good$' "$work/after"; then ok "after the abort every answer is a 200 from the stable version ($(wc -l < "$work/after") requests)"

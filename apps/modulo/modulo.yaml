@@ -172,6 +172,12 @@ spec:
     size: 50Gi
     storageClass: local-nvme
   postgresql:
+    # A commit waits for the second instance, so a failover loses nothing. Without a second instance
+    # writes go on.
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: preferred
     parameters:
       max_connections: '200'
   bootstrap:

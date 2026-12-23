@@ -112,5 +112,11 @@ done
 for account in alloy grafana victoria-metrics-alert; do
   if kubectl auth can-i get secrets -A --as="system:serviceaccount:observability:$account" -q; then bad "$account reads every Secret"; else ok "$account cannot read Secrets"; fi
 done
+# The plan's budget for the whole stack, measured by the kubelet after all of the above went through it.
+used=$(kubectl get --raw "/api/v1/nodes/observability-control-plane/proxy/stats/summary" |
+  jq '[.pods[] | select(.podRef.namespace == "observability") | {name: .podRef.name, mib: ((.memory.workingSetBytes // 0) / 1048576 | floor)}]')
+jq -r 'sort_by(-.mib)[] | "     \(.mib) MiB \(.name)"' <<<"$used"
+total=$(jq 'map(.mib) | add' <<<"$used")
+if ((total > 100 && total < 2560)); then ok "the observability stack uses $total MiB, below 2560"; else bad "the observability stack uses $total MiB, the budget is 2560"; fi
 if ((fail)); then trap - ERR; kubectl get pods -A; kubectl -n observability logs alloy-0 -c alloy | grep -vE 'node evaluation|graph evaluation' | tail -40; fi
 finish
