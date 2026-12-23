@@ -18,6 +18,7 @@ tokens() {
   bao_put apis/noesis "{\"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\", \"MODULO_NOESIS_TOKEN\": \"nn_$(token)\"}"
   bao_put apis/chora "{\"CHORA_TOKEN_PRAXIS\": \"$(token)\"}"
   bao_put apis/morphe "{\"MORPHE_TOKEN_PRAXIS\": \"$(token)\"}"
+  bao_put apis/logos "{\"LOGOS_MCP_TOKEN_PRAXIS\": \"$(token)\"}"
   bao_apply
 }
 tokens

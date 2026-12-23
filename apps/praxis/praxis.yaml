@@ -37,6 +37,7 @@ spec:
         dispatch-token: '{{ .dispatch }}'
         noesis-token: '{{ .noesis }}'
         morphe-token: '{{ .morphe }}'
+        logos-token: '{{ .logos }}'
         chora-token: '{{ .chora }}'
   data:
   - secretKey: modulo
@@ -67,6 +68,10 @@ spec:
     remoteRef:
       key: apis/morphe
       property: MORPHE_TOKEN_PRAXIS
+  - secretKey: logos
+    remoteRef:
+      key: apis/logos
+      property: LOGOS_MCP_TOKEN_PRAXIS
   - secretKey: chora
     remoteRef:
       key: apis/chora
@@ -241,6 +246,8 @@ spec:
             path: noesis-token
           - key: morphe-token
             path: morphe-token
+          - key: logos-token
+            path: logos-token
           - key: chora-token
             path: chora-token
       - name: reload

@@ -31,7 +31,7 @@ bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
 bao_put apis/noesis "{\"NOESIS_MCP_TOKEN_TECHNE\": \"$(token)\", \"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\", \"MODULO_NOESIS_TOKEN\": \"nn_$(token)\"}"
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
-bao_put apis/logos "{\"LOGOS_MCP_TOKEN_TECHNE\": \"$(token)\"}"
+bao_put apis/logos "{\"LOGOS_MCP_TOKEN_TECHNE\": \"$(token)\", \"LOGOS_MCP_TOKEN_PRAXIS\": \"$(token)\"}"
 bao_put apis/morphe "{\"MORPHE_MCP_TOKEN_TECHNE\": \"$(token)\", \"MORPHE_TOKEN_PRAXIS\": \"$(token)\"}"
 bao_put apis/chora "$(jq -n --arg t "$(token)" --arg p "$(token)" --rawfile k "$work/chora.pem" --arg j "$(jq -c . "$work/trusted.json")" \
   '{CHORA_MCP_TOKEN_TECHNE: $t, CHORA_TOKEN_PRAXIS: $p, RECEIPT_PRIVATE_KEY: $k, TRUSTED_KEYS: $j}')"
