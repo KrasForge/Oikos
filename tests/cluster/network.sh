@@ -122,7 +122,7 @@ denied "chora to the name server" chora "$(kubectl -n kube-system get pods -l k8
 denied "laplace to the internet" laplace 1.1.1.1:443 --to-ip 1.1.1.1
 allowed "listed flow (techne to praxis:8443)" techne "$(ip praxis):8443"
 allowed "listed flow (praxis to its own namespace)" praxis "$(ip praxis):8443"
-allowed "listed name (techne to api.anthropic.com)" techne api.anthropic.com:443
+allowed "listed name (techne to generativelanguage.googleapis.com)" techne generativelanguage.googleapis.com:443
 
 # The first seconds of a pod: it tries a forbidden address from its first instruction on.
 early() { # source namespace, address, number of pods; prints how many got through

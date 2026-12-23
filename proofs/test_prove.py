@@ -114,7 +114,7 @@ class Sabotage(unittest.TestCase):
         self.broken(MODULO, "endpointSelector: {}", "endpointSelector:\n    matchLabels:\n      app: modulo-backend", "connect to modulo")
 
     def test_techne_reaches_the_internet(self):
-        self.broken("policies/cilium/techne/policy.yaml", "matchName: api.anthropic.com", "matchName: example.com", "techne reaches the internet")
+        self.broken("policies/cilium/techne/policy.yaml", "matchName: generativelanguage.googleapis.com", "matchName: example.com", "techne reaches the internet")
 
     def test_noesis_without_tls(self):
         # Opening it for Praxis or Techne would not do: their own egress rules still refuse 8000.

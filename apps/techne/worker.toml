@@ -12,7 +12,7 @@ heartbeat_seconds = 5
 lease_seconds = 30
 # Together with the 15 s to pause a longer run, inside terminationGracePeriodSeconds: 120.
 drain_seconds = 90
-default_model = "anthropic/claude-sonnet-5-5"
+default_model = "gemini/gemini-4-neon"
 
 [server]
 host = "0.0.0.0"
@@ -21,9 +21,10 @@ tls_certfile = "/etc/techne/tls/tls.crt"
 tls_keyfile = "/etc/techne/tls/tls.key"
 tls_client_ca = "/etc/techne/ca/oikos-internal-ca.pem"
 
-[providers.anthropic]
-kind = "anthropic"
-api_key_env = "ANTHROPIC_API_KEY"
+[providers.gemini]
+kind = "gemini"
+api_key_env = "GEMINI_API_KEY"
+max_tokens = 32768                  # thinking counts too: the default of 4096 would cut answers off
 
 # MCP servers of the suite. A process reaches a tool only with a Praxis grant for it.
 [mcp.noesis]
@@ -96,7 +97,7 @@ sha256 = "0b0544f185f0fcd02988de3276b39f5ffcb59428c2c71ba5aa0c541daff9d10b"
 version = "1"
 
 [routing.hardware-engineer]
-models = ["anthropic/claude-sonnet-5-5"]
+models = ["gemini/gemini-4-neon"]
 
 # Techne's examples/playbooks/spatial-engineer.md: move obstacles until a layout passes.
 [playbooks.spatial-engineer]
@@ -105,4 +106,4 @@ sha256 = "4ce571430716dd62ccda0d1654609961050cee65a9872257e6b7e358fc6658df"
 version = "3"
 
 [routing.spatial-engineer]
-models = ["anthropic/claude-sonnet-5-5"]
+models = ["gemini/gemini-4-neon"]
