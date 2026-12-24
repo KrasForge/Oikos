@@ -142,8 +142,8 @@ app=victoria-metrics-alert yq 'select(.metadata.name == strenv(app))' infrastruc
 yq .spec.source.helm.valuesObject "$work/alert.yaml" > "$work/alert.values.yaml"
 helm template victoria-metrics-alert "$(yq .spec.source.chart "$work/alert.yaml")" --repo "$(yq .spec.source.repoURL "$work/alert.yaml")" \
   --version "$(yq .spec.source.targetRevision "$work/alert.yaml")" --namespace observability -f "$work/alert.values.yaml" |
-  yq 'select(.metadata.name | test("^alertmanager"))' | kubectl -n observability apply -f - >/dev/null
-kubectl -n observability rollout status deployment/alertmanager --timeout=180s
+  yq 'select((.metadata.name | test("^alertmanager")) or .kind == "ServiceAccount")' | kubectl -n observability apply -f - >/dev/null
+kubectl -n observability rollout status deployment/alertmanager --timeout=180s || { state_of observability; exit 1; }
 kubectl -n observability port-forward svc/alertmanager 9093:9093 >/dev/null 2>&1 &
 restore_alert() { # when it ends
   yq -o json '.. | select(has("alert")) | select(.alert == "OikosDrVerificationFailed")' infrastructure/60-observability-dr/dr-verify/alerts.yml |
