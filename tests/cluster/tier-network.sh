@@ -8,7 +8,7 @@ oikosctl up step-ca praxis >/dev/null 2>&1
 ok "step-ca and Praxis are healthy"
 network() { echo "${OIKOS_COMPOSE_PROJECT}_$1"; }
 alpine=$(tier_image ALPINE)
-oikosctl compose create caddy egress-proxy >/dev/null 2>&1 # and with them the other networks
+oikosctl compose create caddy egress-proxy model-proxy >/dev/null 2>&1 # and with them the other networks
 
 # Everything a program may try, in parallel. With NET_RAW, which no engine has. Prints what got out.
 cat > "$work/escape.sh" <<'SH'
@@ -35,20 +35,24 @@ for way in tcp4 icmp4 udp_dns own_dns_real tunnel "host_$gateway"; do
   if grep -qw "$way" <<<"$open"; then ok "control: $way works on an ordinary network"; else echo "note $way does not work here even without containment"; fi
 done
 grep -qw tcp4 <<<"$open" || bad "the control has no Internet, so nothing below is proven"
-for zone in oikos_mesh oikos_ingress oikos_egress_fetch; do escape "$(network $zone)" > "$work/$zone" & done
+for zone in oikos_mesh oikos_ingress oikos_egress_fetch oikos_egress_models; do escape "$(network $zone)" > "$work/$zone" & done
 escape none > "$work/none" & wait
-for zone in oikos_mesh oikos_ingress oikos_egress_fetch none; do expect "nothing gets out of $zone" "" "$(<"$work/$zone")"; done
+for zone in oikos_mesh oikos_ingress oikos_egress_fetch oikos_egress_models none; do expect "nothing gets out of $zone" "" "$(<"$work/$zone")"; done
 expect "the jail has only loopback" lo "$(oikosctl compose run --rm -T jail ls /sys/class/net 2>/dev/null)"
 expect "the jail's root is read-only" refused "$(oikosctl compose run --rm -T jail sh -c 'touch /x 2>/dev/null && echo written || echo refused' 2>/dev/null)"
 
 # The proxy.
-oikosctl compose up -d egress-proxy >/dev/null 2>&1
+oikosctl compose up -d egress-proxy model-proxy >/dev/null 2>&1
 fetcher() { docker run --rm --network "$(network oikos_egress_fetch)" --entrypoint curl "$(tier_image STEP_CA)" -s -o /dev/null -w '%{http_connect} %{http_code}' --max-time 15 --retry 3 --retry-connrefused -x http://egress-proxy:3128 "$@" || true; }
 expect "a name on the list" "200 200" "$(fetcher https://pypi.org/simple/pip/)"
 expect "a name that is not on it" "403 000" "$(fetcher https://example.com/)"
 expect "an address instead of a name" "403 000" "$(fetcher https://1.1.1.1/)"
 expect "a listed name on another port" "403 000" "$(fetcher -p http://pypi.org:80/)"
 expect "without CONNECT" "000 403" "$(fetcher http://pypi.org/)"
+expect "a fetch cannot reach the model provider" "403 000" "$(fetcher https://generativelanguage.googleapis.com/)"
+techne() { docker run --rm --network "$(network oikos_egress_models)" --entrypoint curl "$(tier_image STEP_CA)" -s -o /dev/null -w '%{http_connect}' --max-time 15 --retry 3 --retry-connrefused -x http://model-proxy:3128 "$@" || true; }
+expect "Techne reaches the model provider" 200 "$(techne https://generativelanguage.googleapis.com/)"
+expect "Techne cannot reach a name of a fetch" 403 "$(techne https://pypi.org/simple/pip/)"
 expect "Praxis through the proxy" "403 000" "$(fetcher https://praxis.praxis.svc:8443/)"
 
 # Mutual TLS. Praxis answers 401 to a good certificate without a token; to all others there is no HTTP.

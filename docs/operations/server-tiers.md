@@ -38,8 +38,9 @@ All limits are in `profiles/.env.*`. `oikosctl profile-check` says what fits thi
   keep the names, ports, certificates and configuration they have in the cluster.
 - Control-plane containers are in `oikos-control.slice` and are the last the kernel kills. Engines are in `oikos-workers.slice`.
   Every container has a hard memory limit without swap, so a runaway task dies alone.
-- `oikos_mesh`, `oikos_ingress` and `oikos_egress_fetch` have no way out, not even to the host. A fetch reaches only the names in
-  `security/egress_proxy/allowlist.txt`, through a proxy. The jail and Laplace have no network at all.
+- `oikos_mesh`, `oikos_ingress`, `oikos_egress_fetch` and `oikos_egress_models` have no way out, not even to the host. A fetch
+  reaches only the names in `security/egress_proxy/allowlist.txt`, through a proxy. Techne reaches only its model provider
+  (`security/egress_proxy/models.txt`), through a second proxy. The jail and Laplace have no network at all.
 - step-ca issues certificates for 72 hours and renews them when a third of the time is left (`security/pki/agent.sh`).
 - All secrets are in one SOPS file, `vault/pki/secrets.sops.json`. `oikosctl unseal` opens it into memory.
 

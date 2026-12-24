@@ -89,7 +89,8 @@ class ComposeFiles(unittest.TestCase):
     def test_only_two_networks_have_a_way_out(self):
         networks = yaml.load((ROOT / "compose/docker-compose.base.yml").read_text(), Loader)["networks"]
         self.assertEqual({n for n, v in networks.items() if not v.get("internal")}, {"oikos_edge", "oikos_uplink"})
-        for network, members in (("oikos_edge", {"caddy"}), ("oikos_uplink", {"egress-proxy"}), ("oikos_egress_fetch", {"egress-proxy", "fetch"})):
+        for network, members in (("oikos_edge", {"caddy"}), ("oikos_uplink", {"egress-proxy", "model-proxy"}),
+                                 ("oikos_egress_fetch", {"egress-proxy", "fetch"}), ("oikos_egress_models", {"model-proxy", "techne"})):
             self.assertEqual({n for n, s in self.base.items() if network in s.get("networks", ())}, members, network)
         self.assertEqual({n for n, s in self.base.items() if s.get("ports")}, {"caddy"})
         self.assertEqual({n for n, s in self.base.items() if s.get("network_mode") == "none"}, {"jail", "laplace", "praxis-reload"})
@@ -151,6 +152,15 @@ class Allowlist(unittest.TestCase):
 
     def test_the_real_list(self):
         compose.egress_config((ROOT / "security/egress_proxy/allowlist.txt").read_text())
+
+    def test_a_fetch_and_techne_share_no_name(self):
+        lists = []
+        for name in ("allowlist", "models"):
+            config = compose.egress_config((ROOT / f"security/egress_proxy/{name}.txt").read_text())
+            route = config["static_resources"]["listeners"][0]["filter_chains"][0]["filters"][0]["typed_config"]["route_config"]
+            lists.append(set(route["virtual_hosts"][0]["domains"]))
+        self.assertEqual(lists[1], {"generativelanguage.googleapis.com:443"})
+        self.assertFalse(lists[0] & lists[1])
 
 
 class Slots(unittest.TestCase):

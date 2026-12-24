@@ -322,6 +322,9 @@ services:
     command: [praxis-harness, serve, --config, /etc/techne/config/worker.toml]
     environment:
       POD_NAME: techne-worker-0
+      # Only for the model provider; the engines are on the mesh.
+      HTTPS_PROXY: http://model-proxy:3128
+      NO_PROXY: .svc
     env_file: [{path: "${OIKOS_RUN}/secrets/techne.env", format: raw}]
     volumes:
       - ${OIKOS_RUN}/secrets/techne:/etc/techne/config:ro
@@ -337,11 +340,13 @@ services:
       - systempaths=unconfined
     depends_on:
       praxis: {condition: service_healthy}
+      model-proxy: {condition: service_started}
     stop_grace_period: 120s
     mem_limit: ${TECHNE_MEM_MB:?}m
     memswap_limit: ${TECHNE_MEM_MB}m
     networks:
       oikos_mesh: {aliases: [techne-worker-0.techne-worker.techne.svc]}
+      oikos_egress_models: {}
 
   # ---- Heavy workers: one task, one slot --------------------------------------------------------------
   metron:
@@ -496,6 +501,17 @@ services:
     memswap_limit: ${EGRESS_PROXY_MEM_MB}m
     networks: [oikos_egress_fetch, oikos_uplink]
 
+  # Techne's way to its model provider: only the names in security/egress_proxy/models.txt, only port 443.
+  model-proxy:
+    <<: *engine
+    image: ${ENVOY_IMAGE}
+    command: [-c, /etc/envoy/models.json, --concurrency, "1", --log-level, warning]
+    volumes: ["${OIKOS_RUN}/egress:/etc/envoy:ro"]
+    tmpfs: [/tmp]
+    mem_limit: ${MODEL_PROXY_MEM_MB:?}m
+    memswap_limit: ${MODEL_PROXY_MEM_MB}m
+    networks: [oikos_egress_models, oikos_uplink]
+
   # An acquisition step (`r1_acquire`): sees the proxy and nothing else. Not on the mesh.
   fetch:
     <<: *heavy-worker
@@ -525,7 +541,7 @@ services:
 # host. Docker 28 or later.
 networks:
   oikos_edge: {}   # Caddy's published ports, nothing else
-  oikos_uplink: {} # the proxy's way out, nothing else
+  oikos_uplink: {} # the way out of the two proxies, nothing else
   oikos_ingress: &closed
     internal: true
     driver_opts:
@@ -533,3 +549,4 @@ networks:
       com.docker.network.bridge.gateway_mode_ipv6: isolated
   oikos_mesh: *closed
   oikos_egress_fetch: *closed
+  oikos_egress_models: *closed
