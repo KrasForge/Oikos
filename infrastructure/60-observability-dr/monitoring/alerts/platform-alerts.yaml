@@ -1,4 +1,5 @@
-# Alerts about the telemetry itself and about Praxis, the application every agent run goes through.
+# Alerts about the telemetry itself, about Praxis, the application every agent run goes through, and about
+# Laplace's nightly sweep.
 groups:
 - name: platform
   rules:
@@ -28,3 +29,17 @@ groups:
     annotations:
       summary: Praxis work waits and no worker takes it
       description: Remote processes have been queued for 15 minutes while no Techne worker ran anything.
+  # Laplace's nightly sweep sends two samples when it ends (apps/laplace/sweep.py), so look back a day.
+  - alert: LaplaceSweepFailed
+    expr: last_over_time(laplace_sweep_status[26h]) > 0
+    labels: {severity: warning}
+    annotations:
+      summary: Laplace's nightly sweep failed
+      description: "Status {{ $value }}. 1: a fault schedule broke a rule, and the recording is in the bucket laplace-failures. Any other: the sweep itself failed. The log of the last laplace-sweep job (namespace laplace) says more."
+  - alert: LaplaceSweepMissing
+    expr: absent_over_time(laplace_sweep_finished_timestamp_seconds[26h])
+    for: 1h
+    labels: {severity: warning}
+    annotations:
+      summary: Laplace's nightly sweep did not run to its end
+      description: No laplace-sweep job (namespace laplace) has reported its end for 26 hours.

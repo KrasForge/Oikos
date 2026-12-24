@@ -6,6 +6,7 @@ import glob
 import json
 import os
 import ssl
+import subprocess
 import sys
 import time
 import urllib.error
@@ -88,6 +89,9 @@ def podlogs(secret):
 
 
 def alerts():
+    """Rules are evaluated and fire, also for a failed sweep, reported by the committed script."""
+    failed = subprocess.run([sys.executable, f"{ROOT}/apps/laplace/sweep.py", "false"], env={**os.environ, "OTEL_EXPORTER_OTLP_ENDPOINT": ALLOY})
+    assert failed.returncode == 1, failed
     groups = until("rules in vmalert", lambda: json.loads(otlp.http(f"{VMALERT}/api/v1/rules"))["data"]["groups"])
     names = {group["name"] for group in groups}
     expected = {"platform", "workflow-health", "authorization_audit.rules", "oikos-dr"}
@@ -97,8 +101,8 @@ def alerts():
 
     def firing():
         return {alert["labels"]["alertname"] for alert in json.loads(otlp.http(f"{ALERTMANAGER}/api/v2/alerts"))}
-    until("alerts in Alertmanager", lambda: {"OikosWatchdog", "WorkflowDeadLetters"} <= firing())
-    print("ok   rules of every labelled ConfigMap evaluated; WorkflowDeadLetters and OikosWatchdog reached Alertmanager:", sorted(firing()))
+    until("alerts in Alertmanager", lambda: {"OikosWatchdog", "WorkflowDeadLetters", "LaplaceSweepFailed"} <= firing())
+    print("ok   rules of every labelled ConfigMap evaluated; WorkflowDeadLetters, LaplaceSweepFailed and OikosWatchdog reached Alertmanager:", sorted(firing()))
 
 
 def grafana(path, body=None):
