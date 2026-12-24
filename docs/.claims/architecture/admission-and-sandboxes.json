@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3e0f3bf12485570e7ff270edabf9e4fec1eee89ec2f15790159d3765730f1be9",
+  "claims": [
+    {
+      "id": "claim_792bd16edc584a71ad9ed6842f6261ee",
+      "statement": "Suite images are admitted only with a keyless signature and signed CycloneDX SBOM from publish-image.yml on Oikos' main branch.",
+      "evidence": [
+        {
+          "resource": "repo://policies/kyverno/policies/verify-images.yaml#L1-L5",
+          "version": "repo-lines-v1:sha256:2b0c479efc2b2278b4778d77ed8e04e47f8e81c48381dc4b4c24468de871f61e:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODBmYmRjZDE2NGMwYzk1Y2FmOWNhZTcyMDAwMTZkY2Y5OWVlYjg2MmZjM2NhYmQzNWMwMTk1NDU3MjdmM2Y2MiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGI0NDgxOTc0NWI5NzZiMjhlYTQ3ZGViODg3NmZiMTg5NTY4NGE3YTQzNjFiMDFkNzk3MjMxZjY2YmNjNjQ1ZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWQwYTk1NDU0N2ZiMGQyYjBlNjFlMGEyOTg5YTNmNmQyMzg1ZjU5NmUxMjc5NTk2MGVkODBlZWI1MGEwZGU4NiJ9"
+        },
+        {
+          "resource": "repo://policies/kyverno/policies/verify-images.yaml#L32-L55",
+          "version": "repo-lines-v1:sha256:0f65ee69a86fc5dd127c51983a2386e00983b650a0e9db3955c4b4741464dd85:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3ZDJhZDA3MjBhNzVlY2I3Y2RmMjBjMWZkOTAzYjQ4YTc1NTJkNjkyZGJiYmFkMTc5ZDBlNDQ5Y2I0MDk5NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4M2NmNWEyMDAzYmYzYzlmN2QxYjFjYzc1ODg4MmM0Y2FmYjc2MjgwYzFiNWM1ZTZlMmRkY2ZlMTkwMjNkYzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIxMTNhNGM2OTllNjlmM2U0M2E3MGU4YjY1YmYxMTU0ZTI5MjMxYWE0Mzg0N2FiNjViYzYwYmZkOWFlYzk3ZGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ddfca899c5d0419a8cb0f436f299779d",
+      "statement": "The signing certificate names the reusable workflow and not its caller, so the conditions on the publish job are part of the trust.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/publish-image.yml#L11-L12",
+          "version": "repo-lines-v1:sha256:ef73e7fd13ee6476c4399d4919483d48a1fa2673a9a0d28e4f60deb278c4578c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjY3MDU1Y2E5MTc0Mzc2MzhkNjAxMTAwMjllZTI1YWY5YzhkMWM2ODZjMjA1MDAyMjAyOThlNWNiOTc4OWU4OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQyMTUyYTNlOWM4MmVjZWNmMmQyNmIyMmQwNDE4MzhlYzQzODAzMmY0ZTM1YjdiYjA0YmQ1MzQ5YTZiNDQyNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjg3NWE4MjU0Yjc3NmI1NjVjOGZlZWYzODVkYmE1NTc3NWU2MTkzMmYzMzU1MWNhNWUxZjQ1NzZhNTRjM2UwMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGZlNTcwMjA0YWFlZDJlYzEwNGRlYzNkMjM3ZDY4NWE4MDZjMDRjYTFjM2QzNTc4ZGY0YWE5OGU4OWQ1OTBhMyJ9"
+        },
+        {
+          "resource": "repo://.github/workflows/publish-image.yml#L55-L59",
+          "version": "repo-lines-v1:sha256:875f4b5ca6f0fe7f6d45080a2b45c3f30c0070311812922e2dd2159e8eb3a098:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTgyNTRjOTE2YTQ0ODEyM2UyZDNkOTVlYmFhMmU0YjFkYjBmYTdiNTQzZTEyYzNlMWIxMWNmMzYyMTZmMjAwYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI0MGIxZDI4ODRiNzA5ZTQwN2E5ZWE2YzQ4NDYxNGEwYzVhYTliNTZiNTcxNzMwY2FhNzhhZDlhZTFjODIxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzBhOWY1ZWFhN2ZhMTBlM2VjMDJiZDM0NjI1M2ZkMDI3ZTg2ZDVlOTVmZGE1OTVjNDlkYTVhMDMxYWY4NGQ1YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmRiMjY3NjBmMzRiM2Y0YzgxNDNiNGM3ZDRjYjQ1MzUwZDA1MTIyNzE4MjJkYmQ1MTA4ZGMyYWJmNzZhNjQ5OCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_da85c85f5eed406fbff8781abce80b1c",
+      "statement": "Workloads labelled oikos.io/single-writer may have at most one replica, and Deployments among them must use the Recreate strategy.",
+      "evidence": [
+        {
+          "resource": "repo://policies/kyverno/policies/enforce-rwo-single-writer.yaml#L1-L22",
+          "version": "repo-lines-v1:sha256:09f8444d9c7d0bae28a10f2f562b0dbf39635f19435993932fd6b72fcd50252a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMDdkMzZlNGRiNzY1YWQ1ZjRhNjhhMjkzNDMxMDBjMjVlZGU0YTRiYjA2NWY2YTZiM2UxZjNiZTRhNDU2NGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTVlZWEzZGIzNmE5ODNjZWE1NjRjM2QzYjM5YzBkZWIxYzM0MjczZjZjMjdkZmJlMTVhNDE1MWE3Mzk0MmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9df674538aeb4c31afc2f56f4c17f469",
+      "statement": "Pods labelled for Bubblewrap sandboxes are refused unless hostUsers is false.",
+      "evidence": [
+        {
+          "resource": "repo://policies/kyverno/policies/require-user-namespaces.yaml#L14-L20",
+          "version": "repo-lines-v1:sha256:aa5b03199680c22c08bb916c1b7945fc40687138dda29df5fd1da0e534c65e93:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2JlYzVjYTgyNzA4ODQ0NWFlYWViNGI1Y2EzZmMzNzAxNWJkMGY0OTZlZGJlM2EyYmY2NWM4MjA0ODVhMDllYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmE4M2ZmOGViMGNkMzgyZTc2ZGVhNzkzYWE5M2FlZTBjYzU0Zjk3MjYwNTBkNDhhYmMyZjY3ZDE4NWQ2NDdkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmYxZDVjYTA5MDUyMzNkZjlmM2M1YTE2YTBhNWI5ZTg2MmJhZjQ5MTE4OTVjZWEwMDcyMDk4NTQxMGNjMjk1ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b42f61bf6ae24fa0bf00c41ede0d9f40",
+      "statement": "Third-party Modulo plugins are meant to run in Cloud Hypervisor micro-VMs through the kata-clh runtime class on nodes with KVM.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/10-security-policy/runtime-and-secrets.yaml#L1-L15",
+          "version": "repo-lines-v1:sha256:9a7d26fbc7b5bb696fe6c93ee7b10bace62fb86100b2b35772090daf2b1e2fbb:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlMjRiNTdiMWI1ZmRjYjM0YzYwYjA4ZTQ0MmE4ZmM3MTY1YmFmYmEzZjY0MmVkYTI1MjhhODI3M2ZhOWI2NmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI4MDQ1MmM2MWE2ZmY2ZDQyODVhNGM0YmNjMDY0ZGJkOWI5MTI4ZTcyZTU3OTQzNWQwN2NmNWJhMmY0Yzg3ODAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4MmIyZTIxNDViMzJlZGU0OTIyMzQ0MjY3ZjE3NWQ3ZWRiYTNkMmIwNzc1ZGYxNDY3NjJkNjY0ZDc0ODA1YzUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:06:01.567Z"
+  }
+}

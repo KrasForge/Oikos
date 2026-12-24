@@ -1,0 +1,535 @@
+# The suite on one machine: one definition for every tier. `ops/oikosctl up` adds the profile's limits
+# (profiles/.env.*), the images and docker-compose.<profile>.yml.
+#
+# The engines use the names, ports, certificates and configuration they have in the cluster (apps/), so a
+# playbook cannot tell the tiers apart. A service with `profiles: [solver]` starts only for one task, behind
+# a heavy slot: `oikosctl heavy run logos`.
+name: oikos
+
+x-control-plane: &control-plane
+  restart: unless-stopped
+  cgroup_parent: oikos-control.slice
+  oom_score_adj: -500
+  pids_limit: 512
+  security_opt: [no-new-privileges:true]
+  logging: &logging {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+
+x-engine: &engine
+  restart: unless-stopped
+  cgroup_parent: oikos-workers.slice
+  oom_score_adj: 200
+  pids_limit: 512
+  read_only: true
+  tmpfs: ["/tmp:size=512m,nosuid,nodev,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: *logging
+
+x-heavy-worker: &heavy-worker
+  restart: "no"
+  cgroup_parent: oikos-workers.slice
+  oom_score_adj: 500
+  pids_limit: 1024
+  read_only: true
+  tmpfs: ["/tmp:size=512m,noexec,nosuid,nodev,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: *logging
+  profiles: [solver]
+
+services:
+  # ---- Control plane --------------------------------------------------------------------------------
+  caddy:
+    <<: *control-plane
+    image: ${CADDY_IMAGE:?use ops/oikosctl}
+    ports:
+      - "${OIKOS_BIND:-127.0.0.1}:${OIKOS_HTTPS_PORT:-443}:443"
+      - "${OIKOS_BIND:-127.0.0.1}:${OIKOS_BREAK_GLASS_PORT:-8444}:8444"
+    environment:
+      OIKOS_HOST: ${OIKOS_HOST:?}
+      OIKOS_PUBLIC_HOST: ${OIKOS_PUBLIC_HOST:?}
+      GOMEMLIMIT: ${CADDY_MEM_MB}MiB
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../infrastructure/30-identity-gateway/authelia/theme:/srv/sign-in-theme:ro
+      - ${OIKOS_RUN:?}/secrets/break-glass:/etc/oikos/break-glass:ro
+      - ${OIKOS_ROOT:?}/vault/pki/caddy:/data
+    read_only: true
+    tmpfs: [/config, /tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    depends_on:
+      authelia: {condition: service_healthy}
+    mem_limit: ${CADDY_MEM_MB:?}m
+    memswap_limit: ${CADDY_MEM_MB}m
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      start_period: 10s
+    networks: [oikos_edge, oikos_ingress]
+
+  authelia:
+    <<: *control-plane
+    image: ${AUTHELIA_IMAGE:?}
+    environment:
+      PUID: "0" # reads files that only their owner may read
+      PGID: "0"
+      X_AUTHELIA_CONFIG: /settings/configuration.yml
+      X_AUTHELIA_CONFIG_FILTERS: template
+      SIGN_IN_HOST: ${OIKOS_PUBLIC_HOST}
+      SIGN_IN_POLICY: ${OIKOS_SIGN_IN_POLICY:-passkey}
+      AUTHELIA_STORAGE_POSTGRES_ADDRESS: tcp://postgres:5432
+      AUTHELIA_STORAGE_POSTGRES_DATABASE: authelia
+      AUTHELIA_STORAGE_POSTGRES_USERNAME: authelia
+      GOMEMLIMIT: 180MiB
+    env_file: [{path: "${OIKOS_RUN}/secrets/authelia.env", format: raw}]
+    volumes:
+      - ../infrastructure/30-identity-gateway/authelia/configuration.yml:/settings/configuration.yml:ro
+      - ${OIKOS_RUN}/secrets/authelia/secrets:/secrets:ro
+      - ${OIKOS_RUN}/secrets/authelia/users:/users:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    mem_limit: ${AUTHELIA_MEM_MB:?}m
+    memswap_limit: ${AUTHELIA_MEM_MB}m
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:9091/sso/api/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+    networks: [oikos_ingress, oikos_mesh]
+
+  # The internal CA, and the loop that keeps every engine's certificate fresh (security/pki/agent.sh).
+  step-ca:
+    <<: *control-plane
+    image: ${STEP_CA_IMAGE:?}
+    user: "0"
+    entrypoint: [sh, /agent.sh]
+    environment:
+      STEPPATH: /etc/step-ca
+      CERTIFICATE_HOURS: ${OIKOS_CERTIFICATE_HOURS:-72}
+      GOMEMLIMIT: 32MiB
+    volumes:
+      - ../security/pki/agent.sh:/agent.sh:ro
+      - ../security/pki/services.txt:/services.txt:ro
+      - ${OIKOS_RUN}/secrets/step-ca:/etc/step-ca:ro
+      - ${OIKOS_RUN}/tls:/tls
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, NET_BIND_SERVICE] # the last one: step-ca's file asks for it
+    mem_limit: ${STEP_CA_MEM_MB:?}m
+    memswap_limit: ${STEP_CA_MEM_MB}m
+    healthcheck:
+      test: [CMD, test, -e, /tmp/ready]
+      interval: 5s
+      start_period: 60s
+      start_interval: 1s
+    networks:
+      oikos_mesh: {aliases: [step-ca.oikos]}
+
+  postgres:
+    <<: *control-plane
+    image: ${POSTGRES_IMAGE:?} # with "vector", which Modulo's migration V19 needs
+    command:
+      - postgres
+      - -cshared_buffers=${PG_SHARED_BUFFERS:?}
+      - -cwork_mem=${PG_WORK_MEM:?}
+      - -ceffective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:?}
+      - -cmax_connections=${PG_MAX_CONNECTIONS:?}
+    environment:
+      POSTGRES_DB: modulodb
+      POSTGRES_USER: modulo
+      POSTGRES_INITDB_ARGS: --data-checksums
+      PGDATA: /var/lib/postgresql/data/pgdata
+    env_file: [{path: "${OIKOS_RUN}/secrets/postgres.env", format: raw}]
+    volumes:
+      - ${OIKOS_ROOT}/vault/postgres:/var/lib/postgresql/data
+      - ../clusters/netcup-compose/postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
+    shm_size: 256m
+    mem_limit: ${POSTGRES_MEM_MB:?}m
+    memswap_limit: ${POSTGRES_MEM_MB}m
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, modulo, -d, modulodb]
+      interval: 10s
+      start_period: 60s
+      start_interval: 1s
+    networks: [oikos_mesh]
+
+  modulo-backend:
+    <<: *control-plane
+    image: ${MODULO_BACKEND_IMAGE:?}
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_SERVLET_CONTEXT_PATH: /
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/modulodb
+      SPRING_DATASOURCE_USERNAME: modulo
+      SPRING_WEB_RESOURCES_ADD_MAPPINGS: "false"
+      MODULO_SECURITY_OIDC_JWK_SET_URI: http://caddy:8081/sso/jwks.json
+      MODULO_SECURITY_OIDC_ISSUER_URI: https://${OIKOS_PUBLIC_HOST}/sso
+      MODULO_SECURITY_RATE_LIMIT_REQUESTS_PER_MINUTE: "900"
+      MODULO_SECURITY_RATE_LIMIT_BURST_CAPACITY: "900"
+      MODULO_PRAXIS_ENABLED: "true"
+      MODULO_PRAXIS_EXECUTORFEATURES_HARNESS: cancel,streaming
+      MODULO_PRAXIS_URL: https://praxis.praxis.svc:8443
+      MODULO_PRAXIS_CA_FILE: /etc/modulo/tls/ca.pem
+      MODULO_PRAXIS_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
+      MODULO_PRAXIS_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
+      NOESIS_BRIEF_URL: http://noesis.noesis.svc:8000
+      NOESIS_RESEARCH_URL: http://noesis.noesis.svc:8000
+      MODULO_INTEGRATIONS_IPFS_ENABLED: "false"
+      MODULO_UPLOAD_DIR: /uploads
+      OTEL_SDK_DISABLED: "true"
+      JAVA_OPTS: -XX:+UseContainerSupport -Xms128m -Xmx${MODULO_JVM_XMX:?} ${MODULO_JVM_GC:?} -Djava.security.egd=file:/dev/./urandom
+    env_file: [{path: "${OIKOS_RUN}/secrets/modulo.env", format: raw}]
+    volumes:
+      - ${OIKOS_ROOT}/vault/modulo/blobs:/uploads
+      - ${OIKOS_RUN}/tls/modulo:/etc/modulo/tls:ro
+    cap_drop: [ALL]
+    depends_on:
+      postgres: {condition: service_healthy}
+      step-ca: {condition: service_healthy}
+    mem_limit: ${MODULO_BACKEND_MEM_MB:?}m
+    memswap_limit: ${MODULO_BACKEND_MEM_MB}m
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 8
+      start_period: 180s
+      start_interval: 3s
+    networks:
+      oikos_ingress: {aliases: [backend]} # nginx in the frontend's image does not start without this name
+      oikos_mesh: {}
+
+  modulo-frontend:
+    <<: *control-plane
+    image: ${MODULO_FRONTEND_IMAGE:?}
+    environment:
+      MODULO_OIDC_ISSUER: https://${OIKOS_PUBLIC_HOST}/sso
+      MODULO_OIDC_CLIENT_ID: modulo-frontend
+      MODULO_OIDC_LOGOUT_URL: https://${OIKOS_PUBLIC_HOST}/sso/logout?rd=https://${OIKOS_PUBLIC_HOST}/
+    mem_limit: ${MODULO_FRONTEND_MEM_MB:?}m
+    memswap_limit: ${MODULO_FRONTEND_MEM_MB}m
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://localhost/health"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 1s
+    networks: [oikos_ingress]
+
+  praxis:
+    <<: *control-plane
+    image: ${PRAXIS_IMAGE:?}
+    command: [python, -m, praxis.host, serve, --config, /etc/praxis/config/host.toml]
+    env_file: [{path: "${OIKOS_RUN}/secrets/praxis.env", format: raw}]
+    volumes:
+      - ${OIKOS_ROOT}/vault/praxis:/data
+      - ${OIKOS_RUN}/secrets/praxis:/etc/praxis/config:ro
+      - ${OIKOS_RUN}/tls/praxis:/etc/praxis/tls:ro
+      - ${OIKOS_RUN}/tls/ca:/etc/praxis/ca:ro
+      # Whoever starts heavy work takes a lock here first (docs/operations/server-tiers.md).
+      - ${OIKOS_RUN}/locks:/run/oikos
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    depends_on:
+      step-ca: {condition: service_healthy}
+    mem_limit: ${PRAXIS_MEM_MB:?}m
+    memswap_limit: ${PRAXIS_MEM_MB}m
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import socket, ssl
+          c = ssl.create_default_context(cafile="/etc/praxis/ca/oikos-internal-ca.pem")
+          c.load_cert_chain("/etc/praxis/tls/tls.crt", "/etc/praxis/tls/tls.key")
+          c.wrap_socket(socket.create_connection(("127.0.0.1", 8443), 4), server_hostname="praxis.praxis.svc").close()
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 2s
+    networks:
+      oikos_mesh: {aliases: [praxis.praxis.svc]}
+
+  # Praxis takes new certificates and tokens on SIGHUP only.
+  praxis-reload:
+    <<: *control-plane
+    image: ${PRAXIS_IMAGE}
+    command: [python, /reload.py]
+    healthcheck: {disable: true}
+    pid: service:praxis
+    network_mode: none
+    volumes:
+      - ../apps/praxis/reload.py:/reload.py:ro
+      - ${OIKOS_RUN}/secrets/praxis:/etc/praxis/config:ro
+      - ${OIKOS_RUN}/tls/praxis:/etc/praxis/tls:ro
+      - ${OIKOS_RUN}/tls/ca:/etc/praxis/ca:ro
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: ${PRAXIS_RELOAD_MEM_MB:?}m
+    memswap_limit: ${PRAXIS_RELOAD_MEM_MB}m
+
+  # ---- Engines --------------------------------------------------------------------------------------
+  noesis:
+    <<: *engine
+    image: ${NOESIS_IMAGE:?}
+    command: [python, -m, src.api.cluster]
+    environment:
+      NOESIS_DB_PATH: /data/noesis.duckdb
+      NEURONEWS_DB_PATH: /data/noesis.duckdb
+      NEURONEWS_LOG_DIR: /data/logs
+      NOESIS_PACK_REGISTRY: /data/packs
+      NOESIS_QUOTA_DB: /data/quota.sqlite
+      NOESIS_MCP_HOST: "off"
+      NOESIS_SERVE_MCP: knowledge-engine
+      NOESIS_MCP_AUTH_TOKENS_FILE: /run/noesis/mcp-tokens.json
+      NOESIS_API_KEYS_FILE: /run/noesis/api-keys.json
+      NOESIS_TLS_CERT_FILE: /etc/noesis/tls/tls.crt
+      NOESIS_TLS_KEY_FILE: /etc/noesis/tls/tls.key
+      NOESIS_TLS_CLIENT_CA_FILE: /etc/noesis/tls/ca.pem
+      NOESIS_METRON_ROOT: /srv/metron
+      NOESIS_PACKS_ADMIN: "off"
+      NEURONEWS_DEV_MODE: "false"
+      HF_HOME: /data/models
+      HF_HUB_OFFLINE: "1" # the mesh has no way out
+      OMP_NUM_THREADS: "2"
+    env_file: [{path: "${OIKOS_RUN}/secrets/noesis.env", format: raw}]
+    volumes:
+      - ${OIKOS_ROOT}/vault/noesis:/data
+      - ${OIKOS_ROOT}/vault/metron:/srv/metron:ro
+      - ${OIKOS_RUN}/secrets/noesis:/run/noesis:ro
+      - ${OIKOS_RUN}/tls/noesis:/etc/noesis/tls:ro
+    depends_on:
+      step-ca: {condition: service_healthy}
+    stop_grace_period: 60s
+    mem_limit: ${NOESIS_MEM_MB:?}m
+    memswap_limit: ${NOESIS_MEM_MB}m
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+      start_interval: 3s
+    networks:
+      oikos_mesh: {aliases: [noesis.noesis.svc]}
+
+  techne:
+    <<: *engine
+    image: ${TECHNE_IMAGE:?}
+    command: [praxis-harness, serve, --config, /etc/techne/config/worker.toml]
+    environment:
+      POD_NAME: techne-worker-0
+    env_file: [{path: "${OIKOS_RUN}/secrets/techne.env", format: raw}]
+    volumes:
+      - ${OIKOS_RUN}/secrets/techne:/etc/techne/config:ro
+      - ${OIKOS_RUN}/tls/techne:/etc/techne/tls:ro
+      - ${OIKOS_RUN}/tls/ca:/etc/techne/ca:ro
+      - ${OIKOS_ROOT}/scratch/praxis_sandboxes:/var/lib/praxis-harness
+    read_only: false
+    # Bubblewrap makes its own namespaces and /proc for every command.
+    security_opt: &sandboxing
+      - no-new-privileges:true
+      - seccomp:../security/seccomp/oikos-bwrap.json
+      - apparmor:unconfined
+      - systempaths=unconfined
+    depends_on:
+      praxis: {condition: service_healthy}
+    stop_grace_period: 120s
+    mem_limit: ${TECHNE_MEM_MB:?}m
+    memswap_limit: ${TECHNE_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [techne-worker-0.techne-worker.techne.svc]}
+
+  # ---- Heavy workers: one task, one slot --------------------------------------------------------------
+  metron:
+    <<: *heavy-worker
+    image: ${METRON_IMAGE:?}
+    command: [metron, orchestrate, --once]
+    environment: &metron-environment
+      METRON_ROOT: /state
+      METRON_PACKS: /srv/packs
+      METRON_ASSETS: /srv/assets
+      METRON_DUCKLAKE: "on"
+      METRON_DUCKDB_MEM: ${METRON_DUCKDB_MEM_LIMIT:?}
+      METRON_THREADS: ${METRON_DUCKDB_THREADS:?}
+      METRON_MAX_WORKERS: ${METRON_MAX_WORKERS:?}
+      TMPDIR: /spill
+    volumes:
+      - ${OIKOS_ROOT}/vault/metron:/state
+      - ${OIKOS_ROOT}/scratch/metron_spill:/spill
+      - ${OIKOS_ROOT}/vault/packs:/srv/packs:ro
+      - ../ops/telemetry/assets:/srv/assets:ro
+      - ${OIKOS_ROOT}/scratch/telemetry:/srv/telemetry:ro
+    cpus: ${WORKER_CPUS:?}
+    mem_limit: ${METRON_MEM_MB:?}m
+    memswap_limit: ${METRON_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [metron.metron.svc]}
+
+  logos:
+    <<: *heavy-worker
+    image: ${LOGOS_IMAGE:?}
+    command: [logos, serve, --http]
+    environment:
+      LOGOS_MCP_HTTP_HOST: 0.0.0.0
+      LOGOS_MCP_HEALTH_PORT: "8301"
+      LOGOS_MCP_AUTH_TOKENS_FILE: /etc/logos/clients/mcp-tokens.json
+      LOGOS_TLS_CERT_FILE: /etc/logos/tls/tls.crt
+      LOGOS_TLS_KEY_FILE: /etc/logos/tls/tls.key
+      LOGOS_TLS_CLIENT_CA_FILE: /etc/logos/tls/ca.pem
+      LOGOS_SPILL: /tmp/results
+      LOGOS_SOLVERS: ${LOGOS_SOLVERS:?}
+    volumes:
+      - ${OIKOS_RUN}/secrets/logos:/etc/logos/clients:ro
+      - ${OIKOS_RUN}/tls/logos:/etc/logos/tls:ro
+    security_opt: *sandboxing
+    tmpfs: ["/tmp:size=1g,nosuid,nodev,mode=1777"] # the solvers run from here
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${LOGOS_MEM_MB:?}m
+    memswap_limit: ${LOGOS_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [logos.logos.svc]}
+
+  # Basanos is two containers: the auditors, and Laplace's machine.
+  audit-core:
+    <<: *heavy-worker
+    image: ${AUDIT_CORE_IMAGE:?}
+    command: [audit-core-mcp, --http]
+    environment:
+      AUDIT_CORE_HTTP_HOST: 0.0.0.0
+      AUDIT_CORE_HEALTH_PORT: "8351"
+      AUDIT_CORE_CLIENTS_FILE: /run/audit-core/clients/clients.json
+      AUDIT_CORE_TLS_CERT_FILE: /run/audit-core/tls/tls.crt
+      AUDIT_CORE_TLS_KEY_FILE: /run/audit-core/tls/tls.key
+      AUDIT_CORE_TLS_CLIENT_CA_FILE: /run/audit-core/tls/ca.pem
+      AUDIT_CORE_SANDBOX: require
+      FOUNDRY_FFI: "false"
+    volumes:
+      - ${OIKOS_ROOT}/scratch/basanos_journals:/workspace
+      - ${OIKOS_RUN}/secrets/audit-core:/run/audit-core/clients:ro
+      - ${OIKOS_RUN}/tls/audit-core:/run/audit-core/tls:ro
+    security_opt: *sandboxing
+    tmpfs: ["/tmp:size=1g,nosuid,nodev,mode=1777"]
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${AUDIT_CORE_MEM_MB:?}m
+    memswap_limit: ${AUDIT_CORE_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [audit-core.audit-core.svc]}
+
+  # The machine never gets a network. Its debugger listens on COM3, inside this container only.
+  laplace:
+    <<: *heavy-worker
+    image: ${LAPLACE_RUNNER_IMAGE:?}
+    command: [/opt/laplace/tools/laplace-run, --no-net, --disk, /disk/laplace.img]
+    volumes:
+      - ${OIKOS_ROOT}/scratch/laplace:/disk
+    tmpfs: ["/tmp:size=512m,nosuid,nodev,mode=1777"]
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${LAPLACE_MEM_MB:?}m
+    memswap_limit: ${LAPLACE_MEM_MB}m
+    network_mode: none
+
+  chora:
+    <<: *heavy-worker
+    image: ${CHORA_IMAGE:?}
+    command:
+      - --workspace=/work
+      - serve
+      - --host=0.0.0.0
+      - --health-port=8201
+      - --tokens=/etc/chora/clients/tokens.json
+      - --trusted=/etc/chora/clients/trusted.json
+      - --tls-cert=/etc/chora/tls/tls.crt
+      - --tls-key=/etc/chora/tls/tls.key
+      - --tls-client-ca=/etc/chora/tls/ca.pem
+    environment:
+      CHORA_SIGNING_KEY: /etc/chora/clients/key.pem
+      OMP_NUM_THREADS: ${CHORA_MAX_THREADS:?}
+    volumes:
+      - ${OIKOS_ROOT}/vault/chora:/work
+      - ${OIKOS_RUN}/secrets/chora:/etc/chora/clients:ro
+      - ${OIKOS_RUN}/tls/chora:/etc/chora/tls:ro
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${CHORA_MEM_MB:?}m
+    memswap_limit: ${CHORA_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [chora.chora.svc]}
+
+  morphe:
+    <<: *heavy-worker
+    image: ${MORPHE_IMAGE:?}
+    command:
+      - morphe-mcp
+      - --projects=/state/projects
+      - --state=/state/server
+      - --host=0.0.0.0
+      - --port=8250
+      - --tokens=/etc/morphe/clients/tokens.json
+      - --receipt-public-key=/etc/morphe/clients/receipt.pub
+      - --tls-cert=/etc/morphe/tls/tls.crt
+      - --tls-key=/etc/morphe/tls/tls.key
+      - --tls-client-ca=/etc/morphe/tls/ca.pem
+      - --health-port=8251
+    volumes:
+      - ${OIKOS_ROOT}/vault/morphe:/state
+      - ${OIKOS_RUN}/secrets/morphe:/etc/morphe/clients:ro
+      - ${OIKOS_RUN}/tls/morphe:/etc/morphe/tls:ro
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${MORPHE_MEM_MB:?}m
+    memswap_limit: ${MORPHE_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [morphe.morphe.svc]}
+
+  # ---- The way out, and the place without one ---------------------------------------------------------
+  # Only the names in security/egress_proxy/allowlist.txt, only port 443.
+  egress-proxy:
+    <<: *engine
+    image: ${ENVOY_IMAGE:?}
+    command: [-c, /etc/envoy/envoy.json, --concurrency, "1", --log-level, warning]
+    volumes: ["${OIKOS_RUN}/egress:/etc/envoy:ro"]
+    tmpfs: [/tmp]
+    profiles: [fetch]
+    mem_limit: ${EGRESS_PROXY_MEM_MB:?}m
+    memswap_limit: ${EGRESS_PROXY_MEM_MB}m
+    networks: [oikos_egress_fetch, oikos_uplink]
+
+  # An acquisition step (`r1_acquire`): sees the proxy and nothing else. Not on the mesh.
+  fetch:
+    <<: *heavy-worker
+    image: ${OIKOS_FETCH_IMAGE:-${ALPINE_IMAGE:?}}
+    profiles: [fetch]
+    environment: {HTTPS_PROXY: "http://egress-proxy:3128", https_proxy: "http://egress-proxy:3128"}
+    volumes: ["${OIKOS_ROOT}/scratch/fetch:/out"]
+    working_dir: /out
+    user: "65534:65534"
+    depends_on: [egress-proxy]
+    mem_limit: ${FETCH_MEM_MB:?}m
+    memswap_limit: ${FETCH_MEM_MB}m
+    networks: [oikos_egress_fetch]
+
+  # Untrusted code: unpacked malware, exploits, test runs of generated code.
+  jail:
+    <<: *heavy-worker
+    image: ${OIKOS_JAIL_IMAGE:-${ALPINE_IMAGE}}
+    profiles: [jail]
+    user: "65534:65534"
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${JAIL_MEM_MB:?}m
+    memswap_limit: ${JAIL_MEM_MB}m
+    network_mode: none
+
+# `isolated`: the bridge has no address of the host, so these networks reach neither the Internet nor the
+# host. Docker 28 or later.
+networks:
+  oikos_edge: {}   # Caddy's published ports, nothing else
+  oikos_uplink: {} # the proxy's way out, nothing else
+  oikos_ingress: &closed
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+      com.docker.network.bridge.gateway_mode_ipv6: isolated
+  oikos_mesh: *closed
+  oikos_egress_fetch: *closed

@@ -2,12 +2,12 @@
 SHELL := bash
 RUN := mise exec --
 .DEFAULT_GOAL := help
-.PHONY: help check lint test-policy validate-schemas validate-nodes validate-charts test-compose test-edge test-kind
+.PHONY: help check lint test-policy validate-schemas validate-nodes validate-charts test-compose test-tiers test-edge test-kind
 
 help: ## List the targets
 	@grep -E '^[a-z%-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
 
-check: lint test-policy validate-schemas validate-nodes validate-charts test-compose ## Everything that needs no cluster (use -j)
+check: lint test-policy validate-schemas validate-nodes validate-charts test-compose test-tiers ## Everything that needs no cluster (use -j)
 
 lint: ## yamllint and shellcheck
 	$(RUN) yamllint -s .
@@ -36,6 +36,11 @@ test-compose: ## Unit tests of the single-server deployment, hosts and plugin re
 	python3 clusters/netcup-compose/tests/verify-noesis-lifecycle.py
 	python3 hosts/personal/verify-personal-infra.py
 	node --test apps/modulo/marketplace/test-marketplace-deployment.mjs >/dev/null
+
+test-tiers: ## Server tiers without containers: budgets, Compose files, slots, approvals, secrets
+	$(RUN) python3 ops/oikosctl profile-check --lint
+	$(RUN) python3 ops/oikosctl secret-scan
+	$(RUN) python3 -m unittest discover -s tests/tiers
 
 test-edge: ## Envoy and OPA end to end with forged and valid tokens
 	$(RUN) tests/edge/sign-in-theme.sh

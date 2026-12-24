@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/docs/architecture/admission-and-sandboxes.md": {
+      "pageVersion": "sha256:3e0f3bf12485570e7ff270edabf9e4fec1eee89ec2f15790159d3765730f1be9",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/architecture/applications.md": {
+      "pageVersion": "sha256:c5c572c4fcedf0cf6e0472870b88fc17717bbd5491daaf04c3223064a3b6ba9e",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/architecture/backups.md": {
+      "pageVersion": "sha256:f63894453540a7783ae2e3031961a6621e41cf202ced45eed0a159a81211c420",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/architecture/boundaries-and-decisions.md": {
+      "pageVersion": "sha256:c3611e90bde7306149c76da9eb124092ced7162fee062ad14aa95fa427b474cb",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/architecture/network-and-trust.md": {
+      "pageVersion": "sha256:ad27e3ddcb4015e12051402567293df48a7efb34acbc00872b2fd657f5d75f87",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/architecture/platform-and-waves.md": {
+      "pageVersion": "sha256:4ae1f3959f7c975486acc9503712b09aee474af18d9dd522faac6da6ba36f9af",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/operations/break-glass.md": {
+      "pageVersion": "sha256:fbcda50b791c95a8b4be78779199d4855057a9974d73ab08d1febdfef32ff830",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/operations/cold-bootstrap.md": {
+      "pageVersion": "sha256:b0b32378c5eda567fc78cd1ccdd364bfdea84ab1c3b67b00cf3b06d5cc732c5a",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/operations/key-rotation.md": {
+      "pageVersion": "sha256:6db98f322d3ed1f8f0b553d8c00d501558614dbf777b0ddd89a0151eaaec6cb7",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/operations/live-server.md": {
+      "pageVersion": "sha256:0d5781e11a45d80a52c5bf5a4e9e035db3e5ea124ec8bb7a0c359321f5344c5f",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/operations/server-tiers.md": {
+      "pageVersion": "sha256:47caddc4b057745df3d1f86bf3a5368585e0f3de1cce9f94a8346e62e2379c9c",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/quickstart.md": {
+      "pageVersion": "sha256:9f9504536488e7b651317ced7140937a5831aad4876754e7ee88c2ab6f7a3b79",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    },
+    "/docs/testing/tests-and-proofs.md": {
+      "pageVersion": "sha256:950c347972a9b322a125779c6ee3a9cb760ffd6aba555b556d13d8ecffb037c5",
+      "completedBy": "claude-code",
+      "completedRunId": "b9d03428-22cd-4434-86bc-d38538d23e5a",
+      "gitHead": "0123c920d0b9c42cb59983c4d098891fab692f36",
+      "sourceFingerprint": "sha256:7b861f5796462b27d8bb4db4b5c4547c3685a11d0e64c6463a7e12b8cd360313"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# Tier M: the solvers of the base file, one at a time (OIKOS_HEAVY_SLOTS=1). Laplace uses the host's KVM.
+services:
+  laplace:
+    command: [/opt/laplace/tools/laplace-run, --kvm, --no-net, --disk, /disk/laplace.img]
+    devices: [/dev/kvm]
+    group_add: ["${OIKOS_KVM_GID:-36}"]

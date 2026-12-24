@@ -1,0 +1,22 @@
+# Tier L: the solvers stay up. A task still takes a slot, so at most three of them work at a time.
+# `!reset` is on each service: Compose before 5.1 loses it in a shared block, and the solver would not start.
+x-warm: &warm {restart: unless-stopped}
+services:
+  metron:
+    <<: *warm
+    profiles: !reset []
+    command: [metron, orchestrate, --every, "60"]
+  logos: {<<: *warm, profiles: !reset []}
+  morphe: {<<: *warm, profiles: !reset []}
+  chora:
+    <<: *warm
+    profiles: !reset []
+    devices: [/dev/dri]
+    group_add: ["${OIKOS_RENDER_GID:-105}"]
+  # audit-core joins them once its image is published (#84).
+  laplace:
+    <<: *warm
+    profiles: !reset []
+    command: [/opt/laplace/tools/laplace-run, --kvm, --no-net, --disk, /disk/laplace.img]
+    devices: [/dev/kvm]
+    group_add: ["${OIKOS_KVM_GID:-36}"]
