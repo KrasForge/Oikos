@@ -1,7 +1,7 @@
 # Wave 2: TopoLVM (local NVMe with CSI snapshots), Garage S3 (buckets below), CloudNativePG and
 # its barman backup plugin, VolSync (encrypted restic snapshots of the RWO volumes; upstream
 # VolSync has no Kopia mover, which the roadmap named). Node setup: volume group `oikos` with
-# the thin pool `pool0` (docs/runbooks/01-cold-bootstrap.md).
+# the thin pool `pool0` (docs/operations/cold-bootstrap.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

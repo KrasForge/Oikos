@@ -7,8 +7,6 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
-from tempfile import mkdtemp
 
 from praxis_harness.authority import GrantView
 from praxis_harness.bridge import Bridge, BridgeError, Connector
@@ -21,7 +19,7 @@ grants = GrantView(tuple({"resource": "executor", "actions": ["execute"], "scope
 
 
 async def main(address):
-    bridge = Bridge({"laplace": connector}, grants, Path(mkdtemp()), Fence(1))
+    bridge = Bridge({"laplace": connector}, grants, Fence(1))
 
     async def ask(tool, **arguments):
         answer = await bridge.invoke("laplace", tool, arguments)

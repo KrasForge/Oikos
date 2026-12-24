@@ -3,7 +3,7 @@
 The live stack: Caddy, Modulo (frontend, backend), Authelia (sign-in), PostgreSQL with pgvector,
 Noesis, Praxis, plus on the netcup host the Noesis intake MCP and the embeddings sidecar.
 It moved here from `Modulo/deploy/oci` (and the files that existed only on the server)
-on 2026-12-21; `docs/migration/inventory.md` lists every file.
+on 2026-12-21; `docs/migration/inventory.md` in commit d4c58a9 lists every file.
 
 ## Checkouts
 
@@ -111,6 +111,25 @@ sudo cp modulo-ca.crt /etc/pki/ca-trust/source/anchors/ && sudo update-ca-trust 
 
 Firefox and Chrome have their own store (Settings, Certificates, Authorities). Python tools such as the
 MCP client read `SSL_CERT_FILE`.
+
+### A private address with a public certificate
+
+Android apps do not trust Caddy's own authority. For a server that only a private network (VPN) reaches, use a
+public DNS name that points to the private address: Caddy proves through Cloudflare's DNS that the name is
+yours, and nothing has to be open to the Internet. The name becomes public in the certificate logs.
+
+1. In Cloudflare, add an `A` record with the private address, *DNS only*, and create an API token with
+   *Zone / DNS / Edit* and *Zone / Zone / Read* for this one zone.
+2. Write the token to the file `dns-token` in the env directory (mode 0600). With it `./oikos-compose` loads
+   `overrides/dns-certificate.yml`, which builds Caddy with the DNS module and replaces `modulo.localhost` everywhere.
+3. Set `MODULO_SITE=https://NAME`, `MODULO_HOST=NAME` and `MODULO_URL=https://NAME` in the env file. A site file
+   with its own `MODULO_SITE` needs the new name too.
+4. Open port 443 on the private address: copy `systemd/modulo-https@.*` to `/etc/systemd/system/` and run
+   `systemctl enable --now modulo-https@ADDRESS.socket`.
+5. `./oikos-compose build caddy`, then `./oikos-compose up -d --no-build caddy authelia frontend backend`.
+
+The address is part of every sign-in: let all devices synchronise first, then sign in again on each. Accounts and
+notes stay, because Modulo knows an account by its subject. Passkeys belong to the old name; add them again.
 
 ### From Keycloak to Authelia
 

@@ -7,7 +7,6 @@ import asyncio
 import os
 import sys
 from pathlib import Path
-from tempfile import mkdtemp
 
 from praxis.observability import spans
 from praxis_harness.authority import GrantView
@@ -19,7 +18,7 @@ from praxis_harness.fence import Fence
 async def main():
     config = load_config(Path("/etc/techne/config/worker.toml"))
     grants = GrantView(({"resource": "executor", "actions": ["execute"], "scope": "mcp:noesis/query_knowledge"},))
-    bridge = Bridge({c.name: c for c in config.connectors}, grants, Path(mkdtemp()), Fence(1))
+    bridge = Bridge({c.name: c for c in config.connectors}, grants, Fence(1))
     answer = await bridge.invoke("noesis", "query_knowledge", {"request": {
         "query": "private-marker", "scope": {"all_authorized": True}, "surfaces": ["lexical"]}})
     await bridge.aclose()

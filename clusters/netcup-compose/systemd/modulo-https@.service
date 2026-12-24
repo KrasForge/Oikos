@@ -1,0 +1,9 @@
+[Unit]
+Description=Forward %i:443 to Modulo's Caddy
+Requires=modulo-https@%i.socket
+After=modulo-https@%i.socket
+
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd 127.0.0.1:8443
+DynamicUser=yes
+PrivateTmp=yes

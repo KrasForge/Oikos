@@ -28,7 +28,7 @@ bao_put apis/noesis "$(jq -n --arg p "$(token)" --arg t "$(token)" --arg m "$(to
   '{NOESIS_JWT_SECRET: $j, NOESIS_API_KEY_SALT: $s, NOESIS_MCP_TOKEN_PRAXIS: $p, NOESIS_MCP_TOKEN_TECHNE: $t, NOESIS_MCP_TOKEN_MODULO: $m, PRAXIS_NOESIS_TOKEN: $a, MODULO_NOESIS_TOKEN: $k}')"
 bao_put apis/modulo "$(jq -n --arg j "$(token)" --arg a "mod_$(token)" --arg e "$(token)" --arg r "$(openssl rand -base64 32)" \
   '{MODULO_SECURITY_JWT_SECRET: $j, MODULO_SECURITY_API_KEY: $a, MODULO_SECURITY_ENCRYPTION_KEY: $e, MODULO_REMOTE_CREDENTIAL_KEY: $r}')"
-bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
+bao_put apis/gemini '{"GEMINI_API_KEY": "not-a-key"}'
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
 bao_put apis/logos "{\"LOGOS_MCP_TOKEN_TECHNE\": \"$(token)\", \"LOGOS_MCP_TOKEN_PRAXIS\": \"$(token)\"}"
@@ -45,10 +45,11 @@ wait "$a"; wait "$b"; wait "$build1"
 
 echo "--- applications"
 # shellcheck disable=SC2329 # deploy calls these
-with_document() { # Noesis with less memory than its models need, and one document that the task asks for
+with_document() { # Noesis with less memory than its models need, without Metron's tables, and with one document that the task asks for
   yq '(select(.kind == "Deployment") | .spec.template.spec) |= (
       .volumes += [{"name": "document", "configMap": {"name": "test-document"}}]
       | .containers[0].resources = {"requests": {"cpu": "100m", "memory": "512Mi"}}
+      | del(.containers[] | select(.name == "lakehouse"))
       | .initContainers += [{"name": "document", "image": "oikos.test/noesis:ci", "command": ["python", "/document/noesis_document.py"],
           "env": .containers[0].env, "securityContext": .containers[0].securityContext,
           "volumeMounts": [{"name": "document", "mountPath": "/document"}, {"name": "data", "mountPath": "/data"}, {"name": "tmp", "mountPath": "/tmp"}]}])

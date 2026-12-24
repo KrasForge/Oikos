@@ -19,7 +19,7 @@ token() { openssl rand -hex 24; }
 modulo=$(token) monitoring=$(token)
 bao_put apis/praxis "$(jq -n --arg m "$modulo" --arg n "$monitoring" --arg o "$(token)" --arg r "$(token)" --arg k "$(token)" \
   '{PRAXIS_MODULO_TOKEN: $m, PRAXIS_OPS_TOKEN: $o, PRAXIS_MONITORING_TOKEN: $n, PRAXIS_HARNESS_REGISTRY_TOKEN: $r, PRAXIS_HARNESS_KERNEL_TOKEN: $k}')"
-bao_put apis/anthropic '{"ANTHROPIC_API_KEY": "not-a-key"}'
+bao_put apis/gemini '{"GEMINI_API_KEY": "not-a-key"}'
 bao_put apis/noesis "{\"NOESIS_MCP_TOKEN_TECHNE\": \"$(token)\", \"PRAXIS_NOESIS_TOKEN\": \"nn_$(token)\", \"MODULO_NOESIS_TOKEN\": \"nn_$(token)\"}"
 bao_put apis/laplace "{\"LAPLACE_MCP_TOKEN\": \"$(token)\"}"
 bao_put apis/metron "{\"METRON_MCP_TOKEN_TECHNE\": \"$(token)\"}"
@@ -123,7 +123,7 @@ expect "one attempt was enough" 1 "$(kubectl -n praxis exec praxis-0 -c praxis -
 import sqlite3
 print(sqlite3.connect('file:/data/runtime.db?mode=ro', uri=True).execute('SELECT count(*) FROM worker_assignments WHERE process_id = ?', ('$c',)).fetchone()[0])")"
 
-# Egress. Cilium allows api.anthropic.com; the grant decides what the harness proxy allows.
+# Egress. Cilium allows generativelanguage.googleapis.com; the grant decides what the harness proxy allows.
 d=$(submit 'sleep 240; echo d > result.txt')
 eventually "a worker for the egress checks" 180 state_is "$d" running
 worker=$(kubectl -n techne get pods -l app=techne-worker --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
@@ -136,10 +136,10 @@ try: s.connect(('$1', 443)); print('connected')
 except TimeoutError: print('dropped')
 except OSError as e: print(e)"; }
 like() { if [[ $3 == *"$2"* ]]; then ok "$1: $3"; else bad "$1: wanted '$2', got '$3'"; fi; }
-like "granted and approved: the request arrives" "status " "$(sandboxed api.anthropic.com https://api.anthropic.com/v1/models)"
-like "not granted: the harness proxy refuses" "403" "$(sandboxed api.anthropic.com https://example.com/)"
+like "granted and approved: the request arrives" "status " "$(sandboxed generativelanguage.googleapis.com https://generativelanguage.googleapis.com/v1beta/models)"
+like "not granted: the harness proxy refuses" "403" "$(sandboxed generativelanguage.googleapis.com https://example.com/)"
 like "granted but not approved: Cilium drops it behind the proxy" "502" "$(sandboxed example.com https://example.com/)"
-expect "the worker itself reaches the model API" connected "$(pod_connects api.anthropic.com)"
+expect "the worker itself reaches the model API" connected "$(pod_connects generativelanguage.googleapis.com)"
 expect "the worker itself reaches nothing else" dropped "$(pod_connects example.com)"
 if kubectl -n kube-system exec ds/cilium -c cilium-agent -- hubble observe --verdict DROPPED --from-namespace techne --last 100 2>/dev/null \
   | grep >/dev/null "techne/$worker.*:443.*Policy denied"; then ok "Cilium reports the drop as a policy decision"; else bad "no policy drop in Hubble"; fi

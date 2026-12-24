@@ -1,0 +1,8 @@
+# What has to survive: Modulo, PostgreSQL, sign-in, Praxis. MemoryLow comes from the profile (oikosctl host-setup).
+[Unit]
+Description=Oikos control plane
+
+[Slice]
+CPUWeight=500
+IOWeight=500
+ManagedOOMPreference=avoid

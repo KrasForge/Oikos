@@ -7,7 +7,7 @@ source "$(dirname "$0")/../lib/cluster.sh"
 revision=${OIKOS_REVISION:-$(git rev-parse HEAD)}
 start_kind gitops
 
-# The bootstrap from docs/runbooks/01-cold-bootstrap.md: Argo CD by Helm, the first secret, the root.
+# The bootstrap from docs/operations/cold-bootstrap.md: Argo CD by Helm, the first secret, the root.
 mkdir -p "$work/argo/infrastructure/argocd"
 cp clusters/prod/argocd-root/platform.yaml "$work/argo/infrastructure/argocd/applications.yaml"
 (cd "$work/argo" && install argocd)
