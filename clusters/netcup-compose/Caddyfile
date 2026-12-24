@@ -1,3 +1,7 @@
+{
+	{$CADDY_GLOBAL}
+}
+
 # Authelia refuses requests that did not come in over HTTPS under its public name. Setting both here
 # also lets a client that knows this server under another name (a private one) renew its tokens.
 (authelia) {

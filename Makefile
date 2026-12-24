@@ -39,6 +39,7 @@ test-compose: ## Unit tests of the single-server deployment, hosts and plugin re
 
 test-edge: ## Envoy and OPA end to end with forged and valid tokens
 	$(RUN) tests/edge/sign-in-theme.sh
+	$(RUN) tests/edge/dns-certificate.sh
 	$(RUN) tests/edge/e2e.sh
 	$(RUN) tests/edge/noesis-agent.sh
 

@@ -1,5 +1,5 @@
 # The only public entry point. Routes attach from namespaces labelled oikos.io/public=true
-# (Modulo). Replace modulo.oikos.example with the real domain in clusters/prod.
+# (Modulo). Replace modulo.oikos.example and garden.oikos.example with the real domains in clusters/prod.
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
 metadata:
@@ -41,3 +41,18 @@ spec:
         selector:
           matchLabels:
             oikos.io/public: 'true'
+  # The public garden, for that namespace alone.
+  - name: garden
+    protocol: HTTPS
+    port: 443
+    hostname: garden.oikos.example
+    tls:
+      mode: Terminate
+      certificateRefs:
+      - name: garden-tls
+    allowedRoutes:
+      namespaces:
+        from: Selector
+        selector:
+          matchLabels:
+            kubernetes.io/metadata.name: garden
