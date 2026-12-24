@@ -25,9 +25,9 @@ check() { if "${@:2}"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 get() { curl -sk --resolve "$host:$port:127.0.0.1" "https://$host:$port$1"; }
 for deployment in netcup pi; do
   docker rm -f "$net-caddy" >/dev/null 2>&1 || true
-  # The local_certs of a private name; the Caddyfile itself is the deployed one.
-  { printf '{\n\tlocal_certs\n}\n'; cat "$root/clusters/$deployment-compose/Caddyfile"; } > "$work/Caddyfile"
-  docker run -d --name "$net-caddy" --network "$net" -p "127.0.0.1:$port:443" -e MODULO_SITE="$host" -e MODULO_HOST="$host" \
+  # The local_certs of a private name; the Caddyfile itself is the deployed one. Netcup's has a place for it.
+  { [[ $deployment == netcup ]] || printf '{\n\tlocal_certs\n}\n'; cat "$root/clusters/$deployment-compose/Caddyfile"; } > "$work/Caddyfile"
+  docker run -d --name "$net-caddy" --network "$net" -p "127.0.0.1:$port:443" -e CADDY_GLOBAL=local_certs -e MODULO_SITE="$host" -e MODULO_HOST="$host" \
     -e MODULO_DOMAIN="$host" -e NOESIS_SITE=http://noesis.test -e PRAXIS_SITE=http://praxis.test \
     -v "$work/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$settings/theme:/srv/sign-in-theme:ro" "$caddy_image" >/dev/null
   style=''
