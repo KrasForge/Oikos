@@ -99,7 +99,7 @@ MODULO_WEB = {"modulo", "envoy-gateway-system", "release-gates"}
 NOESIS_PLAIN = {"noesis", "modulo", "observability", "tailscale"}
 # Applications that may open connections to the internet, and to which ports.
 INTERNET = {"modulo": {80, 443}, "noesis": {80, 443}, "metron": {80, 443}}
-TECHNE_INTERNET = "api.anthropic.com"
+TECHNE_INTERNET = "generativelanguage.googleapis.com"
 
 
 def network_statements(f, open_):
