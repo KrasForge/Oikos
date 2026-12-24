@@ -266,6 +266,72 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
+  name: app-audit-core
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '11'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/audit-core
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: audit-core
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: app-garden
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '11'
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/KrasForge/Oikos.git
+    path: apps/garden
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: garden
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
   name: app-modulo
   namespace: argocd
   annotations:

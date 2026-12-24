@@ -17,7 +17,7 @@ taint='[.items[] | select(any(.spec.taints[]?; .key == "node.cilium.io/agent-not
 expect "machines closed to pods before Cilium runs" 2 "$(jq "$taint" "$work/nodes-before-cilium.json")"
 expect "machines still closed with Cilium running" 0 "$(kubectl get nodes -o json | jq "$taint")"
 
-for app in praxis noesis metron morphe chora techne laplace logos modulo; do
+for app in praxis noesis metron morphe chora techne laplace logos audit-core garden modulo; do
   yq 'select(.kind == "Namespace")' "apps/$app/$app.yaml" | kubectl apply -f - >/dev/null
   kustomize build "policies/cilium/$app" | kubectl apply -f - >/dev/null
 done
@@ -44,8 +44,9 @@ pod praxis probe 8443 "$kvm_node"; pod noesis probe 8443 "$kvm_node"
 pod techne probe 8710 "$core_node"; pod metron probe 8150 "$core_node"
 pod morphe probe 8250 "$core_node"; pod chora probe 8200 "$core_node"
 pod open probe 8080 "$core_node"
-pod logos probe 8300 "$core_node"
-for ns in praxis noesis techne metron morphe chora logos open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
+pod logos probe 8300 "$core_node"; pod audit-core probe 8350 "$core_node"
+pod garden probe 8080 "$core_node"
+for ns in praxis noesis techne metron morphe chora logos audit-core garden open; do kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=180s; done
 ip() { kubectl -n "$1" get pod probe -o jsonpath='{.status.podIP}'; }
 probe() { kubectl -n "$1" exec probe -- /agnhost connect "$2" --timeout=5s 2>&1; } # namespace host:port
 
@@ -83,8 +84,8 @@ denied "pod to internet by name (techne to example.com)" techne example.com:443 
 # their policies open 80 and 443 to the internet; nothing opens another port.
 allowed "unrestricted namespace to the internet, port 853" open 1.1.1.1:853
 for ns in modulo laplace; do pod $ns probe 9999 "$kvm_node"; kubectl -n $ns wait pod/probe --for=condition=Ready --timeout=120s; done
-for ns in praxis techne noesis metron morphe chora modulo laplace logos; do denied "$ns to the internet, port 853" $ns 1.1.1.1:853 --to-ip 1.1.1.1; done
-for ns in noesis techne metron morphe chora modulo laplace logos; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
+for ns in praxis techne noesis metron morphe chora modulo laplace logos audit-core garden; do denied "$ns to the internet, port 853" $ns 1.1.1.1:853 --to-ip 1.1.1.1; done
+for ns in noesis techne metron morphe chora modulo laplace logos audit-core garden; do denied "a foreign namespace into $ns" open "$(ip $ns):9998" --to-namespace $ns; done
 
 # Metron's MCP servers: only for Techne's workers, and only that port.
 denied "techne to morphe:8250 without the workers' label" techne "$(ip morphe):8250" --to-namespace morphe
@@ -110,6 +111,20 @@ for ns in noesis metron open; do denied "$ns to logos:8300" $ns "$(ip logos):830
 denied "praxis to another port of logos" praxis "$(ip logos):8301" --to-namespace logos
 denied "logos to the internet" logos 1.1.1.1:443 --to-ip 1.1.1.1
 denied "logos to one of its callers" logos "$(ip praxis):8443" --to-namespace praxis
+
+# audit-core runs hostile repositories: whatever one of them tries, by address or by name, is dropped.
+for ns in techne modulo; do allowed "listed flow ($ns to audit-core:8350)" $ns "$(ip audit-core):8350"; done
+for ns in praxis noesis metron open; do denied "$ns to audit-core:8350" $ns "$(ip audit-core):8350" --to-namespace audit-core; done
+denied "techne to another port of audit-core" techne "$(ip audit-core):8351" --to-namespace audit-core
+denied "audit-core to the internet" audit-core 1.1.1.1:443 --to-ip 1.1.1.1
+denied "audit-core to one of its callers" audit-core "$(ip techne):8710" --to-namespace techne
+denied "audit-core to the name server" audit-core "$(kubectl -n kube-system get pods -l k8s-app=kube-dns -o jsonpath='{.items[0].status.podIP}'):53" --to-namespace kube-system
+
+# The public garden: no way to the notes it was compiled from, nor to anything else.
+for ns in modulo techne noesis open; do denied "$ns to garden:8080" $ns "$(ip garden):8080" --to-namespace garden; done
+denied "garden to modulo" garden "$(ip modulo):9999" --to-namespace modulo
+denied "garden to the internet" garden 1.1.1.1:443 --to-ip 1.1.1.1
+denied "garden to the name server" garden "$(kubectl -n kube-system get pods -l k8s-app=kube-dns -o jsonpath='{.items[0].status.podIP}'):53" --to-namespace kube-system
 
 # Chora simulates layouts that an agent sent: the same two callers, and no way out.
 allowed "listed flow (Techne's worker to chora:8200)" techne "$(ip chora):8200"
