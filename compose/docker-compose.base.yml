@@ -436,8 +436,8 @@ services:
     <<: *heavy-worker
     image: ${CHORA_IMAGE:?}
     command:
-      - --workspace=/work
       - serve
+      - --workspace=/work
       - --host=0.0.0.0
       - --health-port=8201
       - --tokens=/etc/chora/clients/tokens.json
@@ -447,6 +447,8 @@ services:
       - --tls-client-ca=/etc/chora/tls/ca.pem
     environment:
       CHORA_SIGNING_KEY: /etc/chora/clients/key.pem
+      # A sweep that needs more is refused before it starts, and there is one job for each GiB.
+      CHORA_MEMORY_MB: ${CHORA_SWEEP_MB:?}
       OMP_NUM_THREADS: ${CHORA_MAX_THREADS:?}
     volumes:
       - ${OIKOS_ROOT}/vault/chora:/work
