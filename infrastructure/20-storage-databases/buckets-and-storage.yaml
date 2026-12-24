@@ -95,18 +95,21 @@ spec:
           # The Garage image has no shell, so its CLI runs through exec. Safe to repeat.
           g() { kubectl -n garage exec -i garage-0 -- /garage "$@"; }
           kubectl -n garage rollout status statefulset/garage --timeout=10m
-          while read -r consumer bucket <&3; do
+          while read -r consumer bucket rights <&3; do
             g bucket info "$bucket" >/dev/null 2>&1 </dev/null || g bucket create "$bucket" </dev/null
             id=$(cat "/keys/$consumer.id")
             # The secret goes through stdin: exec arguments end up in the API audit log.
             g key info "$id" >/dev/null 2>&1 </dev/null ||
               jq -n --arg name "$consumer" --rawfile id "/keys/$consumer.id" --rawfile secret "/keys/$consumer.secret" \
                 '{accessKeyId: $id, secretAccessKey: $secret, name: $name}' | g json-api ImportKey - >/dev/null
-            g bucket allow --read --write "$bucket" --key "$id" </dev/null >/dev/null
+            if [ "$rights" = read-only ]; then g bucket allow --read "$bucket" --key "$id" </dev/null >/dev/null
+            else g bucket allow --read --write "$bucket" --key "$id" </dev/null >/dev/null; fi
             echo "$bucket is ready for $consumer"
           done 3<<'EOF'
           metron metron-lakehouse
+          lakehouse-reader metron-lakehouse read-only
           noesis noesis-vintages
+          laplace laplace-failures
           chora chora-artifacts
           cnpg cnpg-wal
           volsync volsync-restic
@@ -145,7 +148,7 @@ spec:
         matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: In
-          values: [garage, modulo, praxis, noesis, metron, dr-verify]
+          values: [garage, modulo, praxis, noesis, metron, laplace, dr-verify]
     ports:
     - port: 3900
   - from:

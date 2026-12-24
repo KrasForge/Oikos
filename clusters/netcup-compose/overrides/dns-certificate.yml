@@ -1,0 +1,27 @@
+# A public certificate for a name that only a private network reaches (README.md, "A private address with a
+# public certificate"). ./oikos-compose loads this file when the env directory holds the file dns-token.
+services:
+  caddy:
+    image: oikos-caddy-dns:2.10.2
+    build:
+      context: ./caddy-dns
+    environment:
+      CADDY_GLOBAL: "acme_dns cloudflare {file./run/secrets/dns-token}"
+      MODULO_SITE: ${MODULO_SITE:?set MODULO_SITE}
+      MODULO_HOST: ${MODULO_HOST:?set MODULO_HOST}
+    volumes:
+      - ${DNS_TOKEN_FILE:?set by oikos-compose}:/run/secrets/dns-token:ro
+  # overrides/local.yml names modulo.localhost in these places
+  authelia:
+    environment:
+      SIGN_IN_HOST: ${MODULO_HOST}
+  backend:
+    environment:
+      MODULO_SECURITY_OIDC_ISSUER_URI: https://${MODULO_HOST}/sso
+  frontend:
+    build:
+      args:
+        VITE_API_URL: https://${MODULO_HOST}/api
+    environment:
+      MODULO_OIDC_ISSUER: https://${MODULO_HOST}/sso
+      MODULO_OIDC_LOGOUT_URL: https://${MODULO_HOST}/sso/logout?rd=https://${MODULO_HOST}/

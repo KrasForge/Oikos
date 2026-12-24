@@ -47,11 +47,15 @@ Manifests are in `apps/NAME`. All ports below ask for a client certificate and a
 - **Praxis** reads new certificates and tokens only on SIGHUP. `reload.py` sends it when the mounted files change. Everything
   else in `host.toml` needs a restart.
 - **Noesis** is one process, because DuckDB allows one writing process per file. MCP cannot be a second pod.
+- **Noesis** reads Metron's published tables from its own copy. The container `lakehouse` fetches them from Garage with a key that
+  can only read. If Garage is away, the last copy stays. Nothing backs it up, because it can be fetched again.
 - **Metron** runs its MCP server as a second container in the same pod: both use the same SQLite files, whose log needs one
   kernel. It publishes a table only if the table passes its contract, and signs a receipt for every run.
 - **Logos, Chora and Morphe** have everything in the image and no way out of the cluster.
 - **Chora** draws in software, without a GPU, so its pictures are the same everywhere.
 - **Laplace** is QEMU, not a KubeVirt machine. Its port 1235 has no login; only the network policy guards it.
+- **Laplace** also searches for faults every night (`apps/laplace/nightly-sweep.yaml`). A night that finds something ends as a failed
+  job, and its recording is in the bucket `laplace-failures`.
 - **Modulo**'s uploads are on a volume that one node can mount, so all backend pods share a node.
 
 ## Releasing Modulo's backend

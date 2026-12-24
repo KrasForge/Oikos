@@ -89,6 +89,13 @@ spec:
         protocol: TCP
   - toEndpoints:
     - matchLabels:
+        k8s:io.kubernetes.pod.namespace: audit-core
+    toPorts:
+    - ports:
+      - port: '8350'
+        protocol: TCP
+  - toEndpoints:
+    - matchLabels:
         k8s:io.kubernetes.pod.namespace: noesis
     toPorts:
     - ports:

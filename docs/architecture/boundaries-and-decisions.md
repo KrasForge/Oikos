@@ -42,6 +42,11 @@ The roadmap is outside this repository. These reasons were recorded by the owner
 | Laplace as a KubeVirt machine | QEMU in an unprivileged pod | KubeVirt cannot boot its kernel file or offer its serial ports on TCP. |
 | Policy proof in Logos | Also in `proofs/` | A change here is proven in its own CI, without another repository. |
 | Chora with a GPU and access to Noesis and Metron | One pod that draws in software and has no way out | Its pictures have to be the same on every machine. |
+| A stream `praxis.dispatch.*` in NATS | None. Praxis keeps its queue, and KEDA reads its length from Praxis' metrics | Praxis decides who holds a task, with leases in its ledger. A second queue could disagree with it, and nobody would read the stream. |
+| Noesis on `noesis-mcp:8100` alone | One process with the API and MCP | DuckDB allows one writing process. |
+| Buckets `metron-lake`, `cold-archive`, `volsync-backups` | `metron-lakehouse`, `noesis-vintages`, `chora-artifacts`, `cnpg-wal`, `volsync-restic` | One bucket and one key for each user of the storage. |
+| Alertmanager calls Modulo | Modulo asks Alertmanager | No token for a receiver, and a card goes when its alert does. |
+| Images from `ghcr.io/aristoteles-sys` | `ghcr.io/krasforge` | That is where the repositories are. |
 
 ## State of the environments
 

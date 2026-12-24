@@ -17,6 +17,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 POLICY = "policies/opa/modulo-edge/policy.rego"
 MODULO = "policies/cilium/modulo/policy.yaml"
 LOGOS = "policies/cilium/logos/policy.yaml"
+AUDIT = "policies/cilium/audit-core/policy.yaml"
+GARDEN = "policies/cilium/garden/policy.yaml"
 APP = "apps/modulo/modulo.yaml"
 
 
@@ -51,9 +53,11 @@ class Sabotage(unittest.TestCase):
         end = text.index("}\n", text.index("is_number(payload.exp)"))
         self.broken(POLICY, text[start:end], "\t[_, payload, _] := io.jwt.decode(token)\n\tis_number(payload.exp)\n", "genuine token")
 
-    def test_logos_may_resolve_names(self):
+    def test_solvers_may_resolve_names(self):
         rule = "egress:\n  - toEndpoints:\n    - matchLabels:\n        k8s:io.kubernetes.pod.namespace: kube-system\n    toPorts:\n    - ports:\n      - port: '53'\n        protocol: ANY\n"
         self.broken(LOGOS, "egress: []\n", rule, "Logos opens no connection")
+        self.broken(AUDIT, "egress: []\n", rule, "audit-core opens no connection")
+        self.broken(GARDEN, "egress: []\n", rule, "the public garden opens no connection")
 
     # The callers' own policies would still close what Logos alone opened to them; the internet has none.
     def test_logos_from_the_internet(self):
@@ -114,7 +118,7 @@ class Sabotage(unittest.TestCase):
         self.broken(MODULO, "endpointSelector: {}", "endpointSelector:\n    matchLabels:\n      app: modulo-backend", "connect to modulo")
 
     def test_techne_reaches_the_internet(self):
-        self.broken("policies/cilium/techne/policy.yaml", "matchName: api.anthropic.com", "matchName: example.com", "techne reaches the internet")
+        self.broken("policies/cilium/techne/policy.yaml", "matchName: generativelanguage.googleapis.com", "matchName: example.com", "techne reaches the internet")
 
     def test_noesis_without_tls(self):
         # Opening it for Praxis or Techne would not do: their own egress rules still refuse 8000.

@@ -48,6 +48,47 @@ deploy() { # app [filter]: its kustomization with the test images, minus what ot
   kubectl apply -f "$work/$1.yaml" >/dev/null
 }
 
+start_garage() { # one Garage in memory with the bucket metron-lakehouse, and `garage` for its CLI; how it is deployed is proven elsewhere
+  kubectl create namespace garage
+  kubectl -n garage create configmap garage --from-literal=garage.toml="$(cat <<TOML
+metadata_dir = "/data/meta"
+data_dir = "/data/data"
+db_engine = "sqlite"
+replication_factor = 1
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret = "$(openssl rand -hex 32)"
+[s3_api]
+s3_region = "us-east-1"
+api_bind_addr = "[::]:3900"
+TOML
+  )"
+  kubectl -n garage apply -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata: {name: garage, labels: {app: garage}}
+spec:
+  containers:
+  - name: garage
+    image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    env: [{name: GARAGE_CONFIG_FILE, value: /etc/garage/garage.toml}]
+    volumeMounts: [{name: config, mountPath: /etc/garage}, {name: data, mountPath: /data}]
+  volumes: [{name: config, configMap: {name: garage}}, {name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: garage}
+spec: {selector: {app: garage}, ports: [{port: 3900}]}
+YAML
+  kubectl -n garage wait pod/garage --for=condition=Ready --timeout=120s
+  # shellcheck disable=SC2329
+  garage() { kubectl -n garage exec garage -- /garage "$@" 2>/dev/null; }
+  sleep 3
+  garage layout assign -z test -c 1G "$(garage node id -q | cut -d@ -f1)" >/dev/null
+  garage layout apply --version 1 >/dev/null
+  garage bucket create metron-lakehouse >/dev/null
+}
+
 scripted_model_files() { # more files...: what scripted_worker mounts at /model
   local files=(--from-file=tests/lib/scripted_model.py) file
   for file; do files+=("--from-file=$file"); done
