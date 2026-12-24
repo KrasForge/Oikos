@@ -59,7 +59,7 @@ spec:
 
 ---
 # Signs the receipt of every run, so nobody without the key can change one unseen. Generated once
-# (infrastructure/20-storage-databases/keys.yaml). openwiki/operations/key-rotation.md: do not rotate it.
+# (infrastructure/20-storage-databases/keys.yaml). docs/operations/key-rotation.md: do not rotate it.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

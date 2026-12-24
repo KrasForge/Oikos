@@ -44,7 +44,7 @@ def environment(name):
 
 def command(name, *arguments):
     if name == "cluster":
-        raise Refused("the tier `cluster` is not Compose: openwiki/operations/cold-bootstrap.md")
+        raise Refused("the tier `cluster` is not Compose: docs/operations/cold-bootstrap.md")
     project = os.environ.get("OIKOS_COMPOSE_PROJECT", "oikos")
     files = ["docker-compose.base.yml", f"docker-compose.{name}.yml"]
     extra = os.environ.get("OIKOS_SITE_FILE")

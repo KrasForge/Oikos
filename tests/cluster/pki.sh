@@ -10,7 +10,7 @@ kubectl apply --server-side -k 'https://github.com/kubernetes-sigs/gateway-api//
 install cert-manager
 install trust-manager
 
-# Stands in for the root from the offline store (openwiki/operations/cold-bootstrap.md).
+# Stands in for the root from the offline store (docs/operations/cold-bootstrap.md).
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 3650 -subj '/CN=oikos-root-test' \
   -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
   -keyout "$work/root.key" -out "$work/root.pem" 2>/dev/null
@@ -68,7 +68,7 @@ trusted "the old leaf" "$work/one"; trusted "the new leaf" "$work/two"
 
 intermediate() { kubectl -n cert-manager get secret oikos-internal-ca -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -serial; }
 before=$(intermediate)
-# What `cmctl renew` does (openwiki/operations/key-rotation.md).
+# What `cmctl renew` does (docs/operations/key-rotation.md).
 kubectl -n cert-manager get certificate oikos-internal-ca -o json \
   | jq --arg now "$(date -u +%FT%TZ)" '.status.conditions += [{type: "Issuing", status: "True", reason: "ManuallyTriggered", message: "test", lastTransitionTime: $now}]' \
   | kubectl replace --subresource=status -f - >/dev/null
