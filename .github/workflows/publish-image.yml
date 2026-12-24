@@ -18,6 +18,7 @@ on:
       file: {type: string, default: Dockerfile}
       context: {type: string, default: .}
       target: {type: string, default: '', description: Stage to build}
+      private_base: {type: boolean, default: false, description: 'The Dockerfile takes a private image of ghcr.io/krasforge, whose package lists the calling repository'}
       test: {type: string, default: '', description: 'Shell command that tests the built image, named by $IMAGE'}
     outputs:
       digest: {description: Digest of the published image; empty on pull requests, value: '${{ jobs.publish.outputs.digest }}'}
@@ -31,7 +32,7 @@ jobs:
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    permissions: {contents: read}
+    permissions: {contents: read, packages: read}
     env: &names
       IMAGE: ghcr.io/krasforge/${{ inputs.image }}:${{ github.sha }}
       FILE: ${{ inputs.file }}
@@ -41,6 +42,11 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
+      # Only for the build itself: the test runs code of the calling repository and gets no login.
+      - &base-login
+        if: inputs.private_base
+        uses: &login docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: &ghcr {registry: ghcr.io, username: '${{ github.actor }}', password: '${{ github.token }}'}
       - &build
         name: Build
         run: |
@@ -48,6 +54,9 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --file "$FILE" ${TARGET:+--target "$TARGET"} --tag "$IMAGE" "$CONTEXT"
+      - &base-logout
+        if: inputs.private_base
+        run: docker logout ghcr.io
       - &test
         name: Test
         if: inputs.test != ''
@@ -65,10 +74,12 @@ jobs:
     env: *names
     steps:
       - *checkout
+      - *base-login
       - *build
+      - *base-logout
       - *test
-      - uses: &login docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with: &ghcr {registry: ghcr.io, username: '${{ github.actor }}', password: '${{ github.token }}'}
+      - uses: *login
+        with: *ghcr
       - id: push
         name: Push
         run: |
