@@ -1,0 +1,8 @@
+# Engines and solvers. MemoryMax comes from the profile, so together they cannot take the memory of the control plane.
+[Unit]
+Description=Oikos engines and solvers
+
+[Slice]
+CPUWeight=50
+IOWeight=50
+TasksMax=8192

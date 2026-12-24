@@ -1,4 +1,4 @@
-# The digest is the release (OIKOS-INV-01); Renovate proposes the next one.
+# The signed image of KrasForge/Techne f1ac5b5. Renovate proposes newer digests (OIKOS-INV-01).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -13,4 +13,4 @@ configMapGenerator:
   - spatial-engineer.md
 images:
 - name: ghcr.io/krasforge/techne
-  digest: sha256:2213a36bb6560e99bade3f60685f8a0cde200566659dba0a0172b7182fa0c2dd
+  digest: sha256:f5c599d6aaa2bd93afc7fa3645d7a53de5f47fde0cc09b1aa33eb86c2be2f1db

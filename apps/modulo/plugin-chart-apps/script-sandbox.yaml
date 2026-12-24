@@ -17,7 +17,7 @@ spec:
         pluginName: script-sandbox
         image:
           repository: ghcr.io/krasforge/modulo-script-sandbox
-          digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          digest: sha256:e0a8377fe78ddffde97768d63331d67d1e0dc677af76b73dda750ef6223a1738
         runtimeClassName: kata-clh
         env:
           SANDBOX_ENGINE: wasm

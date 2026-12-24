@@ -1,4 +1,4 @@
-# The signed image of KrasForge/Chora d9ee844. Renovate proposes newer digests (OIKOS-INV-01).
+# The signed image of KrasForge/Chora dafe0c6. Renovate proposes newer digests (OIKOS-INV-01).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -6,4 +6,4 @@ resources:
 - ../../policies/cilium/chora
 images:
 - name: ghcr.io/krasforge/chora
-  digest: sha256:ed53a48ced256531c8bae60a1516b1737da6a795697a893243a53e2631684204
+  digest: sha256:57f464cb9714a7918c02ff94b2fba156be8d3ee3da795276d392b7a70c968c1d

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c3611e90bde7306149c76da9eb124092ced7162fee062ad14aa95fa427b474cb",
+  "claims": [
+    {
+      "id": "claim_de40d96b8d7b435cb5af799055a42c62",
+      "statement": "Argo CD manages itself and the platform from clusters/prod/argocd-root on the main branch of Oikos.",
+      "evidence": [
+        {
+          "resource": "repo://clusters/prod/argocd-root/platform.yaml#L1-L21",
+          "version": "repo-lines-v1:sha256:2cc76ed474a5221aa5306c8d6cde5c2b49b7ec8143b5b12c4ea5406618546e77:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0Mzg0N2M0ZTVjOWEwNjkyNDc1OWQxYmIzN2ZkNzRkNmZiYzJkZDU0YzA3MTRlNzZhNmM4ZmM5YTgxMmI3YzkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE0ODU2YjE3MTViZDdkYmVhZmEyOGVmMTkzYmIwMTJhOTgyODZlMGY4MGUwY2VmY2MyZjYwOGVlMzJiMmIyZGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZmNGY3MzcxN2ViYjBmMDQzNThlMzIzMmUwMWI1MjhjY2UxYjJiMTU2MzhjMmJlNDkzZjAyMDdmOTM1MDNhMDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e741c646c37149cfa25d1b9b0e76c766",
+      "statement": "Laplace runs as QEMU in an ordinary pod because KubeVirt cannot start a multiboot kernel or expose the extra serial ports on TCP.",
+      "evidence": [
+        {
+          "resource": "repo://apps/laplace/laplace.yaml#L1-L4",
+          "version": "repo-lines-v1:sha256:9a63f48d8430183baca376d128927a921bf173e0bec6154a3c95e148ece9e804:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI3YzQ2NDEyMTNjN2QyZjhiZDMxYmQ5MWEzNmRjN2U0YzNjNWM4YjBmMTllNTlhMWFkZTJmYjVlZTllOTg0ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzM4NjMzM2I4MjdhZTA4NmQ0ZWJkNmRkMzQwMzdkZDVmNTVmODZkZWM1MjBjNGZhYWVjMzUzYjgxMWRmNjYzMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWNkY2M2MWUyMzIxYTJhZDRlNDM1NTQ5NWM2ZGI1YjdmZmE2MzFkNzBlNGUyNWQyZTk5OTM2YTQ2YzhkNjc5OSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_02e2a6e8030043c1958b3dd597fddfc0",
+      "statement": "Authelia replaced Keycloak on 2026-12-22 because it needs about 200 MB instead of 1.2 GB and no operator.",
+      "evidence": [
+        {
+          "resource": "repo://infrastructure/30-identity-gateway/authelia/README.md#L3-L4",
+          "version": "repo-lines-v1:sha256:80e31f8848f57231d10b417e41c929a24816da0ce890cfa830533b185635dd0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTU4N2M5ZDA4MGJhN2Q0Yzg1NWFkYTUzYmUxMGExMjFmMGUxMjc3M2E1ZTRmMDI4NTlkZThjMDg5NDZkN2YzMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTU5N2ZjN2M3YTM2NWVhYjc4M2MyODIyZDg1YmFjOTE1MjExOTViN2EyNmZmNzNkYjQ1NjYyZDI5OTM4NTEzZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjIsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzdhNDVlM2M3MGI0N2Y3M2Y3ZTY1MWZkOTY3MzBjM2U2YjcyZDg4ZDdjN2ZhMTNlMmJlNzg2MDRmMGZlMDA4NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjg0ZjI5NzQ0NmQxYTJhNDg5ODYxNzY3MDNiYzNkZDg5NjBkZGFhZWY4MzdhNDA2MTg0YTY2NjNhMjQxZDAwMyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:06:01.567Z"
+  }
+}
