@@ -12,4 +12,4 @@ configMapGenerator:
   - receive.sh
 images:
 - name: ghcr.io/krasforge/modulo-frontend
-  digest: sha256:350b5e3ff702b748e08a94f3377a907522b0feb268692da3cfaa3d6d0ed483b1
+  digest: sha256:439d7b5e6ef6e61f011a4be0d3ab744bf018253c4237fe062310d5b00114e517
