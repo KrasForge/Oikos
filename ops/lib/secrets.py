@@ -158,7 +158,7 @@ def unseal(name):
     content = json.loads(sops("decrypt", "--input-type", "json", "--output-type", "json", str(file)))
     run = compose.paths()[1]
     files = {f"secrets/{path}": value for path, value in rendered(content, name).items()}
-    egress = json.dumps(compose.egress_config((ROOT / "security/egress_proxy/allowlist.txt").read_text()))
+    egress = [json.dumps(compose.egress_config((ROOT / f"security/egress_proxy/{names}.txt").read_text())) for names in ("allowlist", "models")]
     image = compose.images()["ALPINE_IMAGE"]
     # The directories stay, because running containers have them mounted; only the files are new.
     names = " ".join(line.split()[0] for line in (ROOT / "security/pki/services.txt").read_text().splitlines() if line and line[0] != "#")
@@ -167,7 +167,8 @@ def unseal(name):
                     f"chmod 755 /out/secrets /out/egress; chown 10002:{os.getgid()} /out/locks; chmod 2775 /out/locks"], check=True)
     deposit(run, files)
     subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", "-v", f"{run}/egress:/out", image, "sh", "-c",
-                    "cat > /out/envoy.json; chmod 444 /out/envoy.json"], input=egress.encode(), check=True)
+                    "read -r fetch; read -r models; printf '%s' \"$fetch\" > /out/envoy.json; printf '%s' \"$models\" > /out/models.json; chmod 444 /out/*.json"],
+                   input="".join(f"{config}\n" for config in egress).encode(), check=True)
     return content
 
 

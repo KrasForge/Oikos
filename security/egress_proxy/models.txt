@@ -1,0 +1,3 @@
+# Model providers that Techne may reach, on port 443. Same format as allowlist.txt, but a proxy of its own:
+# a fetch cannot reach these names, and Techne cannot reach the names of a fetch.
+generativelanguage.googleapis.com
