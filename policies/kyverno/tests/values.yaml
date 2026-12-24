@@ -9,4 +9,6 @@ namespaceSelector:
   - {name: techne, labels: {kubernetes.io/metadata.name: techne}}
   - {name: laplace, labels: {kubernetes.io/metadata.name: laplace}}
   - {name: logos, labels: {kubernetes.io/metadata.name: logos}}
+  - {name: audit-core, labels: {kubernetes.io/metadata.name: audit-core}}
+  - {name: garden, labels: {kubernetes.io/metadata.name: garden}}
   - {name: modulo, labels: {kubernetes.io/metadata.name: modulo}}

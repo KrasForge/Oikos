@@ -10,7 +10,7 @@ spec:
   matchConstraints:
     namespaceSelector:
       matchExpressions:
-        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, morphe, chora, techne, laplace, logos, modulo]}
+        - {key: kubernetes.io/metadata.name, operator: In, values: [praxis, noesis, metron, morphe, chora, techne, laplace, logos, audit-core, garden, modulo]}
     objectSelector:
       matchLabels: {oikos.io/sandbox: bwrap}
     resourceRules:
