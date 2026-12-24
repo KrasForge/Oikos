@@ -7,11 +7,11 @@ source "$(dirname "$0")/../lib/cluster.sh"
 revision=${OIKOS_REVISION:-$(git rev-parse HEAD)}
 start_kind gitops
 # The registry of the chart's Redis often breaks off on GitHub's machines. The same image, by its digest, from
-# Docker Hub; if that fails too, or the chart has another version by now, the node pulls it as usual.
-redis=redis:8.6.4-alpine
-if docker pull -q "docker.io/library/$redis@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763" >/dev/null &&
-  docker tag "$redis@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763" "ecr-public.aws.com/docker/library/$redis" &&
-  kind load docker-image "ecr-public.aws.com/docker/library/$redis" --name gitops >/dev/null 2>&1; then echo "Redis is loaded"; else echo "note: Redis was not loaded beforehand"; fi
+# Docker Hub, built once because kind cannot load an image of several platforms. If that fails too, or the chart
+# has another version by now, the node pulls it as usual.
+redis=ecr-public.aws.com/docker/library/redis:8.6.4-alpine
+if echo 'FROM docker.io/library/redis:8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763' |
+  docker build -q -t "$redis" - >/dev/null && kind load docker-image "$redis" --name gitops; then echo "Redis is loaded"; else echo "note: Redis was not loaded beforehand"; fi
 
 # The bootstrap from docs/operations/cold-bootstrap.md: Argo CD by Helm, the first secret, the root.
 mkdir -p "$work/argo/infrastructure/argocd"
