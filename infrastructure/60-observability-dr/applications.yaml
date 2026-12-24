@@ -199,8 +199,9 @@ spec:
 
 ---
 # vmalert evaluates the rules; Alertmanager groups, silences and sends.
-# Owner setting: Alertmanager has no target yet, so alerts are visible in its API and UI only.
-# To be notified, add for example a webhook to the receiver "owner" below, with the address in a
+# Modulo asks Alertmanager and puts firing alerts into the reviewer inbox (apps/modulo), so there is no
+# token. Owner setting: that does not wake anybody, and it needs a running Modulo. To be notified
+# elsewhere too, add for example a webhook to the receiver "owner" below, with the address in a
 # Secret: webhook_configs: [{url_file: /etc/alertmanager-notify/url}], and mount that Secret with
 # alertmanager.extraVolumes and extraVolumeMounts. OikosWatchdog belongs to a dead man's switch
 # outside this cluster.

@@ -2,7 +2,8 @@
 # One traceparent through the real Modulo, Praxis, Techne and Noesis is one tree in Tempo: a signed-in
 # user submits a task, Praxis reads its context from Noesis and dispatches it to a Techne worker.
 # Alloy, Tempo and the network policies are ours. Stand-ins: the model behind the worker, and
-# Authelia, of which only the key set is served.
+# Authelia, of which only the key set is served. The same Modulo shows an alert of our Alertmanager in the
+# reviewer inbox.
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/apps.sh"
 seccomp_and_no_cni "$work/kind.yaml"
@@ -63,6 +64,7 @@ backend_only() {
         or (.kind == "ExternalSecret" and .metadata.name == "modulo") or (.kind == "Service" and .metadata.name == "modulo-backend") or .kind == "Rollout" or .kind == "Cluster")
     | (select(.kind == "Rollout") | .apiVersion) = "apps/v1" | (select(.kind == "Rollout") | .kind) = "Deployment"
     | (select(.kind == "Deployment") | .spec) |= (del(.strategy) | .replicas = 1 | .template.spec.containers[0].resources = {"requests": {"cpu": "200m", "memory": "1Gi"}, "limits": {"memory": "2Gi"}})
+    | (select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "MODULO_INBOX_REVIEWER_SUBJECT") | .value) = "u1"
     | (select(.kind == "Cluster") | .spec) |= (del(.plugins) | .instances = 1 | .storage.size = "1Gi")
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
@@ -132,6 +134,30 @@ check "an MCP call from Techne continues its trace in Noesis" mcp "$worker_trace
 
 given=$(modulo -o /dev/null -w '%header{x-trace-id}' -H "traceparent: 00-$trace_id-$caller-01-and-more" http://localhost:8080/api/praxis/processes)
 if [[ $given =~ ^[0-9a-f]{32}$ && $given != "$trace_id" ]]; then ok "an invalid header starts a new trace"; else bad "an invalid header gave the trace '$given'"; fi
+
+echo "--- alerts in the reviewer inbox"
+# Alertmanager as Argo CD would install it, without vmalert. That a failed restore fires this alert is what
+# `restore` proves; here the same alert has to become a card, through the real network policies.
+app=victoria-metrics-alert yq 'select(.metadata.name == strenv(app))' infrastructure/60-observability-dr/applications.yaml > "$work/alert.yaml"
+yq .spec.source.helm.valuesObject "$work/alert.yaml" > "$work/alert.values.yaml"
+helm template victoria-metrics-alert "$(yq .spec.source.chart "$work/alert.yaml")" --repo "$(yq .spec.source.repoURL "$work/alert.yaml")" \
+  --version "$(yq .spec.source.targetRevision "$work/alert.yaml")" --namespace observability -f "$work/alert.values.yaml" |
+  yq 'select(.metadata.name | test("^alertmanager"))' | kubectl -n observability apply -f - >/dev/null
+kubectl -n observability rollout status deployment/alertmanager --timeout=180s
+kubectl -n observability port-forward svc/alertmanager 9093:9093 >/dev/null 2>&1 &
+restore_alert() { # when it ends
+  yq -o json '.. | select(has("alert")) | select(.alert == "OikosDrVerificationFailed")' infrastructure/60-observability-dr/dr-verify/alerts.yml |
+    jq --arg end "$1" '[{labels: (.labels + {alertname: .alert}), annotations, endsAt: $end}]' |
+    curl -sf --max-time 10 -H 'Content-Type: application/json' --data @- http://localhost:9093/api/v2/alerts
+}
+cards() { modulo "http://localhost:8080/api/inbox/cards?state=$1" | jq -r '[.cards[] | select(.source == "alertmanager") | .kind + " " + .title] | join(", ")'; }
+# shellcheck disable=SC2329 # called by eventually
+inbox_has() { [[ $(cards "$1") == "operational_alert critical: A backup could not be restored" ]]; }
+expect "no alert, no card" "" "$(cards OPEN)"
+eventually "the restore alert fires" 60 restore_alert "$(date -u -d '+1 hour' +%FT%TZ)"
+eventually "a failed restore is a card in the reviewer inbox" 60 inbox_has OPEN || cards OPEN
+restore_alert "$(date -u +%FT%TZ)" || bad "the alert did not end"
+eventually "the card goes when the alert does" 60 inbox_has WITHDRAWN || cards WITHDRAWN
 
 # Without a collector everything goes on.
 restarts() { kubectl get pods -A -o json | jq '[.items[] | select(.metadata.namespace | test("^(modulo|praxis|techne|noesis)$")) | .status.containerStatuses[]?.restartCount] | add'; }

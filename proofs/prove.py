@@ -130,6 +130,7 @@ def network_statements(f, open_):
     possible = [
         ("the gateway reaches Modulo", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"modulo"}), f.port == 8080)),
         ("the gateway reaches the public garden", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"garden"}), f.port == 8080)),
+        ("Modulo reads the alerts", z3.And(open_, pod(source, {"modulo"}), pod(destination, {"observability"}), f.port == 9093)),
         ("Techne reaches Praxis", z3.And(open_, pod(source, {"techne"}), pod(destination, {"praxis"}))),
         ("Techne reaches Metron over MCP", z3.And(open_, pod(source, {"techne"}), pod(destination, {"metron"}), f.port == 8150)),
         *[(f"{who} reaches Logos", z3.And(open_, pod(source, {who}), pod(destination, {"logos"}), f.port == 8300)) for who in ("praxis", "techne", "modulo")],
