@@ -297,6 +297,12 @@ spec:
         # Modulo refuses executors it does not know. "harness" is Techne's (apps/praxis/host.toml).
         - name: MODULO_PRAXIS_EXECUTORFEATURES_HARNESS
           value: cancel,streaming
+        # Alerts become cards in the inbox of one account. Set the subject (`sub`) that Authelia gives the
+        # owner; while it is empty, nobody gets them.
+        - name: MODULO_INBOX_ALERTMANAGER_URL
+          value: http://alertmanager.observability.svc:9093
+        - name: MODULO_INBOX_REVIEWER_SUBJECT
+          value: ''
         - name: MODULO_PRAXIS_URL
           value: https://praxis.praxis.svc:8443
         - name: MODULO_PRAXIS_CA_FILE

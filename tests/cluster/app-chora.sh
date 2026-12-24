@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The real Chora, Praxis host and Techne worker under the real network policies: Chora starts with the work,
-# a worker's tools measure and simulate a layout, Praxis lets only an approved layout pass, and the state
-# hashes and pictures are the same as on every other machine.
+# a worker's tools sweep a model and tune a worker pool within 1.5 GB, Praxis lets only a pool pass that cannot
+# run out of memory, and the results have the same bits as on every other machine.
 source "$(dirname "$0")/../lib/cluster.sh"
 source "$root/tests/lib/apps.sh"
 seccomp_and_no_cni "$work/kind.yaml"
@@ -16,7 +16,6 @@ build_image techne Techne "$techne_ref" & build2=$!
   && kind load docker-image oikos.test/chora:ci --name "$cluster" >/dev/null 2>&1 && echo "built chora ${chora_ref:0:8}"; } & build3=$!
 git init -q "$work/Chora" && git -C "$work/Chora" fetch -q --depth 1 https://github.com/KrasForge/Chora.git "$chora_ref"
 git -C "$work/Chora" checkout -q FETCH_HEAD
-lobby=$work/Chora/examples/lobby
 install_cilium
 platform
 install keda
@@ -41,7 +40,7 @@ kubectl -n praxis rollout status statefulset/praxis --timeout=240s
 scripted_model_files
 deploy techne scripted_worker
 # shellcheck disable=SC2329 # deploy calls it
-smaller() { yq '(select(.kind == "Deployment") | .spec.template.spec.containers[0].resources) = {"requests": {"cpu": "200m", "memory": "512Mi"}, "limits": {"memory": "4Gi"}}'; }
+smaller() { yq '(select(.kind == "Deployment") | .spec.template.spec.containers[0].resources) = {"requests": {"cpu": "200m", "memory": "512Mi"}, "limits": {"memory": "1536Mi"}}'; }
 deploy chora smaller
 
 client_namespace modulo
@@ -51,7 +50,7 @@ submit() { # shell command [contract]
   # shellcheck disable=SC2016 # the pod's shell expands them
   kubectl -n modulo exec -i client -- sh -c 'python /call/praxis_call.py POST /v1/processes --token "$0" --user alice --data "$(cat)"' "$modulo" \
     < <(jq -nc --arg c "$1" --argjson k "${2:-"{\"required_outputs\": [\"result.txt\"]}"}" \
-      '{objective: "check a layout", executor: "harness", inputs: {argv: ["sh", "-c", $c]}, contract: $k}') | sed 's/^202 //' | jq -r .process_id
+      '{objective: "check a pool", executor: "harness", inputs: {argv: ["sh", "-c", $c]}, contract: $k}') | sed 's/^202 //' | jq -r .process_id
 }
 # shellcheck disable=SC2329 # called by state_is
 view() { kubectl -n modulo exec client -- python /call/praxis_call.py GET "/v1/processes/$1" --token "$modulo" --user alice | sed 's/^200 //'; }
@@ -69,40 +68,45 @@ eventually "KEDA starts Chora with the work" 240 chora_runs
 eventually "a worker runs the process" 180 state_is "$a" running
 worker=$(kubectl -n techne get pods -l app=techne-worker --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
 in_chora() { kubectl -n chora exec -i deployment/chora -- "$@"; }
-tar cf - -C "$lobby/.." lobby | in_chora tar xf - -C /work --no-same-owner
+tar cf - -C "$work/Chora" examples -C "$root/apps/metron" --transform 's/^workers.json$/metron.json/' workers.json \
+  | in_chora tar xf - -C /work --no-same-owner
 
-layouts() { kubectl -n techne exec -i "$worker" -c worker -- python - "$@" < tests/lib/chora_layouts.py 2>"$work/layouts.err" | tail -1; }
-expect "without a grant for the simulation: refused" capability_not_granted "$(layouts import_scene)"
-layouts import_scene simulate_scenario render_snapshot > "$work/layouts.json"
-got() { jq -c "$1" "$work/layouts.json"; }
-expect "the blocked exit fails width and evacuation" '["min_clearance","max_evacuation"]' "$(got .blocked.failed)" || cat "$work/layouts.err"
-expect "the moved crate is approved" '[true,[]]' "$(got '[.moved.approved, .moved.failed]')"
-expect "both receipts are signed" '[true,true]' "$(got '[.blocked.signed, .moved.signed]')"
-for name in blocked moved; do
-  expect "$name: the pictures of every other machine" "$(awk -v n="$name-" 'index($2, n) == 1 {print $1}' "$lobby/expected.sha256" | sort | xargs)" \
-    "$(got ".$name.pictures[]" | tr -d '"' | xargs)"
-  expect "$name: the state hashes of every other machine" "$(jq -Sc ".$name" "$lobby/expected-simulation.json")" \
-    "$(in_chora cat "/work/.chora/runs/$(got ".$name.run" | tr -d '"')/receipt.json" | jq -Sc .simulation)"
-done
-expect "render_snapshot draws the plan of every other machine" '"5827d4097d802830c36e24e425b6dac4a3e346980fcbfe6861c64d61055c5167"' "$(got .snapshot)"
+missions() { kubectl -n techne exec -i "$worker" -c worker -- python - "$@" < tests/lib/chora_missions.py 2>"$work/missions.err" | tail -1; }
+expect "without a grant for the sweep: refused" capability_not_granted "$(missions validate_model)"
+missions validate_model run_sweep rewind_inspect render_frame > "$work/missions.json"
+got() { jq -r "$1" "$work/missions.json"; }
+receipt_of() { in_chora cat "/work/.chora/runs/$(got ".$1.run" | sed 's#run://##')/receipt.json"; }
+expect "a sweep of 10,000 runs finds the cascade" "true 10000 false true" "$(got '"\(.valid) \(.sweep.runs) \(.sweep.approved) \(.sweep.signed)"')" || cat "$work/missions.err"
+expect "with the results of every other machine" "$(sed -n 's/^RESULTS = "\(.*\)"/\1/p' "$work/Chora/deploy/smoke.py")" "$(receipt_of sweep | jq -r .results_sha256)"
+expect "and the state of every other machine" "$(sed -n 's/^STATE = "\(.*\)"/\1/p' "$work/Chora/deploy/smoke.py")" "$(receipt_of sweep | jq -r .finding.state_sha256)"
+expect "the run goes back to the breach" BREACH "$(got .past)"
+expect "a picture is drawn without a GPU" 89504e47 "$(in_chora sh -c "head -c 4 /work/.praxis/artifacts/$(got .image | sed 's#artifact://##') | od -An -tx1" | tr -d ' ')"
+expect "a sweep that is too large is refused before it starts" limit.memory "$(got .huge)"
+expect "Metron's two queries at a time fit in its memory" true "$(got .pool.approved)"
+expect "four would not" "false no OOM cascade" "$(got '"\(.crowded.approved) \(.crowded.finding.where)"')"
+expect "the failure leaves a card with the run" "workers $(receipt_of crowded | jq -r .finding.state_sha256)" \
+  "$(in_chora cat "/work/$(got .crowded.card)/card.json" | jq -r '"\(.kind) \(.run.state_sha256)"')"
 
-# Praxis: a change holds the layout, the scenario and Chora's run. The worker only unpacks what a run left.
-judged() { # run of the receipt, run whose layout is under review
+# workers.json has to say what the manifest says.
+expect "workers.json has Metron's memory limit" "$(jq -r '"\(.memory_limit_mb / 1024)Gi"' apps/metron/workers.json)" \
+  "$(kustomize build apps/metron | yq 'select(.kind == "Deployment" or .kind == "StatefulSet") | .spec.template.spec.containers[] | select(.command[1] == "serve") | .resources.limits.memory' | grep -v '^---')"
+
+# Praxis: a change holds the pool and Chora's run. The worker only unpacks them.
+judged() { # run of the receipt, workers in the pool under review
   local archive
-  archive=$(in_chora sh -c "cd /work/.chora/runs && mkdir -p /tmp/c && rm -rf /tmp/c/* && cp -r $1 /tmp/c/run \
-    && cp $2/scene/scene.json /tmp/c/scene.json && cp $2/scenario.json /tmp/c/scenario.json && tar czf - -C /tmp/c ." | base64 -w0)
-  submit "echo $archive | base64 -d | tar xzf -" '{"required_outputs": ["run/receipt.json"], "validators": [{"check_id": "layout",
-    "validator": "chora", "parameters": {"scene": "scene.json", "scenario": "scenario.json", "run": "run"}}]}'
+  archive=$(in_chora sh -c "rm -rf /tmp/c && mkdir -p /tmp/c && cp -r /work/.chora/runs/$1 /tmp/c/run \
+    && python -c \"import json; p = json.load(open('/work/metron.json')); p['workers'] = $2; json.dump(p, open('/tmp/c/workers.json', 'w'))\" \
+    && tar czf - -C /tmp/c ." | base64 -w0)
+  submit "echo $archive | base64 -d | tar xzf -" '{"required_outputs": ["run/receipt.json"], "validators": [{"check_id": "pool",
+    "validator": "chora", "parameters": {"kind": "workers", "subject": "workers.json", "run": "run", "limits": {"oom_kills": 0, "retry_share": 0.5, "stall_seconds": 300}}}]}'
 }
-blocked=$(got .blocked.run | tr -d '"') moved=$(got .moved.run | tr -d '"')
-good=$(judged "$moved" "$moved") bad=$(judged "$blocked" "$blocked") borrowed=$(judged "$moved" "$blocked")
-eventually "an approved layout completes its process" 300 state_is "$good" completed
-eventually "a layout that is not approved fails it" 300 state_is "$bad" failed
-eventually "an approved receipt of another layout fails it" 300 state_is "$borrowed" failed
+two=$(got .pool.run | sed 's#run://##') four=$(got .crowded.run | sed 's#run://##')
+good=$(judged "$two" 2) bad=$(judged "$four" 4) borrowed=$(judged "$two" 4)
+eventually "a pool that fits completes its process" 300 state_is "$good" completed
+eventually "a pool that would run out of memory fails it" 300 state_is "$bad" failed
+eventually "an approved receipt of another pool fails it" 300 state_is "$borrowed" failed
 kept=$(in_chora sh -c 'cat /work/.praxis/quarantine/*/reason.json')
-if [[ $kept == *min_clearance* && $kept == *receipt.other_layout* ]]; then ok "both are in quarantine with the reason"; else bad "quarantine: $kept"; fi
-heatmap=$(in_chora sh -c 'ls /work/.praxis/quarantine/*/renders')
-expect "with the heatmap of the narrow exit" 1 "$(grep -c "$(awk '$2 == "blocked-heatmap.png" {print $1}' "$lobby/expected.sha256")" <<<"$heatmap")"
+if [[ $kept == *"no OOM cascade"* && $kept == *receipt.other_subject* ]]; then ok "both are in quarantine with the reason"; else bad "quarantine: $kept"; fi
 
 # No way out, and nobody else gets in.
 reach() { kubectl -n "$1" exec "$2" -- python -c "

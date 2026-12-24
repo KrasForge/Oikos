@@ -87,7 +87,6 @@ def rendered(s, name):
         "noesis/api-keys.json": (render((ROOT / "apps/noesis/api-keys.json").read_text(), noesis), 10001),
         "techne/worker.toml": (worker, 1000),
         "techne/hardware-engineer.md": ((ROOT / "apps/techne/hardware-engineer.md").read_text(), 1000),
-        "techne/spatial-engineer.md": ((ROOT / "apps/techne/spatial-engineer.md").read_text(), 1000),
         "logos/mcp-tokens.json": (clients(LOGOS_PRAXIS=["logos:check"], LOGOS_TECHNE=["logos:check", "logos:prove"]), 1000),
         "chora/tokens.json": (clients(CHORA_TECHNE=["chora:use"], CHORA_PRAXIS=["chora:validate"]), 10001),
         "morphe/tokens.json": (clients(MORPHE_TECHNE=["morphe:read", "morphe:build"], MORPHE_PRAXIS=["morphe:validate"]), 1000),

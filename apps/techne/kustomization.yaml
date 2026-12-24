@@ -1,4 +1,4 @@
-# The signed image of KrasForge/Techne f1ac5b5. Renovate proposes newer digests (OIKOS-INV-01).
+# The signed image of KrasForge/Techne 3dbaf14. Renovate proposes newer digests (OIKOS-INV-01).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -10,7 +10,6 @@ configMapGenerator:
   files:
   - worker.toml
   - hardware-engineer.md
-  - spatial-engineer.md
 images:
 - name: ghcr.io/krasforge/techne
-  digest: sha256:f5c599d6aaa2bd93afc7fa3645d7a53de5f47fde0cc09b1aa33eb86c2be2f1db
+  digest: sha256:f2799780d636a3bfc79505682ba749eefeea362259d70864c831fdcafa66af32

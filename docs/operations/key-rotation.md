@@ -48,6 +48,9 @@ This page is about the cluster. For the server tiers use `oikosctl edit`; step-c
 - **Chora's receipt key** (`apis/chora`, `RECEIPT_PRIVATE_KEY`) signs what its simulations measured. Make a
   new one with `chora keygen`, put the printed file in `TRUSTED_KEYS`, and restart Chora. Praxis then
   refuses receipts of the old key; keep the old public key in `TRUSTED_KEYS` as long as they should count.
+  Receipts of version 1 (`chora.receipt-v1`, building layouts) are checked with its image, without a cluster:
+  `docker run --rm --network none -v "$PWD:/work" ghcr.io/krasforge/chora@sha256:57f464cb9714a7918c02ff94b2fba156be8d3ee3da795276d392b7a70c968c1d
+  verify-receipt run --trusted trusted.json --replay`.
 - **Morphe's callers.** `apis/morphe` holds `MORPHE_MCP_TOKEN_TECHNE` and `MORPHE_TOKEN_PRAXIS`, each of 32
   characters or more. Morphe and Praxis read a changed token without a restart; restart the Techne workers.
 - **Logos' callers.** `apis/logos` holds `LOGOS_MCP_TOKEN_PRAXIS` and `LOGOS_MCP_TOKEN_TECHNE`, each of 32
