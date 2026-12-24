@@ -1,4 +1,28 @@
-# Key rotation
+---
+type: runbook
+title: "Rotate keys and certificates"
+description: "What renews by itself, how to replace each key by hand, what has to restart afterwards, and which keys must not be rotated as routine."
+tags: [operations, security, keys]
+verified:
+  - by: openwiki/0.11.0
+    at: 2026-12-24T00:06:01.567Z
+sources:
+  - id: openwiki-source-f849a2ad6a5e4d9f6e5a0801
+    resource: repo://apps/metron/metron.yaml
+  - id: openwiki-source-915fba1466c3c889c24d2b5d
+    resource: repo://infrastructure/00-networking-pki/pki.yaml
+  - id: openwiki-source-52878fdd4615f1ff4f62d177
+    resource: repo://infrastructure/20-storage-databases/keys.yaml
+  - id: openwiki-source-9f9b8cda6bd842d4f05359a4
+    resource: repo://policies/kyverno/policies/verify-images.yaml
+generated: { by: "claude-code", at: "2026-12-24T00:06:01.567Z" }
+---
+
+# Rotate keys and certificates
+
+This page is about the cluster. For the server tiers use `oikosctl edit`; step-ca renews their certificates by itself.
+
+> **Do not rotate as routine:** Metron's receipt key, Morphe's receipt key and Chora's receipt key. Old receipts stop counting.
 
 - **Leaf certificates** renew by themselves every two days.
 - **Intermediate CA** renews 30 days before its 90 days end. Forced: `cmctl renew -n cert-manager oikos-internal-ca`.

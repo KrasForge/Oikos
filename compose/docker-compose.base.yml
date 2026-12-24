@@ -227,7 +227,7 @@ services:
       - ${OIKOS_RUN}/secrets/praxis:/etc/praxis/config:ro
       - ${OIKOS_RUN}/tls/praxis:/etc/praxis/tls:ro
       - ${OIKOS_RUN}/tls/ca:/etc/praxis/ca:ro
-      # Whoever starts heavy work takes a lock here first (docs/runbooks/04-server-tiers.md).
+      # Whoever starts heavy work takes a lock here first (docs/operations/server-tiers.md).
       - ${OIKOS_RUN}/locks:/run/oikos
     read_only: true
     tmpfs: [/tmp]

@@ -72,7 +72,7 @@ resource "talos_machine_configuration_apply" "node" {
       disk  = each.value.install_disk
       image = data.talos_image_factory_urls.this.urls.installer_secureboot
     } } })],
-    # The encrypted partition that carries the TopoLVM volume group (docs/runbooks/01-cold-bootstrap.md).
+    # The encrypted partition that carries the TopoLVM volume group (docs/operations/cold-bootstrap.md).
     each.value.data_disk == null ? [] : [
       yamlencode({ machine = { nodeLabels = { "oikos.io/storage" = "true" } } }),
       yamlencode({

@@ -1,4 +1,24 @@
-# Server tiers
+---
+type: runbook
+title: "Run Oikos on one server"
+description: "Install and operate the nano, compact and expanded tiers with oikosctl: profiles, heavy tasks, backup and restore, capacity changes, and known gaps."
+tags: [operations, compose, oikosctl]
+verified:
+  - by: openwiki/0.11.0
+    at: 2026-12-24T00:06:01.567Z
+sources:
+  - id: openwiki-source-7a8a6109e4b017efa85e2233
+    resource: repo://compose/docker-compose.base.yml
+  - id: openwiki-source-b64167be0ac62d4f5c5ea9d0
+    resource: repo://ops/lib/drill.py
+  - id: openwiki-source-e0cd581a3aa445ee30e7c841
+    resource: repo://ops/lib/heavy.py
+  - id: openwiki-source-8c55dad3f0c8b3384fd8a7d0
+    resource: repo://profiles/.env.compact
+generated: { by: "claude-code", at: "2026-12-24T00:06:01.567Z" }
+---
+
+# Run Oikos on one server
 
 One machine, one profile. `ops/oikosctl` needs Python, Docker 28 or newer, `sops` and `age`.
 
@@ -7,10 +27,21 @@ One machine, one profile. `ops/oikosctl` needs Python, Docker 28 or newer, `sops
 | `nano` | 2 cores, 8 GB | Modulo, Praxis, sign-in, PostgreSQL | one small one |
 | `compact` | 6 cores, 16 GB | and Noesis, Techne | one at a time |
 | `expanded` | 16 cores, 64 GB | and the engines | three at a time |
-| `cluster` | 3 nodes or more | [the cluster](01-cold-bootstrap.md), not Compose | Kubernetes decides |
+| `cluster` | 3 nodes or more | [the cluster](cold-bootstrap.md), not Compose | Kubernetes decides |
 
 All limits are in `profiles/.env.*`. `oikosctl profile-check` says what fits this machine;
 `oikosctl profile-check --lint` refuses a profile whose peak is more than the machine has.
+
+## How it fits together
+
+- `compose/docker-compose.base.yml` defines every service once; one small file per tier changes what differs. The engines
+  keep the names, ports, certificates and configuration they have in the cluster.
+- Control-plane containers are in `oikos-control.slice` and are the last the kernel kills. Engines are in `oikos-workers.slice`.
+  Every container has a hard memory limit without swap, so a runaway task dies alone.
+- `oikos_mesh`, `oikos_ingress` and `oikos_egress_fetch` have no way out, not even to the host. A fetch reaches only the names in
+  `security/egress_proxy/allowlist.txt`, through a proxy. The jail and Laplace have no network at all.
+- step-ca issues certificates for 72 hours and renews them when a third of the time is left (`security/pki/agent.sh`).
+- All secrets are in one SOPS file, `vault/pki/secrets.sops.json`. `oikosctl unseal` opens it into memory.
 
 ## Install
 

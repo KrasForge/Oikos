@@ -1,4 +1,22 @@
-# Cold bootstrap
+---
+type: runbook
+title: "Build the cluster from blank machines"
+description: "Ordered steps from blank machines to a running cluster, what must be kept offline, and the traps with disks and reboots."
+tags: [operations, bootstrap, talos]
+verified:
+  - by: openwiki/0.11.0
+    at: 2026-12-24T00:06:01.567Z
+sources:
+  - id: openwiki-source-7ec8d73e6d88aba0ea67a340
+    resource: repo://clusters/prod/opentofu/main.tf
+  - id: openwiki-source-aed18cd4aa7b2f510b058119
+    resource: repo://infrastructure/00-networking-pki/apps-closed.yaml
+  - id: openwiki-source-6a2f319a797d17ac718e2df1
+    resource: repo://tests/cluster/talos.sh
+generated: { by: "claude-code", at: "2026-12-24T00:06:01.567Z" }
+---
+
+# Build the cluster from blank machines
 
 Builds the cluster from blank machines. Steps 1 to 3 run in CI on two virtual machines with
 Secure Boot and a TPM (`tests/cluster/talos.sh`), the Argo CD part on kind
@@ -28,7 +46,7 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
    because Cilium brings policies into force with a delay. Then install `argo-cd` as
    `argocd` into the namespace `argocd`, with the versions and values from
    `infrastructure/00-networking-pki/applications.yaml` and
-   `clusters/prod/argocd-root/platform.yaml` and in Authelia's manifest and `keys.Caddyfile`. Then `talosctl health` must pass.
+   `clusters/prod/argocd-root/platform.yaml`. Then `talosctl health` must pass.
 3. **Storage.** `data_disk` gave the node an encrypted partition for TopoLVM. Create the volume
    group and thin pool on it once; Talos has no shell, so a pod runs its `lvm`:
    ```sh
@@ -75,3 +93,5 @@ bootstrap credentials. None of them may exist only inside the cluster they unloc
 
 Before step 5, replace `modulo.oikos.example` with the real host name, also in the Argo CD values in
 `clusters/prod/argocd-root/platform.yaml` and in Authelia's manifest and `keys.Caddyfile`.
+
+What the waves bring: [Cluster platform and sync waves](../architecture/platform-and-waves.md).
