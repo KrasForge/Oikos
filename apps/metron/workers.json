@@ -1,0 +1,36 @@
+{
+  "schema": "chora.workers-v1",
+  "name": "metron serve: two queries at a time",
+  "workers": 2,
+  "memory_limit_mb": 2048,
+  "base_memory_mb": 600,
+  "task": {
+    "memory_mb": 512,
+    "memory_spread": 0,
+    "seconds": 5,
+    "failure_share": 0.02,
+    "subtask_share": 0,
+    "lock_share": 0
+  },
+  "spill": {
+    "starts_at": 0.9,
+    "slowdown": 1
+  },
+  "arrivals": {
+    "for_each_second": 0.1,
+    "burst_tasks": 20,
+    "burst_at_second": 120
+  },
+  "retries": {
+    "most": 2,
+    "base_delay_seconds": 2,
+    "longest_delay_seconds": 30
+  },
+  "restart_seconds": 20,
+  "horizon_seconds": 1800,
+  "limits": {
+    "oom_kills": 0,
+    "retry_share": 0.5,
+    "stall_seconds": 300
+  }
+}

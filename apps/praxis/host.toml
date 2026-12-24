@@ -52,8 +52,8 @@ client_certfile = "/etc/praxis/tls/tls.crt"
 client_keyfile = "/etc/praxis/tls/tls.key"
 timeout_seconds = 60
 
-# The same for building layouts: the receipt in the change has to be Chora's (apps/chora), for that very
-# layout, and approved. Chora runs the checks again before it answers.
+# The same for simulations: Chora (apps/chora) checks the signature of the receipt in the change, runs the
+# sweep again, and compares it with the limits that the contract states.
 [[validators]]
 name = "chora"
 base_url = "https://chora.chora.svc:8200"

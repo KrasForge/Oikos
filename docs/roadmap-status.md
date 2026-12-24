@@ -24,7 +24,7 @@ repository. The last column names the CI job.
 | [015](https://github.com/KrasForge/Oikos/issues/17) Noesis | **proven** |  | `app-noesis` |
 | [016](https://github.com/KrasForge/Oikos/issues/18) Metron | orchestrator, sensors, circuits, S3 copy, events, signed receipts and MCP **proven** | a Praxis host that runs Metron's waves; the first real image | `app-metron`, `network`, `Admission of signed images` |
 | [017](https://github.com/KrasForge/Oikos/issues/19) Techne | **proven** |  | `app-techne` |
-| [018](https://github.com/KrasForge/Oikos/issues/20) Chora | **proven** with the real server: Techne's tools, Praxis' verdicts, and the golden pictures of every other machine | a run in the production cluster | `app-chora`, `network` |
+| [018](https://github.com/KrasForge/Oikos/issues/20) Chora | **proven** with the real server (version 2): Techne's tools within 1.5 GB, Praxis' verdicts, and the results of every other machine | a run in the production cluster | `app-chora`, `network` |
 | [019](https://github.com/KrasForge/Oikos/issues/21) Morphe | manifests of Morphe with its published image; Praxis asks it for verdicts and Techne's workers use its tools, tested with a stand-in because the image is private | a run of the real server in a cluster | `network`, `app-techne` |
 | [019](https://github.com/KrasForge/Oikos/issues/21) Logos | manifests with the published image; network rules **proven** by Z3 | a cluster test with the real image | `edge-proof`, `network` |
 | [020](https://github.com/KrasForge/Oikos/issues/22) Laplace | **proven** | nightly fuzz and DST sweeps | `app-laplace` |

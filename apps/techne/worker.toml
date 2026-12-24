@@ -13,6 +13,9 @@ lease_seconds = 30
 # Together with the 15 s to pause a longer run, inside terminationGracePeriodSeconds: 120.
 drain_seconds = 90
 default_model = "anthropic/claude-sonnet-5-5"
+# The missions of the image, such as sim-system and capacity-tune. A process gets one with
+# metadata.harness.profile = "<name>"; the profile pins its playbook, and the digest of the image pins both.
+profiles_dir = "/usr/share/techne/profiles"
 
 [server]
 host = "0.0.0.0"
@@ -78,7 +81,7 @@ ca_file = "/etc/techne/ca/oikos-internal-ca.pem"
 client_certfile = "/etc/techne/tls/tls.crt"
 client_keyfile = "/etc/techne/tls/tls.key"
 
-# Building layouts: clear widths, evacuation, sightlines. There while Praxis has work.
+# Simulations of systems, graphs and fields. There while Praxis has work.
 [mcp.chora]
 transport = "http"
 url = "https://chora.chora.svc:8200/mcp"
@@ -96,13 +99,4 @@ sha256 = "0b0544f185f0fcd02988de3276b39f5ffcb59428c2c71ba5aa0c541daff9d10b"
 version = "1"
 
 [routing.hardware-engineer]
-models = ["anthropic/claude-sonnet-5-5"]
-
-# Techne's examples/playbooks/spatial-engineer.md: move obstacles until a layout passes.
-[playbooks.spatial-engineer]
-path = "/etc/techne/config/spatial-engineer.md"
-sha256 = "4ce571430716dd62ccda0d1654609961050cee65a9872257e6b7e358fc6658df"
-version = "3"
-
-[routing.spatial-engineer]
 models = ["anthropic/claude-sonnet-5-5"]

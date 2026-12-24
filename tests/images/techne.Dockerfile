@@ -7,5 +7,7 @@ RUN pip install uv==0.8.22
 COPY . /src
 # The locked dependencies, installed into the image's own Python: Bubblewrap mounts /usr.
 RUN cd /src && uv export --locked --no-dev --no-emit-project -o /tmp/req.txt -q && uv pip install --system -r /tmp/req.txt --no-deps /src
+# Where the published image has them.
+COPY profiles /usr/share/techne/profiles
 RUN useradd --uid 1000 --create-home techne
 USER 1000
