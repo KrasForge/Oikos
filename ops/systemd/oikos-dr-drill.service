@@ -1,0 +1,13 @@
+[Unit]
+Description=Oikos restore drill
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/oikos/profile.env
+# OIKOS_BACKUP_REPOSITORY, SOPS_AGE_KEY_FILE, OIKOS_ALERTMANAGER_URL
+EnvironmentFile=-/etc/oikos/local.env
+ExecStart=@OIKOS@/ops/oikosctl dr-drill
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,9 @@
+# Tier S: only the control plane stays up. Noesis and Techne start for a task. Logos, Chora, Morphe and
+# Laplace have no memory here; their work waits in Praxis until a worker of a larger machine fetches it.
+services:
+  noesis: {restart: "no", profiles: !override [task]}
+  techne: {restart: "no", profiles: !override [task]}
+  logos: {profiles: !override [remote]}
+  chora: {profiles: !override [remote]}
+  morphe: {profiles: !override [remote]}
+  laplace: {profiles: !override [remote]}

@@ -1,0 +1,11 @@
+# name uid names in the certificate. The directory /tls/<name> belongs to that uid.
+modulo 1001 modulo-backend
+praxis 10002 praxis.praxis.svc
+noesis 10001 noesis.noesis.svc
+techne 1000 techne-worker-0.techne-worker.techne.svc
+metron 1000 metron.metron.svc
+logos 1000 logos.logos.svc
+chora 10001 chora.chora.svc
+morphe 1000 morphe.morphe.svc
+audit-core 1000 audit-core.audit-core.svc
+probe 65534 probe.oikos

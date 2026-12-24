@@ -1,0 +1,68 @@
+# The only way in. Modulo and its sign-in; the engines have no public address.
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+(authelia) {
+	reverse_proxy authelia:9091 {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {$OIKOS_PUBLIC_HOST}
+	}
+}
+
+(modulo) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security max-age=31536000
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy modulo-backend:8080 {
+			header_up -Origin
+		}
+	}
+	handle /ws* {
+		reverse_proxy modulo-backend:8080
+	}
+	handle /sso* {
+		import /srv/sign-in-theme/theme.caddy
+		handle {
+			import authelia
+		}
+	}
+	handle {
+		reverse_proxy modulo-frontend:80
+	}
+}
+
+# Not published: the backend fetches Authelia's signing keys here.
+http://caddy:8081 {
+	handle /sso/jwks.json {
+		import authelia
+	}
+}
+
+https://{$OIKOS_HOST} {
+	import modulo
+}
+
+# Break glass: the same, but only with the offline client certificate, and with a server certificate that
+# needs neither a public CA nor DNS. The certificate of the restore drill (CN oikos-drill) is refused.
+https://{$OIKOS_HOST}:8444 {
+	tls internal {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/oikos/break-glass/ca.crt
+		}
+	}
+	# `route` keeps this order; without it Caddy would run the handlers of Modulo first.
+	route {
+		@other not vars {http.request.tls.client.subject} CN=oikos-owner
+		respond @other "Only the owner's certificate opens this door" 403
+		import modulo
+	}
+}

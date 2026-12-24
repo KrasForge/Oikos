@@ -2,6 +2,7 @@
 # clusters/pi-compose. A Go template (X_AUTHELIA_CONFIG_FILTERS=template), so not valid YAML by itself.
 #   SIGN_IN_HOST      host[:port] of Modulo's public address, always HTTPS
 #   SIGN_IN_PLATFORM  "true" adds the clients that exist only in the cluster
+#   SIGN_IN_POLICY    "passkey": Modulo opens only after a passkey, not after the password alone
 #   AUTHELIA_STORAGE_POSTGRES_*  the database
 #   /secrets, /users  written by init.sh or by External Secrets
 {{- $host := env "SIGN_IN_HOST" }}
@@ -29,6 +30,9 @@ regulation:
   ban_time: 10m
 webauthn:
   enable_passkey_login: true
+{{- if eq (env "SIGN_IN_POLICY") "passkey" }}
+  experimental_enable_passkey_uv_two_factors: true # the passkey checks the person itself (PIN, finger)
+{{- end }}
   display_name: Modulo
   selection_criteria:
     discoverability: required
@@ -90,7 +94,7 @@ identity_providers:
     - client_id: modulo-frontend
       client_name: Modulo
       public: true
-      authorization_policy: one_factor
+      authorization_policy: {{ if eq (env "SIGN_IN_POLICY") "passkey" }}two_factor{{ else }}one_factor{{ end }}
       consent_mode: implicit
       require_pkce: true
       pkce_challenge_method: S256

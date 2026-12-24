@@ -12,3 +12,8 @@ repos:
         language: system
         entry: mise exec -- scripts/check-secrets.sh
         types: [yaml]
+      - id: oikos-secret-scan
+        name: No plaintext in sealed files and profiles
+        language: system
+        entry: python3 ops/oikosctl secret-scan
+        pass_filenames: false
