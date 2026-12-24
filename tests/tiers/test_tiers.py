@@ -125,7 +125,8 @@ class ComposeFiles(unittest.TestCase):
         with mock.patch.object(sys, "dont_write_bytecode", True):
             loader.exec_module(module)
         for before in ([], ["--profile", "nano"], ["--profile=nano"]):
-            with mock.patch.object(compose.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            with (mock.patch.object(profile, "recommend", return_value="compact"),  # whatever this machine is
+                  mock.patch.object(compose.subprocess, "run", return_value=mock.Mock(returncode=0)) as run):
                 module.main([*before, "compose", "--profile", "*", "down", "--volumes"])
             self.assertEqual(run.call_args.args[0][-4:], ["--profile", "*", "down", "--volumes"], before)
 
