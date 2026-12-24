@@ -1,4 +1,4 @@
-# The signed image of KrasForge/Modulo 6d97565. Renovate proposes newer digests (OIKOS-INV-01).
+# The signed image of KrasForge/Modulo b3efbbe. Renovate proposes newer digests (OIKOS-INV-01).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -8,6 +8,6 @@ resources:
 - ../../policies/cilium/modulo
 images:
 - name: ghcr.io/krasforge/modulo-frontend
-  digest: sha256:350b5e3ff702b748e08a94f3377a907522b0feb268692da3cfaa3d6d0ed483b1
+  digest: sha256:439d7b5e6ef6e61f011a4be0d3ab744bf018253c4237fe062310d5b00114e517
 - name: ghcr.io/krasforge/modulo-backend
-  digest: sha256:04bf368ec48519403de943e6098e354419c8839a6216258e212d0120a62943d5
+  digest: sha256:77ecefa79b9a50582610515b5fa0f030cf943ac56fef5609759bb5858cfdd1c5
