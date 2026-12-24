@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:47caddc4b057745df3d1f86bf3a5368585e0f3de1cce9f94a8346e62e2379c9c",
+  "claims": [
+    {
+      "id": "claim_8cb221a9dd0742e98206cb5adddf9007",
+      "statement": "Every container of the server tiers has equal memory and swap limits, so it cannot use swap beyond its memory limit.",
+      "evidence": [
+        {
+          "resource": "repo://compose/docker-compose.base.yml#L211-L212",
+          "version": "repo-lines-v1:sha256:0e8b7eaefda6303e965e1901b425baab65af597a7ecd234d4dca7d3416e5ac52:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTkzNWJhNDMxMzMzMWNjY2M1ZmU1ZTNkM2ZlYjkwZDJlYWMyMzNmMDhiOTA2OTAzY2EyZWJiZGI2NTY2MzUyOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2RiMGU5OWFjZjc5NDMyYzg5ZDczNWU4YjIyNGYyMzc0YmM0MjJiN2I0MWE1NjcyYjM1ZGE1OGYzMDY5MzM0YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Y2ZDRhMzdhYzA2NjJkNGYxNGU2YTA4YTMzN2I1NmY3Y2QzYzJiOTU1ZmNmZjU0NzliOGRjNmJjOTE2ZDk4MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDc5NzUxMGFiZjMzOTRlNDI0MzcwYWNkOWRjMjNhMDQ3YTJmZGE5ZGU2OTQwMTExZWQwMzA1NGNiNGM3NzM0NyJ9"
+        },
+        {
+          "resource": "repo://compose/docker-compose.base.yml#L237-L238",
+          "version": "repo-lines-v1:sha256:eb73f81499266f24d5bfe4123a4467c14ec8ae8e20b540fdcd5bda237dbb324b:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZDJiMjc0MTA2ZjA0Yzk2MTE1ZWFmMmQ4MWJhODhhZTRlNTEwZjE5YmFkZmRlYmYyZTFlZGNkOTVlZmE1ZTE1YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTg4MWI5MzZkOTMwNGI3ZGZjNTg4Yjc4NzJiODA3NDQzZmY1ZTYzNDRmOTAyNDhlMmZiYzk0ZTk1YjVkMzNiZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGRhYjBmOWQ2ODE0ZWYxOTllODEwOGM1Nzk4MzJiMWVlOTBlZjY5YmRiYWE5NDk5OGExNTI5ZjFmNWYzODk1ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGFhNGE0Y2Y5NmI3MjM3YTY5YmQ0MWQ5NmQ3ZDA2YjgxNjRjNzhlZjFhNTIzNjBhZmVhMzExNWEyZTU0ZWQwMiJ9"
+        },
+        {
+          "resource": "repo://compose/docker-compose.base.yml#L307-L308",
+          "version": "repo-lines-v1:sha256:952a94153c36aa07391770ade287b74f474bfbe5678688fe54256c074e271496:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjAyMmQzOGQwNzdjYTkxZGIwODY2ZWEzYTJhNjc0MzIwNWY3NDg1ZTZmZjI3YTA2ZGM0NjA2NDVkYzY5ZmViYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2FhMjVkY2FiOTZmYzUzN2ZkZTY0NTNjYjE0NjRlMTQ2OGU5NmMxMjlmY2I0ZDFjMzFlNzMyYTQ4ZGQxYjc1YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjUxODg5ZGRiMjA2YjBiMzBiN2RjZmI1NDhiZGQ4YmRkOTQzMjdlN2FhMjgwNzY1NDYwODM1OTdjYmRmNjRlMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmNjMWFlMGVkZjhhMGRkMGY0OWY2NzZmYTc1NTQwMjJiYjkzMGU3NGZlYzA4ZTQ3NzE4NGNlYTkyNDNlMjc4NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_9606feb2a764448696f7897715e758b3",
+      "statement": "Control-plane containers have an OOM score of -500, engines 200 and heavy workers 500.",
+      "evidence": [
+        {
+          "resource": "repo://compose/docker-compose.base.yml#L9-L38",
+          "version": "repo-lines-v1:sha256:2b9f91ca345ee7d9a59cf07d8e9c9d376cfdada7a4bbe9a72389e5314fdeabab:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5YWUwNjIxZTg5YTYxN2FhMzI4MzQ2NTZiMTA1NDRkOTgxOGMwYTEyMWE0YzkzN2Y5MzY3YWJiZjczYjE3NzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyOTUwODM2YzJmZGE0NjcwMDRjMzU2Y2RlNGIzMmIwMjU0ZTllODY5OGYxNWZmZTAxNTMyZjk0YzZlMWFlMjgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0OWYzN2Q0Njk1MzUzZTljMTUwMjgxMDdhYWNiMGZkMTM1NTE2YmM2NzEyN2IzYzgzOTY4NjViY2QyOWE5MjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA0M2U4Y2Y5YjEyYTFkZmNkOTk2MzAxZjI2YjU3N2MxNzY1MWZhMmM1NmRmZmFlMjlmZjc1MmQ4ODFiMmMyZWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_119760b5a0bb4978b8d81b8762d03cb7",
+      "statement": "The mesh, ingress and fetch networks are internal with isolated gateways; only the edge and uplink networks have a way out.",
+      "evidence": [
+        {
+          "resource": "repo://compose/docker-compose.base.yml#L526-L535",
+          "version": "repo-lines-v1:sha256:a09b498dd666566689e063b8fed7fbdbef1494c1d38979cc412c25cb3573e3ed:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBlMTg4ZTA1YTcwY2M5MGQ3Y2U4OGYzMGM3ZWFiNDdjZjM4MjFhNTA5Y2ZkNDQ1NDZlN2ZmMjdmOWFiMGE4NWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljYWNkYWEyOTk1MmYxNDZhM2JlNjI2YjY1MmJjNWJmNWU1OGE0Mjg4NjY0OTQyY2IzMDI4MzRkZmU0NTRiMjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjZGQ4MzVlOThiNDE4ZWUxMWRlNzMzNGI1YmRlOGExZTliYzBkOTE4NmVmMWU4NjQ0ZmQyMmM2ZjE2NjFhYWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_83a4db068e5c4672b4b8f64b34d07c62",
+      "statement": "A heavy slot is a file lock, and starting a heavy task removes the container that a dead holder of the same slot left.",
+      "evidence": [
+        {
+          "resource": "repo://ops/lib/heavy.py#L30-L49",
+          "version": "repo-lines-v1:sha256:f7875edc0329963a5e4a2f1a545525be3582ed211c54be7762e3b259625cf3e8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNjZDQ1OTBjYzc5ZmU5ZTgwMDM2MzVkZTExYjlmYzI0NTVmZTgyMWNhMjRhNTQ2ODc1MjRmZDUwOTYzMmQyZjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxNTI5NjJiYjNiMDFkMDkxNGZhODgyMjIyN2VjYWM0NGVmNzBmMzlmNWZmNDRiMTQ1OWZlMzI3OTdlNDMxODAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM0M2Q1YmVmMjQwYTAyMjYyNTc1ODZhNmE0NzQ4YjZmMmRmZTQwNWUyNGM4YTAzN2YwZWY4Y2Q5MTcyZDJlNTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4MTZjZDEwYjkxODY0NTE5YWNiMDU4ZWMyZDE3NDQ0MDAxYjkyOGMxNTE2NDIzYWMyMDU1NjAyYmVkNWZiZGMifQ"
+        },
+        {
+          "resource": "repo://ops/lib/heavy.py#L70-L93",
+          "version": "repo-lines-v1:sha256:ef15e86a5e206a6c30d26e28dfa3db375a2ef47be99a6cd9ed22d23c4219651a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA4Y2YxM2U1NWJkMzE1Mzk0MGVmYzNlNjJmMGY0NTQ5ZmQwODllMWViMzllNTNjOGY5NTUzMjlhMDgyMmRjNDUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNzAwODg5YjZkNDIwYmVmYTFkZTkxZmY2MDE3NDNjNDI3YjgyNWE0ZmFkNzY0NThlOTg5YzU1ZTRhNGE3Y2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MjIzMTA2ZmQ4NzQyYjcwZWEyMzNmOWRjMzU5ZjRiMDJiYmIwNjliNzI4M2VlZjc2MjQ5OTUxNmJkN2I5YzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzMWEwY2VjYWVmMDZjZmMwMDdjMmM0MGUwYWJlN2E5YzAwMzQ1NmM1ZjhhOTllMjRhM2U4NmU3ODEyNjVkYTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_74eedbc716e04a47acebfe79abe5c8b4",
+      "statement": "A restore drill restores the newest snapshot, runs six checks in order, stops at the first failure, writes a signed receipt and raises an alert on failure.",
+      "evidence": [
+        {
+          "resource": "repo://ops/lib/drill.py#L169-L212",
+          "version": "repo-lines-v1:sha256:539c1c2de783fd8f5158126967f3217d93ab7090d99345971a6243ac7b68aeac:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3MjEyYTlmMjQwNTg1MmFmYjBkYjE0ZmNhYmZiMWViMGJkNGYxMGEyMGYyMThiOTZkOTM1MTQ3M2ZmNTY2YzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2MjMzYjNmZmVhMzJhMjNkZjUzMDY1MzQzNDhmMmRlZTc3NmE1YTZmNzRmYjUzMzE3NWRkYzUzOWE4ZmU0NjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljZDFlZmZiYWVkYmQzMjE4NGIzYmU2Nzk1MzU0MmE5MTg2NmNkYzJlYTA3Y2U1NzA1NWE4ODFmYTU3ZjUyNjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhOTE3N2U1Yjg3OWY4YTQ3MTIyOGE3NThlMzhhOWRmMjRiZjQxMmQ2ZmVkZWRkZGE5MDNmZDM1OGYxZWY4NzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1d15599dbef8478788a4efe21e176ba7",
+      "statement": "A new backup is marked UNVERIFIED until a drill has restored it.",
+      "evidence": [
+        {
+          "resource": "repo://ops/lib/drill.py#L70-L74",
+          "version": "repo-lines-v1:sha256:b3966454ec5a2f624455ab45bafb8bc84bce987133a859d3a532ede28a8024c4:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZWE2OTUzNmUwMDYzZjAyM2UzY2RlNWZhMTdkZmZlMzk5OThkN2JkN2M1NzkyYmQwNjAwNGZiZGM4M2VmYjE2NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmFlMGJiMGUyZTRkMWRjMTQ5YjkxMGIxOTk0M2EwZmI5NmFmY2RlYjUwM2U3NjY3ZmExMTU4NjdkOGE3NWQyMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjY1M2ZmYjExNmM0ODlkMjliODYzM2EwZDc5OWIxNjRhMWE2OTAxYzlmNWViYTk0YTMxZGYxMzVhYjZjNWFjZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTNhYmFhZWJlZDNlM2FjZDQ0ZTJkNmJhZjQ2ZWYwZGI1ZTA2NjBlNzQ3NDRkYzI0N2M0MGQwMTMyNjVjZThkNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d8428a72086459b892878398d895feb",
+      "statement": "The compact profile runs one heavy task at a time and assumes a machine with 15360 MB of memory.",
+      "evidence": [
+        {
+          "resource": "repo://profiles/.env.compact#L1-L12",
+          "version": "repo-lines-v1:sha256:8ec897e25710c74301143dbf170a87f5d9045c9a060053ed49d13124e5f6489a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxM2JiYTI1NjA0NTIyNDU0MDg5NmNlOWRiYWEwMTY0MTIxOTZlNDM3MWU4YTYyZTY1YTQ3YjdkMWFhMmRlYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxZDNhNWMyNmViZjRmZmM1ZWMyNmM5Y2VkZjA0OGZhMmZlNzY1NmM1OWQ3NTY5MjMxNDYyYmEyYWY5ZDY2YTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNmZmY1ZWFiMmRjODY1YTY3NTYxMGZlOTJkMTQ2N2QzOWY5YTY4N2U5ODJkNTFlYTEwNDFiOTA3ZDg5MDAyYTIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:06:01.567Z"
+  }
+}
