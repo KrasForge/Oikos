@@ -32,6 +32,7 @@ validate-charts: ## Render every pinned chart with our values
 
 test-compose: ## Unit tests of the single-server deployment, hosts and plugin release tool
 	python3 -m unittest discover -s clusters/netcup-compose/tests
+	python3 -m unittest discover -s apps/noesis -p '*_test.py'
 	python3 clusters/netcup-compose/tests/verify-noesis-lifecycle.py
 	python3 hosts/personal/verify-personal-infra.py
 	node --test apps/modulo/marketplace/test-marketplace-deployment.mjs >/dev/null

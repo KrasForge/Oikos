@@ -111,7 +111,7 @@ app_objects() { # app, yq filter
   kustomize build "apps/$1" | yq "select($2)"
 }
 backup_objects='.kind == "Namespace" or .kind == "ObjectStore" or .kind == "Cluster" or .kind == "ScheduledBackup"
-  or (.kind == "PersistentVolumeClaim" and .metadata.name != "noesis-models")
+  or (.kind == "PersistentVolumeClaim" and (.metadata.name | test("^noesis-(models|lakehouse)$") | not))
   or (.kind == "ExternalSecret" and (.metadata.name | test("-(restic|db-s3)$")))'
 
 apply_backups() { # applications...
