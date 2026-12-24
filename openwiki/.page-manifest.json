@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/admission-and-sandboxes.md": {
+      "pageVersion": "sha256:46221e5e1ed25e1a6c3f41e7530c0dae81efca4b1ec81ac1acb5ce09511791de",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/architecture/applications.md": {
+      "pageVersion": "sha256:38d0c1370d498641f571c4fba112a7284e8967644d351bf30723e6133467ee0d",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/architecture/backups.md": {
+      "pageVersion": "sha256:63733420fa92b37125352eaab853f4808d36be894be262d74e004ba14f0b9a1a",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/architecture/boundaries-and-decisions.md": {
+      "pageVersion": "sha256:3bd4f8e44bbd8f86d2e94268eb1bb70bdc3573e62f470fe973eb0b12482e1d2c",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/architecture/network-and-trust.md": {
+      "pageVersion": "sha256:1d7cbebe23df346330b29a5dff72286a1689106613a0c2f6f7f7942f5ca04c22",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/architecture/platform-and-waves.md": {
+      "pageVersion": "sha256:cc08bb83a83b23f689c623f1464c5cbf1cd5dbdd904eb8de79d0d659f653cfeb",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/operations/break-glass.md": {
+      "pageVersion": "sha256:eb3b369850963980a973c6028b4db60a31729c0d48da736d0307ec153e27bb71",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/operations/cold-bootstrap.md": {
+      "pageVersion": "sha256:740e2eb3d95ab79ee8b3607da56dce331a15c7f98f9d37189fe06b8bc7840fc8",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/operations/key-rotation.md": {
+      "pageVersion": "sha256:33518f128d365becbfc9f575ff8e244879cb5eda345dd6b3515df47b5392c9ed",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/operations/live-server.md": {
+      "pageVersion": "sha256:7153ed1062f3ac6d6dbb10a596dd963862ce9583aa6ae2804e11d245a36333a8",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/operations/server-tiers.md": {
+      "pageVersion": "sha256:34d097cacb3c7f05b2f1ae2e665c355995819bd081547f4dc6a1c024e0bb42b6",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:cd5d077250555a030297ec151922225acf3b5456097531e1e813be62c1b88f1a",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    },
+    "/openwiki/testing/tests-and-proofs.md": {
+      "pageVersion": "sha256:e05ebbb96134f6056cc32379ec1c95b7e1f049a6c7e2c43ae70031352103161b",
+      "completedBy": "claude-code",
+      "completedRunId": "0f246fa1-63fa-4e36-9da1-1e1d5f35362a",
+      "gitHead": "d3c3df09c7458fd890bd7c2ea877358a35c58e7c",
+      "sourceFingerprint": "sha256:41fff1f3aa5907b21b0f478277c472b7a48a9da740233763736e5fb545a95694"
+    }
+  }
+}

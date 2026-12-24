@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:cd5d077250555a030297ec151922225acf3b5456097531e1e813be62c1b88f1a",
+  "claims": [
+    {
+      "id": "claim_477966fa7631412bb6daf43e4f757fa3",
+      "statement": "The Kubernetes platform is proven in CI but has never been deployed, and needs at least 16 cores and 64 GB of memory.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L8-L14",
+          "version": "repo-lines-v1:sha256:697bc76230d665e2f60d1f29808be388e64ace53f1d23038c78d8bc2b3a8a05b:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjIzY2M2NDM4YTYwYmY4ZDU1YzZjZDM4YmMzYjk4NjBlNTdmNTU3YWQyN2QwMDQ0MjViYjFhOGM4MDQ1Y2FlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjQyZTE2YTlmN2U1MGZlOGQ3NGU1NzU4MGY1NGZkMTRmMjNjNzAyZGUzZDQ4OTYyM2Y2OTJjMTE3NjVmMjNjOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDJkY2IzZTk1YzExYmJhZmRhNmNkMGUxNDk3MTI2ODE5ZDlmNDIyOWI2MzU1MmVhZWRhMjc4ZDdhNTk5YWUxMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bbc108637c8f4edab6d169b05378fd87",
+      "statement": "make check runs everything that needs no cluster, and any script in tests/cluster runs as make test-cluster-NAME.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L1-L12",
+          "version": "repo-lines-v1:sha256:6ac22c24138de4f2acab1b63a9bc5cc981d706a204789b4cf5e4482d3ed69bf8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmN2VhNzk0YWRlYzNmNWY2MTJhNjgyOTA2NzZiNTVlNzU4NzE2ZjE2NmIzZjBmYjZmOTFkZjFkNGFlNzE5MWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwN2MwMjRlNGU1ZGE3YjM2OTkwNTQ3Y2JiYjkxNjBiNjllZDcyNTg5MDUxZTAzNmJkMDBlMDJkYjFjMTlmOTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ1NzU3ZjBhY2NkMDRkNmFhMTQyMWJjZjBjMjdlNTg3YjE4NGExOTc3NjBiOTM4NjFiMjg2OTMyNGU1YWE5ZjYifQ"
+        },
+        {
+          "resource": "repo://Makefile#L52-L53",
+          "version": "repo-lines-v1:sha256:4c47372e805d5c6f2e04ca31268b05c525febdc029b93f3e57281fe93c211dc4:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNmVlNTk4NzMzYzU1MzhjMGI0YzZkZGZhOGNkNGYyYTAyNTUwMjQwZDQ3ODkyZGY5M2QzNjA5OTYxZTQ4ZDcyMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2IzZTRlZmI0YWJjZmJjZDkwMzVhZTNkYTRlNjY4YTBkMDIxMTMzMTQ4YjBjNTRjYjQzNjEzZjY4ZmVjZTNmNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2FhZTVkNzk0YmM3ZmQyODYzNzBjNGU2YzkwMjUxOGE4ZGUxODAxOGYyZDFhY2VlNzI0ODE4MjNkMmMxMWQ5ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:02:07.785Z"
+  }
+}
