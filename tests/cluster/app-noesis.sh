@@ -38,7 +38,7 @@ noesis_patch() {
       | .initContainers += [{"name": "event", "image": "oikos.test/noesis:ci", "command": ["python", "/event/noesis_event.py"],
           "env": .containers[0].env, "securityContext": .containers[0].securityContext,
           "volumeMounts": [{"name": "event", "mountPath": "/event"}, {"name": "data", "mountPath": "/data"}, {"name": "tmp", "mountPath": "/tmp"}]}])
-    | (select(.kind == "ConfigMap") | .data."mcp-tokens.json") |= sub("^{", "{\"" + strenv(writer) + "\": {\"client_id\": \"test-writer\", \"scopes\": [\"knowledge:source-identity:read\", \"knowledge:source-identity:write\", \"namespace:load:read\", \"namespace:load:write\", \"operator\"]},")
+    | (select(.kind == "ConfigMap" and .metadata.name == "noesis-server") | .data."mcp-tokens.json") |= sub("^{", "{\"" + strenv(writer) + "\": {\"client_id\": \"test-writer\", \"scopes\": [\"knowledge:source-identity:read\", \"knowledge:source-identity:write\", \"namespace:load:read\", \"namespace:load:write\", \"operator\"]},")
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
 writer=$(token); export writer
