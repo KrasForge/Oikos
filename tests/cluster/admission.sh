@@ -42,7 +42,7 @@ kustomize build apps/modulo | yq 'select(.kind == "Rollout") | {"apiVersion": "v
 admitted "pod of the modulo backend" apply -f "$work/backend.yaml"
 
 # A real database pod under the real policies, with the pinned image and the pgvector setup.
-yq 'select(.kind == "Cluster") | .spec.instances = 1 | .spec.storage = {"size": "1Gi"} | del(.spec.plugins)' apps/modulo/modulo.yaml | kubectl apply -f -
+yq 'select(.kind == "Cluster") | .spec.instances = 1 | .spec.storage = {"size": "1Gi"} | del(.spec.plugins, .spec.postgresql.synchronous)' apps/modulo/modulo.yaml | kubectl apply -f -
 if kubectl -n modulo wait cluster/modulo-db --for=condition=Ready --timeout=5m; then
   version=$(kubectl -n modulo exec modulo-db-1 -c postgres -- psql -U postgres -d modulodb -Atc "select extversion from pg_extension where extname = 'vector'")
   if [[ $version ]]; then echo "ok   database pod admitted and running, pgvector $version"; else echo "FAIL pgvector missing"; fail=1; fi

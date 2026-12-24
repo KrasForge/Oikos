@@ -65,7 +65,7 @@ backend_only() {
     | (select(.kind == "Rollout") | .apiVersion) = "apps/v1" | (select(.kind == "Rollout") | .kind) = "Deployment"
     | (select(.kind == "Deployment") | .spec) |= (del(.strategy) | .replicas = 1 | .template.spec.containers[0].resources = {"requests": {"cpu": "200m", "memory": "1Gi"}, "limits": {"memory": "2Gi"}})
     | (select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "MODULO_INBOX_REVIEWER_SUBJECT") | .value) = "u1"
-    | (select(.kind == "Cluster") | .spec) |= (del(.plugins) | .instances = 1 | .storage.size = "1Gi")
+    | (select(.kind == "Cluster") | .spec) |= (del(.plugins, .postgresql.synchronous) | .instances = 1 | .storage.size = "1Gi")
     | (select(.kind == "PersistentVolumeClaim") | .spec.resources.requests.storage) = "1Gi"'
 }
 python3 tests/edge/tokens.py "$work"
