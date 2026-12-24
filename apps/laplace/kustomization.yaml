@@ -5,6 +5,11 @@ resources:
 - laplace.yaml
 - nightly-sweep.yaml
 - ../../policies/cilium/laplace
+configMapGenerator:
+- name: laplace-sweep
+  namespace: laplace
+  files: [sweep.py]
+generatorOptions: {disableNameSuffixHash: true}
 images:
 - name: ghcr.io/krasforge/laplace-runner
   digest: sha256:32268247465b65c8e6131f6cdc37cba8edb09d1d78f20010a651895c58c85c10

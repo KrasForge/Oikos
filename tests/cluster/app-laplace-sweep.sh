@@ -60,6 +60,37 @@ kubectl -n garage wait externalsecret/garage-keys --for=condition=Ready --timeou
 kustomize build "$storage" | yq 'select(.kind == "Job" and .metadata.name == "garage-init")' | kubectl apply -f - >/dev/null
 if kubectl -n garage wait job/garage-init --for=condition=Complete --timeout=5m >/dev/null; then ok "garage-init made the bucket: $(kubectl -n garage logs job/garage-init | grep laplace)"; else bad garage-init; diagnose garage; fi
 
+echo "--- a stand-in for Alloy that prints what it gets"
+kubectl create namespace observability >/dev/null
+kubectl -n observability apply -f - >/dev/null <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata: {name: alloy, labels: {app: alloy}}
+spec:
+  containers:
+  - name: alloy
+    image: oikos.test/laplace-sweep:ci
+    command:
+    - python3
+    - -uc
+    - |
+      import http.server
+      class Handler(http.server.BaseHTTPRequestHandler):
+          def do_POST(self):
+              print(self.path, self.rfile.read(int(self.headers["Content-Length"])).decode())
+              self.send_response(200)
+              self.end_headers()
+      http.server.HTTPServer(("", 4318), Handler).serve_forever()
+---
+apiVersion: v1
+kind: Service
+metadata: {name: alloy}
+spec:
+  selector: {app: alloy}
+  ports: [{port: 4318}]
+YAML
+kubectl -n observability wait pod/alloy --for=condition=Ready --timeout=2m >/dev/null
+
 echo "--- the sweep"
 kustomize build apps/laplace | sed -E 's#ghcr\.io/krasforge/laplace-runner@sha256:[0-9a-f]{64}#oikos.test/laplace-sweep:ci#' > "$work/laplace.yaml"
 yq 'select(.kind == "Namespace" or .kind == "CiliumNetworkPolicy" or .metadata.name == "laplace-sweep")' "$work/laplace.yaml" | yq 'select(.kind == "Namespace")' | kubectl apply -f - >/dev/null
@@ -71,7 +102,7 @@ sweep() { # name, plan (JSON)
   kubectl -n laplace create job "$1" --from=cronjob/laplace-sweep --dry-run=client -o json | plan="plan-$1" jq '.spec.template.spec |= (
       .volumes += [{name: "plan", configMap: {name: env.plan}}]
       | .containers[0].volumeMounts += [{name: "plan", mountPath: "/plan"}]
-      | .containers[0].command[2] = "/plan/plan.json")' | kubectl apply -f - >/dev/null
+      | .containers[0].command[4] = "/plan/plan.json")' | kubectl apply -f - >/dev/null
   kubectl -n laplace wait "job/$1" --for=condition=Complete --timeout="${3:-240}s" >/dev/null 2>&1 &
   local a=$!; kubectl -n laplace wait "job/$1" --for=condition=Failed --timeout="${3:-240}s" >/dev/null 2>&1 & local b=$!
   wait -n "$a" "$b" || true; kill "$a" "$b" 2>/dev/null || true
@@ -85,6 +116,9 @@ objects=$(kubectl -n garage exec -i garage-0 -- /garage bucket info laplace-fail
 if grep -qiE 'objects:? +[1-9]' <<<"$objects"; then ok "its recording lies in Garage"; else bad "Garage has no object"; fi
 echo "== the fixed program"; out=$(sweep clean "$clean"); echo "$out"
 if grep -q '^1/' <<<"$out"; then ok "a night without findings succeeds"; else bad "the clean sweep"; fi
+
+reported=$(kubectl -n observability logs alloy | sed -nE 's/^.v1.metrics .*"laplace_sweep_status"[^}]*"asInt": "([0-9]+)".*/\1/p' | tr '\n' ' ')
+if [[ $reported == "1 0 " ]]; then ok "both nights reported their end to Alloy"; else bad "reports to Alloy: '$reported'"; fi
 
 echo "--- nobody else gets through"
 connects() { kubectl -n laplace run "$1" --image=oikos.test/laplace-sweep:ci --labels="app=$1" --restart=Never --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"'"$1"'","image":"oikos.test/laplace-sweep:ci","command":["python3","-c","import socket,sys\nfor h,p in ((\"garage.garage.svc\",3900),):\n  try: socket.create_connection((h,p),4); print(h,\"open\")\n  except OSError as e: print(h,\"closed\",e)"],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}}}]}}' >/dev/null

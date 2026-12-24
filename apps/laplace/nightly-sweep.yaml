@@ -1,6 +1,7 @@
 # Every night: thousands of fault schedules against the oracles (KrasForge/Laplace, aether/nightly.py). It is
 # shaped like the self-test: /dev/kvm from the device plugin, nothing privileged. A night that finds something
-# ends as a failed job; its log names the files in the bucket laplace-failures.
+# ends as a failed job; its log names the files in the bucket laplace-failures. sweep.py reports the end to Alloy,
+# for the alerts LaplaceSweepFailed and LaplaceSweepMissing.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -58,12 +59,16 @@ spec:
           - name: sweep
             image: ghcr.io/krasforge/laplace-runner
             command:
+            - python3
+            - /sweep/sweep.py
             - /opt/laplace/tools/laplace-sim
             - nightly
             - /opt/laplace/deploy/nightly.json
             - --out=/tmp/found
             - --jobs=2
             env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://alloy.observability:4318
             - name: QEMU_ACCEL
               value: kvm
             - name: PYTHONDONTWRITEBYTECODE
@@ -97,6 +102,12 @@ spec:
             volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: sweep
+              mountPath: /sweep
+              readOnly: true
           volumes:
+          - name: sweep
+            configMap:
+              name: laplace-sweep
           - name: tmp
             emptyDir: {}

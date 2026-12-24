@@ -20,3 +20,19 @@ tests:
           - {labels: '{alertname="OikosTargetDown"}', value: 1}
           - {labels: '{alertname="PraxisVerificationFailures"}', value: 1}
           - {labels: '{alertname="PraxisQueueStuck"}', value: 1}
+  # Laplace's sweep: a good night at 0h, one that found something at 24h, a good one at 48h, then silence.
+  - interval: 1h
+    input_series:
+      - {series: 'laplace_sweep_status{job="laplace-sweep"}', values: '0 _x23 1 _x23 0 _x60'}
+      - {series: 'laplace_sweep_finished_timestamp_seconds{job="laplace-sweep"}', values: '0 _x23 86400 _x23 172800 _x60'}
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname=~"LaplaceSweep.*",alertstate="firing"}', eval_time: 23h, exp_samples: []}
+      - expr: ALERTS{alertname=~"LaplaceSweep.*",alertstate="firing"}
+        eval_time: 30h
+        exp_samples:
+          - {labels: 'ALERTS{alertname="LaplaceSweepFailed",alertstate="firing",job="laplace-sweep",severity="warning"}', value: 1}
+      - {expr: 'ALERTS{alertname=~"LaplaceSweep.*",alertstate="firing"}', eval_time: 72h, exp_samples: []}
+      - expr: ALERTS{alertname=~"LaplaceSweep.*",alertstate="firing"}
+        eval_time: 80h
+        exp_samples:
+          - {labels: 'ALERTS{alertname="LaplaceSweepMissing",alertstate="firing",severity="warning"}', value: 1}

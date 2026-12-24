@@ -18,7 +18,7 @@ test-policy: ## Kyverno tests, OPA tests (at least 90% coverage), alert rule tes
 	$(RUN) kyverno test policies/kyverno/tests --remove-color
 	$(RUN) opa fmt --list --fail policies/opa/modulo-edge
 	$(RUN) opa test policies/opa/modulo-edge --ignore '*.yaml' --coverage --threshold 90 >/dev/null
-	cd infrastructure/60-observability-dr/monitoring/prometheus/tests && $(RUN) promtool test rules workflow-alerts.test.yml
+	cd infrastructure/60-observability-dr/monitoring/prometheus/tests && $(RUN) promtool test rules workflow-alerts.test.yml platform-alerts.test.yml
 	cd infrastructure/60-observability-dr/dr-verify && $(RUN) promtool test rules alert_test.yml
 
 validate-schemas: ## Build every kustomization, strict schema check
