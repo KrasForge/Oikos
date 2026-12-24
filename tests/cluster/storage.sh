@@ -91,7 +91,14 @@ kubectl -n modulo logs client > "$work/promised"
 new=$(kubectl -n modulo get cluster modulo-db -o jsonpath='{.status.currentPrimary}')
 if [[ $new != "$primary" ]]; then ok "$new took over from $primary"; else bad "$primary is still the primary"; fi
 gap=$(awk 'NR > 1 && $1 - last > gap {gap = $1 - last} {last = $1} END {print gap + 0}' "$work/promised")
-if ((gap > 0 && gap < 10000 && $(date +%s%3N) - $(tail -1 "$work/promised" | cut -d' ' -f1) < 10000)); then ok "writes stopped for $gap ms"; else bad "writes stopped for $gap ms, the limit is 10000"; fi
+if ((gap > 0 && gap < 10000 && $(date +%s%3N) - $(tail -1 "$work/promised" | cut -d' ' -f1) < 10000)); then ok "writes stopped for $gap ms"; else
+  bad "writes stopped for $gap ms, the limit is 10000"
+  echo "     last rows before and first rows after the gap, then what the operator and the new primary did"
+  awk -v g="$gap" 'NR > 1 && $1 - last == g {print "     " last " -> " $1} {last = $1}' "$work/promised"
+  operator=$(kubectl get pods -A -l app.kubernetes.io/name=cloudnative-pg -o jsonpath='{.items[0].metadata.namespace} {.items[0].metadata.name}')
+  kubectl -n "${operator% *}" logs "${operator#* }" --since=70s | grep -iE 'fail|primary|promot|switch|unhealthy' | cut -c1-330 | tail -40 || true
+  kubectl -n modulo logs "$new" -c postgres --since=70s | grep -iE 'promot|primary|wal receiver|recovery|ready to accept|terminat' | cut -c1-330 | tail -40 || true
+fi
 kubectl -n modulo exec "$new" -c postgres -- psql -U postgres -d modulodb -qAtc 'select n from promised' | sort > "$work/kept"
 lost=$(cut -d' ' -f2 "$work/promised" | sort | comm -23 - "$work/kept" | wc -l)
 if ((lost == 0)); then ok "all $(wc -l < "$work/promised") committed rows are there"; else bad "$lost committed rows are gone"; fi
