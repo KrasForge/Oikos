@@ -105,7 +105,7 @@ echo "$messages" | cut -c1-300
 if [[ $(wc -l <<<"$messages") == 1 && $messages == "noesis.watches.changed "* && $messages == *doc-1* ]]; then ok "the watch event is in the NATS stream, once"; else bad "the watch event in NATS"; fi
 echo "--- Metron's tables"
 kubectl create namespace metron --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n metron run metron --image=oikos.test/metron:ci --restart=Never --image-pull-policy=Never --env=METRON_ASSETS=/tmp/assets \
+kubectl -n metron run metron --image=oikos.test/metron:ci --restart=Never --image-pull-policy=Never --env=METRON_ASSETS=/tmp/assets --env=METRON_ROOT=/tmp/state \
   --env=METRON_S3_BUCKET=metron-lakehouse --env=METRON_S3_ENDPOINT=http://garage.garage.svc:3900 \
   --env="AWS_ACCESS_KEY_ID=$(jq -r .access_key <<<"$writes")" --env="AWS_SECRET_ACCESS_KEY=$(jq -r .secret_key <<<"$writes")" --command -- sleep infinity >/dev/null
 kubectl -n metron wait pod/metron --for=condition=Ready --timeout=120s >/dev/null

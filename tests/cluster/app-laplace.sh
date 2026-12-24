@@ -73,8 +73,18 @@ address=$(printf '0x%x' $((0x$g + 64 * 4)))
 answer=$(kubectl -n techne exec worker -- env TOKEN="$token" python /call/laplace_debug.py "$address" 2>&1) || true
 echo "$answer"
 if grep -q '^without a grant: capability_not_granted' <<<"$answer" && grep -q '^hit: .*last write at' <<<"$answer"; then ok "a Techne worker ran watch_last_write over MCP"; else bad "watch_last_write"; fi
-wrong=$(kubectl -n techne exec worker -- env TOKEN="$(openssl rand -hex 24)" python /call/laplace_debug.py "$address" 2>&1) || true
-if grep -q '401' <<<"$wrong"; then ok "a wrong token is refused"; else bad "a wrong token: $wrong"; fi
+# Techne's bridge calls every failed connection server_unavailable, so the gateway itself is asked: it answers a GET
+# with 405 if the token is right.
+status() { kubectl -n techne exec worker -- env TOKEN="$1" python -c "
+import os, ssl, urllib.error, urllib.request
+context = ssl.create_default_context(cafile='/ca/oikos-internal-ca.pem')
+context.load_cert_chain('/tls/tls.crt', '/tls/tls.key')
+request = urllib.request.Request('https://laplace.laplace.svc:1236/mcp', headers={'Authorization': 'Bearer ' + os.environ['TOKEN']})
+try: print(urllib.request.urlopen(request, context=context, timeout=10).status)
+except urllib.error.HTTPError as e: print(e.code)
+except OSError as e: print(e)"; }
+expect "a GET with the right token" 405 "$(status "$token")"
+expect "a GET with a wrong token" 401 "$(status "$(openssl rand -hex 24)")"
 
 connects() { kubectl -n "$1" exec "$2" -- python -c "
 import socket
