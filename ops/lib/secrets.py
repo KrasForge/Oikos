@@ -75,7 +75,7 @@ def rendered(s, name):
         "praxis.env": env(PRAXIS_DISPATCH_TOKEN=t["PRAXIS_DISPATCH"]),
         "noesis.env": env(JWT_SECRET_KEY=k["NOESIS_JWT_SECRET"], API_KEY_SALT=k["NOESIS_API_KEY_SALT"]),
         "techne.env": env(PRAXIS_HARNESS_REGISTRY_TOKEN=t["PRAXIS_REGISTRY"], PRAXIS_HARNESS_KERNEL_TOKEN=t["PRAXIS_DISPATCH"],
-                          ANTHROPIC_API_KEY=s["external"].get("ANTHROPIC_API_KEY") or "unset", NOESIS_MCP_TOKEN=t["NOESIS_MCP_TECHNE"],
+                          GEMINI_API_KEY=s["external"].get("GEMINI_API_KEY") or "unset", NOESIS_MCP_TOKEN=t["NOESIS_MCP_TECHNE"],
                           LAPLACE_MCP_TOKEN=t["LAPLACE"], METRON_MCP_TOKEN=t["METRON_TECHNE"], LOGOS_MCP_TOKEN=t["LOGOS_TECHNE"],
                           MORPHE_MCP_TOKEN=t["MORPHE_TECHNE"], CHORA_MCP_TOKEN=t["CHORA_TECHNE"]),
         "praxis/host.toml": (praxis, 10002),
@@ -231,7 +231,7 @@ def init(args):
         "tokens": {name: random.token_hex(24) for name in TOKENS},
         "keys": {name: random.token_hex(32) for name in KEYS},
         "noesis_keys": {name: "nn_" + random.token_hex(24) for name in ("praxis", "modulo")},
-        "external": {"ANTHROPIC_API_KEY": os.environ.get("ANTHROPIC_API_KEY", "")},
+        "external": {"GEMINI_API_KEY": os.environ.get("GEMINI_API_KEY", "")},
         "receipt_key": subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519"], check=True, capture_output=True, text=True).stdout,
         "sign_in": sign_in, "users": users, "step_ca": step_ca, "break_glass": break_glass, "files": {},
     }

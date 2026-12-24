@@ -2,9 +2,26 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":dependencyDashboard"],
   "ignorePaths": ["legacy/**"],
+  "schedule": ["before 6am on monday"],
   "argocd": {"managerFilePatterns": ["/^infrastructure/.+\\.yaml$/", "/^clusters/prod/argocd-root/.+\\.yaml$/"]},
   "kubernetes": {"managerFilePatterns": ["/^infrastructure/.+\\.yaml$/", "/^apps/[^/]+/[^/]+\\.yaml$/"]},
+  "customManagers": [
+    {
+      "description": "Suite images: publish-image.yml moves the tag main, and there is no latest, which Renovate would follow for a digest alone",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)kustomization\\.yaml$/", "/^apps/modulo/plugin-chart-apps/.+\\.yaml$/"],
+      "matchStrings": ["(?:name|repository): (?<depName>ghcr\\.io/krasforge/[a-z-]+)\\n\\s+digest: (?<currentDigest>sha256:[a-f0-9]{64})"],
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "customManagers does these",
+      "matchManagers": ["kustomize", "kubernetes"],
+      "matchPackageNames": ["ghcr.io/krasforge/**"],
+      "enabled": false
+    },
     {
       "description": "Suite images: the digest is the release (OIKOS-INV-01, OIKOS-INV-02)",
       "matchPackageNames": ["ghcr.io/krasforge/**"],

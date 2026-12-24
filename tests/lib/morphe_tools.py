@@ -6,7 +6,6 @@ import asyncio
 import json
 import sys
 from pathlib import Path
-from tempfile import mkdtemp
 
 from praxis_harness.authority import GrantView
 from praxis_harness.bridge import Bridge, BridgeError
@@ -21,7 +20,7 @@ class Fence:
 async def main(granted):
     config = load_config(Path(sys.argv[2] if len(sys.argv) > 2 else "/etc/techne/config/worker.toml"))
     grants = GrantView.from_json(json.dumps([{"resource": "executor", "actions": ["execute"], "scope": granted}]))
-    bridge = Bridge({c.name: c for c in config.connectors}, grants, Path(mkdtemp()), Fence())
+    bridge = Bridge({c.name: c for c in config.connectors}, grants, Fence())
     try:
         print(json.dumps(await bridge.invoke("morphe", "build_parametric_cad", {"project": "reference-node"})))
     except BridgeError as error:
