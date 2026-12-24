@@ -76,7 +76,9 @@ question
 expect "Praxis asks about signed fabrication files" "pass morphe.receipt_verified" "$(verdict | jq -r '.status + " " + .reason')"
 expect "a worker may not ask that" 403 "$(verdict "$morphe_techne")"
 sudo=(); [[ -w $work/fab/node ]] || sudo=(sudo)
-changed=$(find "$work/fab/node" -type f ! -name '*receipt*' | sort | head -1)
+# The receipt promises the files below fab/, so one of them has to change.
+changed=$(find "$work/fab/node/fab" -type f ! -name manifest.json | sort | head -1)
+[[ $changed ]] || { echo "no fabrication files"; exit 1; }
 echo " " | "${sudo[@]}" tee -a "$changed" >/dev/null
 question
 expect "one byte more in a file" "fail morphe.receipt_refused" "$(verdict | jq -r '.status + " " + .reason')"
