@@ -1,0 +1,10 @@
+[Unit]
+Description=Oikos backup
+
+[Timer]
+OnCalendar=*-*-* 02:30
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target
