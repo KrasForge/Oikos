@@ -1,9 +1,11 @@
-# audit-core (OIKOS-019, AUDIT-212): Foundry, Slither, Halmos, Medusa and Echidna over MCP on :8350, with mutual
-# TLS and a token. Every compiler is in the image. The pod can open no connection at all, not even to DNS, so a
+# audit-core / basanos (OIKOS-019, AUDIT-212, ADR-0015 / BASANOS-256): multi-substrate assurance
+# worker exposing audit-core MCP on :8350 and basanos-mcp on :8600, with mutual TLS and a token.
+# Every compiler is in the image. The pod can open no connection at all, not even to DNS, so a
 # target comes in with the call: a git bundle or a tar to PUT /targets/<name>.
 #
 # It runs hostile code. Around each tool there is a Bubblewrap sandbox without a network, which hides /run (the
-# token digests and the TLS key); around that the pod's user namespace; around that the network policy.
+# token digests and the TLS key); around that the pod's user namespace; around that the network policy and
+# Phylax Cilium Tetragon worker policies (policies/tetragon/).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -138,6 +140,9 @@ spec:
   - name: mcp
     port: 8350
     targetPort: mcp
+  - name: basanos-mcp
+    port: 8600
+    targetPort: basanos-mcp
 
 ---
 apiVersion: v1
@@ -225,6 +230,8 @@ spec:
         ports:
         - containerPort: 8350
           name: mcp
+        - containerPort: 8600
+          name: basanos-mcp
         - containerPort: 8351
           name: health
         env:
@@ -233,6 +240,8 @@ spec:
         # Without TLS, for the kubelet. A thread of its own answers, also while a fuzzer runs.
         - name: AUDIT_CORE_HEALTH_PORT
           value: '8351'
+        - name: BASANOS_MCP_PORT
+          value: '8600'
         - name: AUDIT_CORE_CLIENTS_FILE
           value: /run/audit-core/clients/clients.json
         - name: AUDIT_CORE_TLS_CERT_FILE

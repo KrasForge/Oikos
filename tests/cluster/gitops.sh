@@ -32,7 +32,9 @@ wave0=$(jq -nc --arg a "$(application cilium)" --arg b "$(application tailscale-
   --arg d $'apiVersion: cilium.io/v2\nkind: CiliumClusterwideNetworkPolicy\nmetadata: {name: apps-closed}\n$patch: delete\n' '{patches: [{patch: $a}, {patch: $b}, {patch: $c}, {patch: $d}]}') # no Cilium here
 wave1=$(jq -nc --arg a "$(application kyverno)" --arg b "$(application kyverno-policies)" --arg c "$(application trivy-operator)" \
   --arg d $'apiVersion: external-secrets.io/v1\nkind: ClusterSecretStore\nmetadata: {name: openbao}\n$patch: delete\n' \
-  --arg e $'apiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata: {name: ghcr-pull, namespace: kyverno}\n$patch: delete\n' '{patches: [{patch: $a}, {patch: $b}, {patch: $c}, {patch: $d}, {patch: $e}]}') # no OpenBao and no Kyverno here
+  --arg e $'apiVersion: external-secrets.io/v1\nkind: ExternalSecret\nmetadata: {name: ghcr-pull, namespace: kyverno}\n$patch: delete\n' \
+  --arg f "$(application tetragon)" --arg g "$(application tetragon-policies)" \
+  '{patches: [{patch: $a}, {patch: $b}, {patch: $c}, {patch: $d}, {patch: $e}, {patch: $f}, {patch: $g}]}') # no OpenBao, Kyverno or Tetragon here
 names=$(yq 'select(.kind == "Application") | .metadata.name' clusters/prod/argocd-root/{platform,apps}.yaml | grep -v '^---$')
 root=$(for name in $names; do
   case $name in

@@ -68,6 +68,8 @@ spec:
     - ports:
       - port: '8350'
         protocol: TCP
+      - port: '8600'
+        protocol: TCP
   - toEndpoints:
     - matchLabels:
         k8s:io.kubernetes.pod.namespace: chora

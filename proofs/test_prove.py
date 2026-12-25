@@ -59,6 +59,22 @@ class Sabotage(unittest.TestCase):
         self.broken(AUDIT, "egress: []\n", rule, "audit-core opens no connection")
         self.broken(GARDEN, "egress: []\n", rule, "the public garden opens no connection")
 
+    def test_audit_core_unexpected_port(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for part in ("apps/modulo", "policies/opa", "policies/cilium"):
+                shutil.copytree(ROOT / part, root / part)
+            for rel in (AUDIT, "policies/cilium/techne/policy.yaml"):
+                path = root / rel
+                path.write_text(path.read_text().replace(
+                    "      - port: '8600'\n        protocol: TCP\n",
+                    "      - port: '8600'\n        protocol: TCP\n      - port: '8351'\n        protocol: TCP\n",
+                    1,
+                ))
+            results, _ = prove.prove(root)
+            failed = [name for name, holds, _ in results if not holds]
+            self.assertTrue(any("audit-core answers on nothing but MCP" in name for name in failed), failed)
+
     # The callers' own policies would still close what Logos alone opened to them; the internet has none.
     def test_logos_from_the_internet(self):
         for statement in ("connect to logos", "Logos answers on nothing but MCP", "nothing outside the cluster"):

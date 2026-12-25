@@ -1,0 +1,38 @@
+# Phylax (ADR-0015, BASANOS-252, BASANOS-256): synchronously kill (SIGKILL) execution of
+# dropped or unsigned binaries from writable scratch directories (/tmp, /var/tmp, /dev/shm)
+# inside audit-core, basanos, and techne-worker pods while allowing standard container toolchain
+# binaries from read-only image paths.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: techne-worker-exec
+  labels:
+    oikos.io/component: phylax
+    oikos.io/adr: adr-0015
+  annotations:
+    oikos.io/why: 'blocks execution of dropped binaries from /tmp, /var/tmp, and /dev/shm inside worker pods with Sigkill (BASANOS-252, BASANOS-256)'
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - audit-core
+      - basanos
+      - techne-worker
+  kprobes:
+  - call: security_bprm_check
+    syscall: false
+    args:
+    - index: 0
+      type: linux_binprm
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /tmp/
+        - /var/tmp/
+        - /dev/shm/
+      matchActions:
+      - action: Sigkill
