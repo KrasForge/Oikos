@@ -13,7 +13,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "ops"))
 
-from lib import capacity, compose, drill, heavy, profile, secrets, sphragis  # noqa: E402
+from lib import capacity, compose, drill, heavy, profile, secrets, sphragis, telemetry  # noqa: E402
 
 
 def main(argv=None):
@@ -21,7 +21,7 @@ def main(argv=None):
     parser.add_argument("--profile", default=os.environ.get("OIKOS_PROFILE"), choices=profile.NAMES,
                         help="default: $OIKOS_PROFILE, otherwise what fits this machine")
     commands = parser.add_subparsers(dest="command", required=True)
-    for module in (profile, compose, secrets, heavy, drill, capacity, sphragis):
+    for module in (profile, compose, secrets, heavy, drill, telemetry, capacity, sphragis):
         module.register(commands)
     argv = list(sys.argv[1:] if argv is None else argv)
     # All after `compose` is Docker's, options too; argparse would refuse them.

@@ -7,97 +7,16 @@ import os
 import pathlib
 import re
 import subprocess
-import sys
 import tempfile
-import time
 
 from . import compose, praxis_queue, signed
 from .profile import ROOT, Refused, budget, choose, lint, load, parse, path
+from .telemetry import (  # noqa: F401
+    CGROUPS, COLUMNS, KEEP_BYTES, cpu_temp_celsius, field, measured, number, pressure, sample, telemetry,
+)
 
-CGROUPS = pathlib.Path("/sys/fs/cgroup")
-COLUMNS = ("at", "profile", "service", "memory_bytes", "peak_bytes", "limit_bytes", "oom_kills", "cpu_usec",
-           "memory_some_avg60", "memory_full_avg60", "io_some_avg60", "io_full_avg60")
 REQUEST = "oikos.capacity-tune"
-KEEP_BYTES = 16 << 20
 ENOUGH = 288  # samples before a limit shrinks: a day, every five minutes
-
-
-def number(directory, file):
-    try:
-        text = (directory / file).read_text().strip()
-    except OSError:
-        return 0
-    return int(text) if text.isdigit() else 0
-
-
-def field(directory, file, name):
-    try:
-        found = re.search(rf"^{name} (\d+)$", (directory / file).read_text(), re.M)
-    except OSError:
-        return 0
-    return int(found[1]) if found else 0
-
-
-def pressure(directory, kind):
-    try:
-        text = (directory / f"{kind}.pressure").read_text()
-    except OSError:
-        return 0.0, 0.0
-    values = dict(re.findall(r"^(some|full) .*?avg60=([\d.]+)", text, re.M))
-    return float(values.get("some", 0)), float(values.get("full", 0))
-
-
-def sample(name, at=None):
-    """One row for each container of this project, and one for the whole machine."""
-    if at is None:  # with milliseconds: `at` and the service are the key of Metron's table
-        seconds = time.time()
-        at = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + f".{int(seconds * 1000) % 1000:03d}Z"
-    project = os.environ.get("OIKOS_COMPOSE_PROJECT", "oikos")
-    listed = subprocess.run(["docker", "ps", "--no-trunc", "--filter", f"label=com.docker.compose.project={project}",
-                             "--format", '{{.ID}} {{.Label "com.docker.compose.service"}}'], check=True, capture_output=True, text=True).stdout
-    rows = []
-    for line in sorted(listed.splitlines(), key=lambda x: x.split()[1]):
-        identity, service = line.split()
-        if service in {r["service"] for r in rows}:
-            continue
-        found = list(CGROUPS.glob(f"**/oikos.slice/*/docker-{identity}.scope")) or list(CGROUPS.glob(f"*/docker-{identity}.scope")) or list(CGROUPS.glob(f"**/docker-{identity}.scope"))
-        if found:
-            rows.append(measured(found[0], at, name, service))
-    rows.append(measured(CGROUPS, at, name, "host", pathlib.Path("/proc/pressure")))
-    return rows
-
-
-def measured(group, at, name, service, whole=None):
-    if whole:
-        try:
-            memory, io = [(whole / k).read_text() for k in ("memory", "io")]
-        except OSError:
-            memory = io = ""
-        values = [float((re.search(rf"^{k} .*?avg60=([\d.]+)", text, re.M) or [0, 0])[1]) for text in (memory, io) for k in ("some", "full")]
-    else:
-        values = [*pressure(group, "memory"), *pressure(group, "io")]
-    return dict(zip(COLUMNS, (at, name, service, number(group, "memory.current"), number(group, "memory.peak"), number(group, "memory.max"),
-                              field(group, "memory.events", "oom_kill"), field(group, "cpu.stat", "usage_usec"), *values)))
-
-
-def telemetry(args):
-    """Reads /sys and Docker, writes one CSV file. Metron's asset ops/telemetry/assets makes the Parquet table."""
-    rows = sample(choose(args))
-    if args.print:
-        csv.DictWriter(sys.stdout, COLUMNS).writeheader()
-        csv.DictWriter(sys.stdout, COLUMNS).writerows(rows)
-        return
-    file = compose.paths()[0] / "scratch" / "telemetry" / "samples.csv"
-    file.parent.mkdir(parents=True, exist_ok=True)
-    if file.exists() and file.stat().st_size > KEEP_BYTES:
-        lines = file.read_text().splitlines(keepends=True)
-        file.write_text(lines[0] + "".join(lines[len(lines) // 2:]))
-    new = not file.exists()
-    with file.open("a", newline="") as handle:
-        writer = csv.DictWriter(handle, COLUMNS)
-        if new:
-            writer.writeheader()
-        writer.writerows(rows)
 
 
 def build_queue_model(values, rows):
@@ -276,9 +195,6 @@ def apply(args):
 
 
 def register(commands):
-    parser = commands.add_parser("telemetry", help="one sample of memory, pressure and OOM kills")
-    parser.add_argument("--print", action="store_true", help="show it instead of saving it")
-    parser.set_defaults(run=telemetry)
     parser = commands.add_parser("capacity-tune", help="propose new limits; apply them only with Modulo's approval")
     parser.add_argument("--apply", metavar="DIFF")
     parser.add_argument("--approval", metavar="DECISION")
