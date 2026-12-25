@@ -1,0 +1,43 @@
+# Phylax (Domain I v3.0, MEV-101, ADR-0013): kernel-level eBPF network air-gap guardrail for
+# keyless MEV research and simulation pods. Synchronously kills (SIGKILL) any attempt inside
+# aristoteles-mev-runner or mev-scout pods to invoke sys_connect or sys_sendto so the simulation
+# plane can never contact a live block-builder relay or RPC egress endpoint.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: mev-runner-airgap
+  labels:
+    oikos.io/component: phylax
+    oikos.io/domain: domain-i-mev
+    oikos.io/adr: adr-0013
+  annotations:
+    oikos.io/why: 'blocks outbound sys_connect and sys_sendto syscalls inside aristoteles-mev-runner and mev-scout pods with Sigkill (MEV-101, Domain I v3.0)'
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - aristoteles-mev-runner
+      - mev-scout
+  kprobes:
+  - call: sys_connect
+    syscall: true
+    args:
+    - index: 0
+      type: int
+    - index: 1
+      type: sockaddr
+    selectors:
+    - matchActions:
+      - action: Sigkill
+  - call: sys_sendto
+    syscall: true
+    args:
+    - index: 0
+      type: int
+    - index: 4
+      type: sockaddr
+    selectors:
+    - matchActions:
+      - action: Sigkill
