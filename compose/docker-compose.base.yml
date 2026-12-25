@@ -225,6 +225,8 @@ services:
   modulo-frontend:
     <<: *control-plane
     image: ${MODULO_FRONTEND_IMAGE:?}
+    depends_on:
+      modulo-backend: {condition: service_started}
     environment:
       MODULO_OIDC_ISSUER: https://${OIKOS_PUBLIC_HOST}/sso
       MODULO_OIDC_CLIENT_ID: modulo-frontend
