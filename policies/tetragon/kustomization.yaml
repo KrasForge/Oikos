@@ -4,3 +4,5 @@ resources:
 - techne-worker-exec.yaml
 - io-uring-and-ptrace-deny.yaml
 - mev-runner-airgap.yaml
+- pdk-nda-airgap.yaml
+- custody-path-guard.yaml
