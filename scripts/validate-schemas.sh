@@ -12,6 +12,7 @@ check() {
   if out=$(set -o pipefail; kustomize build "$1" | kubeconform -strict -summary -cache "$own" -n 1 -kubernetes-version 1.36.8 \
     -skip CustomResourceDefinition \
     -schema-location default \
+    -schema-location 'policies/tetragon/schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' 2>&1); then
     echo "ok   $1: $out"
   else
@@ -20,6 +21,6 @@ check() {
 }
 export -f check
 # shellcheck disable=SC2016 # $1 expands in the child shell
-for dir in clusters/prod/argocd-root infrastructure/[0-9]* infrastructure/[0-9]*/* apps/*; do
+for dir in clusters/prod/argocd-root infrastructure/[0-9]* infrastructure/[0-9]*/* apps/* policies/tetragon; do
   [[ -f $dir/kustomization.yaml ]] && printf '%s\0' "$dir"
 done | xargs -0 -P 6 -I{} bash -c 'check "$1"' _ {}

@@ -22,5 +22,7 @@ spec:
     - ports:
       - port: '8350'
         protocol: TCP
+      - port: '8600'
+        protocol: TCP
   # Nothing: no DNS, no telemetry, no other pod, no internet.
   egress: []

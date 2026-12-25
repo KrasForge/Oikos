@@ -481,10 +481,12 @@ services:
   audit-core:
     <<: *heavy-worker
     image: ${AUDIT_CORE_IMAGE:?}
+    user: "1000:1000"
     command: [audit-core-mcp, --http]
     environment:
       AUDIT_CORE_HTTP_HOST: 0.0.0.0
       AUDIT_CORE_HEALTH_PORT: "8351"
+      BASANOS_MCP_PORT: "8600"
       AUDIT_CORE_CLIENTS_FILE: /run/audit-core/clients/clients.json
       AUDIT_CORE_TLS_CERT_FILE: /run/audit-core/tls/tls.crt
       AUDIT_CORE_TLS_KEY_FILE: /run/audit-core/tls/tls.key
@@ -501,7 +503,7 @@ services:
     mem_limit: ${AUDIT_CORE_MEM_MB:?}m
     memswap_limit: ${AUDIT_CORE_MEM_MB}m
     networks:
-      oikos_mesh: {aliases: [audit-core.audit-core.svc]}
+      oikos_mesh: {aliases: [audit-core.audit-core.svc, basanos.audit-core.svc]}
 
   # The machine never gets a network. Its debugger listens on COM3, inside this container only.
   laplace:

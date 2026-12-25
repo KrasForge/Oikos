@@ -118,7 +118,7 @@ def network_statements(f, open_):
         ("Techne reaches nothing of Metron but MCP", z3.And(open_, pod(destination, {"metron"}), pod(source, {"techne"}), f.port != 8150)),
         ("Logos answers on nothing but MCP", z3.And(open_, pod(destination, {"logos"}), f.port != 8300)),
         ("Logos opens no connection, not even inside the cluster", z3.And(open_, pod(source, {"logos"}))),
-        ("audit-core answers on nothing but MCP", z3.And(open_, pod(destination, {"audit-core"}), f.port != 8350)),
+        ("audit-core answers on nothing but MCP", z3.And(open_, pod(destination, {"audit-core"}), f.port != 8350, f.port != 8600)),
         ("audit-core opens no connection, not even inside the cluster", z3.And(open_, pod(source, {"audit-core"}))),
         ("the public garden answers on nothing but its web port", z3.And(open_, pod(destination, {"garden"}), f.port != 8080)),
         ("the public garden opens no connection, not even inside the cluster", z3.And(open_, pod(source, {"garden"}))),
@@ -136,6 +136,7 @@ def network_statements(f, open_):
         ("Techne reaches Metron over MCP", z3.And(open_, pod(source, {"techne"}), pod(destination, {"metron"}), f.port == 8150)),
         *[(f"{who} reaches Logos", z3.And(open_, pod(source, {who}), pod(destination, {"logos"}), f.port == 8300)) for who in ("praxis", "techne", "modulo")],
         *[(f"{who} reaches audit-core", z3.And(open_, pod(source, {who}), pod(destination, {"audit-core"}), f.port == 8350)) for who in ("techne", "modulo")],
+        *[(f"{who} reaches basanos-mcp", z3.And(open_, pod(source, {who}), pod(destination, {"audit-core"}), f.port == 8600)) for who in ("techne", "modulo")],
         ("Techne reaches its model provider", z3.And(open_, pod(source, {"techne"}), to_world)),
     ]
     return never, possible

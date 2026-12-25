@@ -1,0 +1,38 @@
+# Phylax (ADR-0015, BASANOS-252, BASANOS-256): kernel-level eBPF defense in depth alongside
+# security/seccomp/oikos-bwrap.json. Synchronously kills (SIGKILL) any attempt inside worker pods
+# to invoke io_uring_setup or ptrace.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: io-uring-and-ptrace-deny
+  labels:
+    oikos.io/component: phylax
+    oikos.io/adr: adr-0015
+  annotations:
+    oikos.io/why: 'denies io_uring_setup and ptrace syscalls in audit-core, basanos, and techne worker pods with Sigkill (BASANOS-252, BASANOS-256)'
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - audit-core
+      - basanos
+      - techne-worker
+  kprobes:
+  - call: sys_io_uring_setup
+    syscall: true
+    args:
+    - index: 0
+      type: uint32
+    selectors:
+    - matchActions:
+      - action: Sigkill
+  - call: sys_ptrace
+    syscall: true
+    args:
+    - index: 0
+      type: long
+    selectors:
+    - matchActions:
+      - action: Sigkill
