@@ -168,17 +168,17 @@ spec:
       releaseName: volsync
       valuesObject:
         image:
-          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+          image: quay.io/backube/volsync@sha256:718c91748f58f581ad64e35a5b837a44d0a03f3793fcdefaae41756c297c3d3a
         restic:
-          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+          image: quay.io/backube/volsync@sha256:718c91748f58f581ad64e35a5b837a44d0a03f3793fcdefaae41756c297c3d3a
         rclone:
-          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+          image: quay.io/backube/volsync@sha256:718c91748f58f581ad64e35a5b837a44d0a03f3793fcdefaae41756c297c3d3a
         rsync:
-          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+          image: quay.io/backube/volsync@sha256:718c91748f58f581ad64e35a5b837a44d0a03f3793fcdefaae41756c297c3d3a
         rsync-tls:
-          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+          image: quay.io/backube/volsync@sha256:718c91748f58f581ad64e35a5b837a44d0a03f3793fcdefaae41756c297c3d3a
         syncthing:
-          image: quay.io/backube/volsync@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd
+          image: quay.io/backube/volsync@sha256:718c91748f58f581ad64e35a5b837a44d0a03f3793fcdefaae41756c297c3d3a
   destination:
     server: https://kubernetes.default.svc
     namespace: volsync-system
