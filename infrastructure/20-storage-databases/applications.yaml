@@ -101,6 +101,7 @@ spec:
     helm:
       releaseName: cloudnative-pg
       valuesObject:
+        priorityClassName: system-cluster-critical
         image:
           tag: 1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e
   destination:

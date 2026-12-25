@@ -310,6 +310,37 @@ class Secrets(unittest.TestCase):
                 secrets.seal({}, recipients, pathlib.Path("/nowhere"))
 
 
+class ClusterControlPlane(unittest.TestCase):
+    def test_control_plane_workloads_are_cluster_critical(self):
+        expected = {
+            ("apps/modulo/modulo.yaml", "Cluster", "modulo-db"),
+            ("apps/modulo/modulo.yaml", "Rollout", "modulo-backend"),
+            ("apps/modulo/modulo.yaml", "Deployment", "modulo-frontend"),
+            ("apps/praxis/praxis.yaml", "StatefulSet", "praxis"),
+            ("infrastructure/30-identity-gateway/authelia.yaml", "Cluster", "authelia-db"),
+            ("infrastructure/30-identity-gateway/authelia.yaml", "Deployment", "authelia"),
+            ("infrastructure/30-identity-gateway/opa-ext-authz.yaml", "Deployment", "opa-ext-authz"),
+            ("infrastructure/20-storage-databases/applications.yaml", "Application", "cloudnative-pg"),
+        }
+        seen = set()
+        for rel in sorted({item[0] for item in expected}):
+            for doc in yaml.safe_load_all((ROOT / rel).read_text()):
+                if not doc:
+                    continue
+                key = (rel, doc.get("kind"), doc.get("metadata", {}).get("name"))
+                if key not in expected:
+                    continue
+                seen.add(key)
+                if doc["kind"] == "Cluster":
+                    priority = doc["spec"].get("priorityClassName")
+                elif doc["kind"] == "Application":
+                    priority = doc["spec"]["source"]["helm"]["valuesObject"].get("priorityClassName")
+                else:
+                    priority = doc["spec"]["template"]["spec"].get("priorityClassName")
+                self.assertEqual(priority, "system-cluster-critical", key)
+        self.assertEqual(seen, expected)
+
+
 class Envelopes(unittest.TestCase):
     def test_broken_ones(self):
         for envelope in ({}, [], {"statement": "x", "signature": "%", "algorithm": "Ed25519", "formatVersion": 1, "keyId": ""}, {"statement": "x", "signature": base64.b64encode(b"x").decode()}):

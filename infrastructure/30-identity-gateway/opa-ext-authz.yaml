@@ -17,6 +17,7 @@ spec:
       labels:
         app: opa-ext-authz
     spec:
+      priorityClassName: system-cluster-critical
       containers:
       - name: opa
         image: openpolicyagent/opa:1.23.3-envoy@sha256:cd0dbfddce4186590b5e405b7ae72b736d2182322be43989f1c715334cbd7db0

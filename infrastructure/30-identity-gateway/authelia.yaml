@@ -17,6 +17,7 @@ metadata:
     argocd.argoproj.io/sync-wave: '0'
 spec:
   instances: 1
+  priorityClassName: system-cluster-critical
   storage:
     size: 1Gi
     storageClass: local-nvme
@@ -67,6 +68,7 @@ spec:
       labels:
         app: authelia
     spec:
+      priorityClassName: system-cluster-critical
       automountServiceAccountToken: false
       # Authelia reads every variable AUTHELIA_*, also those Kubernetes makes for the Service.
       enableServiceLinks: false
