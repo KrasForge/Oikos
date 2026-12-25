@@ -781,7 +781,11 @@ class PraxisGraphsAndFourTierMatrix(unittest.TestCase):
         graphs_dir = ROOT / "apps/praxis/graphs"
         for tier in profile.NAMES:
             rendered_files = secrets.rendered(self._sample_secrets(), tier)
-            host_data = tomllib.loads(rendered_files["praxis/host.toml"][0])
+            # Default host.toml remains compatible with the currently pinned pre-PR#370 Praxis image;
+            # host-triggers.toml carries the PRAXIS-201 [[trigger_rules]] (and OIKOS_PRAXIS_TRIGGERS_HOST_TOML=true activates them in host.toml).
+            base_host_data = tomllib.loads(rendered_files["praxis/host.toml"][0])
+            self.assertNotIn("trigger_rules", base_host_data, tier)
+            host_data = tomllib.loads(rendered_files["praxis/host-triggers.toml"][0])
             rules = {r["id"]: r for r in host_data.get("trigger_rules", [])}
             self.assertEqual(set(rules), set(expected), tier)
             for rid, tpl in expected.items():
@@ -791,6 +795,9 @@ class PraxisGraphsAndFourTierMatrix(unittest.TestCase):
                 self.assertEqual(rules[rid]["idempotency_field"], "event_id", (tier, rid))
                 self.assertIs(rules[rid]["heavy"], False, (tier, rid))
                 self.assertTrue((graphs_dir / pathlib.Path(tpl).name).is_file(), tpl)
+            with mock.patch.dict(os.environ, {"OIKOS_PRAXIS_TRIGGERS_HOST_TOML": "true"}):
+                opted_in = tomllib.loads(secrets.rendered(self._sample_secrets(), tier)["praxis/host.toml"][0])
+                self.assertEqual({r["id"] for r in opted_in.get("trigger_rules", [])}, set(expected), tier)
             if praxis_parse_host_config is not None:
                 cfg = praxis_parse_host_config(host_data)
                 self.assertEqual({r.id for r in cfg.trigger_rules}, set(expected), tier)

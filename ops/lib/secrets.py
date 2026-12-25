@@ -163,12 +163,14 @@ def rendered(s, name):
     profile_values = load(name)
     praxis = render((ROOT / "apps/praxis/host.toml").read_text(), {
         "modulo": t["PRAXIS_MODULO"], "ops": t["PRAXIS_OPS"], "monitoring": t["PRAXIS_MONITORING"], "registry": t["PRAXIS_REGISTRY"]})
-    praxis = render_praxis_declarative_triggers(praxis)
+    praxis_triggers = render_praxis_declarative_triggers(praxis)
+    if os.environ.get("OIKOS_PRAXIS_TRIGGERS_HOST_TOML") == "true":
+        praxis = praxis_triggers
     remote_token = t.get("PRAXIS_REMOTE_WORKER", t["PRAXIS_REGISTRY"])
     remote_burst = profile_values.get("OIKOS_REMOTE_BURST") == "true"
     worker_port = int(os.environ.get("OIKOS_WORKER_SERVER_PORT", "9444"))
     burst_executors = tuple(profile_values.get("OIKOS_REMOTE_BURST_EXECUTORS", "heavy-remote").split()) or ("heavy-remote",)
-    praxis_remote = render_praxis_remote_burst(praxis, remote_token, executors=burst_executors, port=worker_port) if remote_burst else None
+    praxis_remote = render_praxis_remote_burst(praxis_triggers, remote_token, executors=burst_executors, port=worker_port) if remote_burst else None
     if remote_burst and os.environ.get("OIKOS_REMOTE_BURST_HOST_TOML") == "true":
         praxis = praxis_remote
     noesis = {"praxis": t["NOESIS_MCP_PRAXIS"], "techne": t["NOESIS_MCP_TECHNE"], "modulo": t["NOESIS_MCP_MODULO"],
@@ -193,6 +195,7 @@ def rendered(s, name):
                           LAPLACE_MCP_TOKEN=t["LAPLACE"], METRON_MCP_TOKEN=t["METRON_TECHNE"], LOGOS_MCP_TOKEN=t["LOGOS_TECHNE"],
                           MORPHE_MCP_TOKEN=t["MORPHE_TECHNE"], CHORA_MCP_TOKEN=t["CHORA_TECHNE"]),
         "praxis/host.toml": (praxis, 10002),
+        "praxis/host-triggers.toml": (praxis_triggers, 10002),
         "praxis/noesis-token": (s["noesis_keys"]["praxis"], 10002),
         "praxis/logos-token": (t["LOGOS_PRAXIS"], 10002),
         "praxis/chora-token": (t["CHORA_PRAXIS"], 10002),

@@ -145,8 +145,10 @@ for tier in ("nano", "compact", "expanded", "cluster"):
     secret_files = secrets.rendered(SAMPLE_SECRETS, tier)
     assert "metron/mcp-tokens.json" in secret_files, tier
 
-    # Validate declarative [[trigger_rules]] on rendered host.toml.
-    host_data = tomllib.loads(secret_files["praxis/host.toml"][0])
+    # Validate declarative [[trigger_rules]] on rendered host-triggers.toml (keeping host.toml compatible with pinned pre-PR#370 Praxis image).
+    base_host_data = tomllib.loads(secret_files["praxis/host.toml"][0])
+    assert "trigger_rules" not in base_host_data, tier
+    host_data = tomllib.loads(secret_files["praxis/host-triggers.toml"][0])
     rules_by_id = {rule["id"]: rule for rule in host_data.get("trigger_rules", [])}
     assert set(rules_by_id) == set(EXPECTED_TRIGGER_RULES), (tier, rules_by_id)
     for rid, tpl_path in EXPECTED_TRIGGER_RULES.items():
