@@ -268,6 +268,7 @@ services:
       - ${OIKOS_RUN}/secrets/praxis:/etc/praxis/config:ro
       - ${OIKOS_RUN}/tls/praxis:/etc/praxis/tls:ro
       - ${OIKOS_RUN}/tls/ca:/etc/praxis/ca:ro
+      - ../apps/praxis/graphs:/etc/praxis/graphs:ro
       - ../apps/praxis/heavy_lock.py:/etc/praxis/hooks/heavy_lock.py:ro
       - ../apps/praxis/sitecustomize.py:/etc/praxis/hooks/sitecustomize.py:ro
       # Shared heavy-solver flock directory; Praxis hooks and oikosctl heavy acquire heavy_solver.flock here.
