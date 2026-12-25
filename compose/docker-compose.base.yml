@@ -155,7 +155,7 @@ services:
       - ${OIKOS_ROOT}/vault/postgres:/var/lib/postgresql/data
       - ${OIKOS_ROOT}/vault/postgres-wal:/var/lib/postgresql/wal-archive
       - ../ops/backup/postgres-archive-wal.sh:/usr/local/bin/postgres-archive-wal.sh:ro
-      - ../clusters/netcup-compose/postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
+      - ../ops/postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
     shm_size: 256m
     mem_limit: ${POSTGRES_MEM_MB:?}m
     memswap_limit: ${POSTGRES_MEM_MB}m

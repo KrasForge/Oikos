@@ -1,5 +1,5 @@
-# Authelia's settings for every environment: the cluster (../authelia.yaml), clusters/netcup-compose and
-# clusters/pi-compose. A Go template (X_AUTHELIA_CONFIG_FILTERS=template), so not valid YAML by itself.
+# Authelia's settings for every environment: the cluster (../authelia.yaml), v2.0 server tiers, and
+# clusters/netcup-compose. A Go template (X_AUTHELIA_CONFIG_FILTERS=template), so not valid YAML by itself.
 #   SIGN_IN_HOST      host[:port] of Modulo's public address, always HTTPS
 #   SIGN_IN_PLATFORM  "true" adds the clients that exist only in the cluster
 #   SIGN_IN_POLICY    "passkey": Modulo opens only after a passkey, not after the password alone

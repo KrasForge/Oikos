@@ -402,6 +402,24 @@ class Secrets(unittest.TestCase):
             with self.assertRaises(profile.Refused):
                 secrets.seal({}, recipients, pathlib.Path("/nowhere"))
 
+    def test_seal_subcommand_seals_and_reseals(self):
+        with tempfile.TemporaryDirectory() as work:
+            src = pathlib.Path(work, "plain.json")
+            out = pathlib.Path(work, "out.sops.json")
+            src.write_text('{"tokens": {"a": "b"}}\n')
+            args = mock.Mock(recipient=["age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"], input=str(src), output=str(out))
+            with mock.patch.object(secrets, "seal") as do_seal:
+                quiet(secrets.seal_cmd, args)
+            do_seal.assert_called_once_with({"tokens": {"a": "b"}}, args.recipient, out)
+
+    def test_retired_legacy_and_superseded_compose_removed(self):
+        for retired in ("legacy", "compose/compose.yaml", "compose/.env.compact", "compose/.env.expanded", "clusters/pi-compose"):
+            self.assertFalse((ROOT / retired).exists(), f"{retired} should be retired")
+        import tomllib
+        tools = tomllib.loads((ROOT / ".mise.toml").read_text())["tools"]
+        for tool in ("docker-compose", "step", "restic", "bats", "sops", "age"):
+            self.assertIn(tool, tools)
+
 
 class ClusterControlPlane(unittest.TestCase):
     def test_control_plane_workloads_are_cluster_critical(self):

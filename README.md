@@ -7,8 +7,7 @@ Infrastructure for the KrasForge suite: [Modulo](https://github.com/KrasForge/Mo
 
 | | State |
 |---|---|
-| [`clusters/netcup-compose`](clusters/netcup-compose/README.md) | Docker Compose on one server. The live deployment, moved here from Modulo; the server itself has not been switched to this checkout yet. |
-| [`clusters/pi-compose`](clusters/pi-compose/README.md) | The Raspberry Pi variant. |
+| [`clusters/netcup-compose`](clusters/netcup-compose/README.md) | Docker Compose on one server. Retained while the live Netcup host awaits cutover to the v2.0 server tiers. |
 | [`compose`](docs/operations/server-tiers.md) with `profiles` and `ops/oikosctl` | One server in three sizes: `nano`, `compact`, `expanded`. Tested, not deployed. |
 | `clusters/prod`, `infrastructure`, `apps` | The Kubernetes platform: Talos, Cilium, Argo CD. **Proven in CI, never deployed.** Needs at least 16 cores and 64 GB of memory. |
 
@@ -26,4 +25,3 @@ make test-cluster-admission   # any script from tests/cluster/, in a throwaway c
 - `apps/` the applications, waves 10–12. Image digests are placeholders until their CI publishes signed images; admission refuses the placeholder.
 - `hosts/personal/` Ansible for workstations and servers
 - `docs/` how it works and how to run it: [start here](docs/quickstart.md). Written with [OpenWiki](https://github.com/langchain-ai/openwiki) from the code; `openwiki` updates it.
-- `legacy/` older files kept for reuse; nothing uses or tests them

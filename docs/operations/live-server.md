@@ -14,8 +14,10 @@ generated: { by: "claude-code", at: "2026-12-24T00:06:01.567Z" }
 
 # The live Compose servers
 
-Full instructions stay next to the files: [netcup](../../clusters/netcup-compose/README.md) and
-[Raspberry Pi](../../clusters/pi-compose/README.md). This page is the overview.
+Full instructions stay next to the files: [netcup](../../clusters/netcup-compose/README.md). This page is the
+overview. `clusters/netcup-compose` remains in the repository until the live Netcup host cuts over to the
+v2.0 [server tiers](server-tiers.md); the older Raspberry Pi stack (`clusters/pi-compose`) and two-service
+`compose/compose.yaml` have been retired in favor of Tier S (`nano`) and `compose/docker-compose.*.yml`.
 
 ## netcup
 
@@ -42,16 +44,6 @@ only: **it does not undo migrations**, so each migration has to work with the ve
 
 Limits of the backup: nightly dumps mean losing up to a day, and the drill checks the Noesis archive but does not start
 Noesis from it. Attachments and secrets kept elsewhere are not included.
-
-## Raspberry Pi
-
-Modulo, PostgreSQL and Authelia behind Caddy, for a Pi 5 with 8 GB. Boot it from an SSD; an SD card wears out. The first
-build takes 20 to 40 minutes.
-
-## Noesis and Metron on one host
-
-`compose/compose.yaml` runs only these two, as a step before the cluster ([its README](../../compose/README.md)). It is separate from the
-[server tiers](server-tiers.md) in the same folder.
 
 ## Home network and workstations
 

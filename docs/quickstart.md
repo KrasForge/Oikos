@@ -23,7 +23,7 @@ Metron (data tables), Techne (agent workers), and the engines Logos, Chora, Morp
 
 | Form | Where | State |
 |---|---|---|
-| Live server | `clusters/netcup-compose`, Raspberry Pi variant in `clusters/pi-compose` | Runs today |
+| Live server | `clusters/netcup-compose` | Runs today (retained until v2.0 tier cutover) |
 | Server tiers | `compose/docker-compose.*.yml`, `profiles/`, `ops/oikosctl` | Tested, not deployed |
 | Cluster | `clusters/prod`, `infrastructure/`, `apps/`, `policies/` | Tested in CI, never deployed; needs 16 cores and 64 GB |
 

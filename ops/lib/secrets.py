@@ -14,6 +14,7 @@ import pathlib
 import re
 import secrets as random
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -312,6 +313,24 @@ def init(args):
     print(f"sealed: {target}\nMove {offline} to a medium that stays offline, and delete it here: it has the root key and the break-glass certificate.")
 
 
+def seal_cmd(args):
+    """Seal a plaintext JSON secrets file (or re-seal existing secrets.sops.json) with SOPS + age."""
+    target = pathlib.Path(args.output) if args.output else sealed_file()
+    if args.input:
+        raw = sys.stdin.read() if args.input == "-" else pathlib.Path(args.input).read_text()
+        try:
+            content = json.loads(raw)
+        except json.JSONDecodeError as error:
+            raise Refused(f"invalid JSON input: {error}") from None
+    else:
+        source = sealed_file()
+        if not source.exists():
+            raise Refused(f"no secrets at {source}: pass --input FILE or run `oikosctl init` first")
+        content = json.loads(sops("decrypt", "--input-type", "json", "--output-type", "json", str(source)))
+    seal(content, args.recipient, target)
+    print(f"sealed: {target}")
+
+
 def edit(args):
     return subprocess.run(["sops", "edit", str(sealed_file())]).returncode
 
@@ -322,7 +341,7 @@ def scan(args):
     bad = []
     for name in filter(None, listed):
         file = ROOT / name
-        if not file.is_file() or name.startswith("legacy/"):
+        if not file.is_file():
             continue
         if re.search(r"[^/]\.sops\.(ya?ml|json|env)$", name) and "ENC[AES256_GCM" not in file.read_text(errors="replace"):
             bad.append(f"{name} is not encrypted")
@@ -342,6 +361,11 @@ def register(commands):
         parser.add_argument(flag, required=True, help=text)
     parser.add_argument("--recipient", action="append", required=True, help="public age key; repeat it for a second key")
     parser.set_defaults(run=init)
+    seal_parser = commands.add_parser("seal", help="seal plaintext JSON secrets or re-seal secrets.sops.json for new age recipients")
+    seal_parser.add_argument("--recipient", action="append", required=True, help="public age key (age1...); repeat for multiple keys")
+    seal_parser.add_argument("--input", metavar="FILE", help="plaintext JSON file (or '-' for stdin); defaults to re-sealing existing secrets.sops.json")
+    seal_parser.add_argument("--output", metavar="FILE", help="target SOPS file (default: OIKOS_ROOT/vault/pki/secrets.sops.json)")
+    seal_parser.set_defaults(run=seal_cmd)
     commands.add_parser("unseal", help="write the secrets into RUN").set_defaults(run=lambda a: unseal(choose(a)) and None)
     commands.add_parser("edit", help="change sealed secrets in an editor").set_defaults(run=edit)
     commands.add_parser("secret-scan", help="no plaintext secrets among the files in Git").set_defaults(run=scan)

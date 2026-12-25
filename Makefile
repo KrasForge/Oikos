@@ -11,7 +11,7 @@ check: lint test-policy validate-schemas validate-nodes validate-charts test-com
 
 lint: ## yamllint and shellcheck
 	$(RUN) yamllint -s .
-	git ls-files -z -- '*.sh' 'clusters/netcup-compose/oikos-compose' 'clusters/netcup-compose/finance-alerts/finance-alerts' ':!legacy' | xargs -0 $(RUN) shellcheck
+	git ls-files -z -- '*.sh' 'clusters/netcup-compose/oikos-compose' 'clusters/netcup-compose/finance-alerts/finance-alerts' | xargs -0 $(RUN) shellcheck
 
 test-policy: ## Kyverno tests, OPA tests (at least 90% coverage), alert rule tests
 	$(RUN) scripts/check-kyverno-version.sh

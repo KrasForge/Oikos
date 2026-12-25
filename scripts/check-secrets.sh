@@ -10,7 +10,6 @@ if (($#)); then files=("$@"); else
 fi
 fail=0
 for file in "${files[@]}"; do
-  case $file in legacy/*) continue ;; esac # old files nobody deploys; Gitleaks still scans them
   allowed='^ENC\[AES256_GCM,'
   if [[ $file == *.sops.yaml && $file != .sops.yaml ]]; then
     yq -e 'has("sops")' "$file" >/dev/null 2>&1 || { echo "$file: not encrypted by sops" >&2; fail=1; }
