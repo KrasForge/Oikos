@@ -139,8 +139,10 @@ class ComposeFiles(unittest.TestCase):
 
     def test_caddy_forward_auth_internal_mtls_and_break_glass(self):
         caddyfile = (ROOT / "compose/Caddyfile").read_text()
-        self.assertIn("forward_auth authelia:9091", caddyfile)
+        self.assertIn("forward_auth @no_bearer authelia:9091", caddyfile)
         self.assertIn("uri /sso/api/authz/forward-auth", caddyfile)
+        self.assertIn("header_up Accept application/json", caddyfile)
+        self.assertIn("handle /api/health", caddyfile)
         self.assertIn("https://caddy.oikos:8081", caddyfile)
         self.assertNotIn("http://caddy:8081", caddyfile)
         self.assertIn("trust_pool file /etc/oikos/tls/ca.pem", caddyfile)

@@ -13,8 +13,10 @@
 }
 
 (authelia-forward-auth) {
-	forward_auth authelia:9091 {
+	@no_bearer not header Authorization "Bearer *"
+	forward_auth @no_bearer authelia:9091 {
 		uri /sso/api/authz/forward-auth
+		header_up Accept application/json
 		header_up X-Forwarded-Proto https
 		header_up X-Forwarded-Host {$OIKOS_PUBLIC_HOST}
 		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
@@ -31,9 +33,17 @@
 	}
 }
 
-# Standard human-facing ingress: Authelia forward-auth gates /api/* and /ws*.
+# Standard human-facing ingress: /api/health stays reachable for liveness/SLO probes;
+# Authelia forward-auth gates /api/* (returning 401 on unauthenticated calls) and /ws*.
 (modulo) {
 	import security-headers
+	handle /api/health {
+		reverse_proxy modulo-backend:8080 {
+			header_up -Origin
+			header_up -X-API-Key
+			header_up -X-Break-Glass
+		}
+	}
 	handle /api/* {
 		import authelia-forward-auth
 		reverse_proxy modulo-backend:8080 {
