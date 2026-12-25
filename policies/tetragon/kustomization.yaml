@@ -3,3 +3,4 @@ kind: Kustomization
 resources:
 - techne-worker-exec.yaml
 - io-uring-and-ptrace-deny.yaml
+- mev-runner-airgap.yaml
