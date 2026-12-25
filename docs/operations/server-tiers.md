@@ -90,10 +90,13 @@ break-glass remains usable when Authelia is stopped.
 
 ## Backup and restore
 
-`oikosctl backup` writes a restic snapshot marked `UNVERIFIED`. `oikosctl dr-drill` restores the newest one next to
-the live system, checks every digest, PostgreSQL, SQLite, DuckDB, the keys and the break-glass door, and signs a
-receipt in `/srv/oikos/vault/receipts`. A failure marks the backup `FAILED`, raises `RestoreDrillFailed` in
-Alertmanager and ends with status 1.
+`oikosctl backup` writes a restic snapshot marked `UNVERIFIED` (supporting `--pg-wal` for PostgreSQL WAL
+archiving + `pg_basebackup`, and `--snapshot-mode auto|zfs|btrfs|reflink` for native ZFS/Btrfs snapshots).
+`oikosctl dr-drill` restores the newest one next to the live system, checks every digest, PostgreSQL, SQLite,
+DuckDB, the keys and the break-glass door, signs a `ReceiptEnvelope` (`receipt.v1.json`) in
+`/srv/oikos/vault/receipts`, and posts it to Modulo when `OIKOS_MODULO_URL` is configured. A failure marks the
+backup `FAILED`, raises a blocking Modulo Inbox `operational_alert` card (when `OIKOS_MODULO_URL` is set) and
+`RestoreDrillFailed` in Alertmanager, and ends with status 1.
 
 Restoring for real is manual. The restic password is in the sealed secrets, so keep a copy of
 `vault/pki/secrets.sops.json` and the age key away from the server, or the backup cannot be opened.
@@ -106,9 +109,11 @@ Restoring for real is manual. The restic password is in the sealed secrets, so k
 
 ## Limits that follow the load
 
-`oikosctl telemetry` samples memory, pressure and OOM kills. `oikosctl capacity-tune` proposes a change as a diff and
-changes nothing. `--apply DIFF --approval DECISION` applies it only with a decision signed by Modulo
-(`OIKOS_APPROVAL_KEY` is its public key) for exactly that diff, once.
+`oikosctl telemetry` samples memory, pressure and OOM kills. `oikosctl capacity-tune` simulates candidate
+concurrency limits in Chora's queueing twin (`ops/lib/praxis_queue.py`, or an external `--praxis-queue` script /
+`OIKOS_CHORA_URL`), proposes a change as a diff and changes nothing. `--apply DIFF --approval SIGNOFF.json`
+applies it only with a `modulo.signoff-v1` receipt signed by Modulo (`OIKOS_APPROVAL_KEY` is its public key;
+legacy `modulo.approval.decision.v1` receipts also remain accepted) for exactly that diff, once.
 
 ## Known gaps
 

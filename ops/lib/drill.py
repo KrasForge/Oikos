@@ -1,9 +1,13 @@
 """Backups, and the drill that proves them. A backup is UNVERIFIED until a drill restored it."""
 import datetime
+import hashlib
 import json
 import os
+import shutil
+import ssl
 import subprocess
 import time
+import urllib.error
 import urllib.request
 import uuid
 
@@ -12,8 +16,8 @@ from .profile import ROOT, Refused, choose
 
 DATABASES = ("modulodb", "authelia")
 WRITERS = ("praxis", "noesis", "metron", "chora", "morphe")
-# Not in a backup: PostgreSQL's own files (its dumps are), and what the drill itself writes.
-SKIPPED = ("postgres", "receipts")
+# Not in a backup: PostgreSQL's own files (its dumps/WAL are), and what the drill itself writes.
+SKIPPED = ("postgres", "postgres-wal", "receipts")
 
 
 def docker(*arguments, **options):
@@ -41,21 +45,20 @@ def now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def backup(args):
-    name = choose(args)
-    root, _ = compose.paths()
-    stage = root / "scratch" / "backup"
-    mounts = ("-v", f"{root}/vault:/vault:ro", "-v", f"{stage}:/stage")
-    shell("rm -rf /stage/* && mkdir -p /stage/vault/dumps", *mounts)
-    for database in DATABASES:
-        dump = compose.call(name, "exec", "-T", "postgres", "pg_dump", "-U", "modulo", "-Fc", database, stdout=subprocess.PIPE).stdout
-        docker("run", "--rm", "-i", "--network", "none", "-v", f"{stage}:/stage", compose.images()["ALPINE_IMAGE"], "sh", "-c",
-               f"cat > /stage/vault/dumps/{database}.dump", input=dump)
+def detect_filesystem(directory):
+    """Detect underlying filesystem type (e.g., zfs, btrfs, ext4, xfs)."""
+    try:
+        out = subprocess.run(["stat", "-f", "-c", "%T", str(directory)], check=True, capture_output=True, text=True).stdout.strip().lower()
+        return out
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def _copy_vault_reflink(name, mounts, skip):
     # Every engine stands still while its files are copied, so a database and its log belong together. On
     # Btrfs, XFS and ZFS the copy shares the blocks and takes a moment.
     running = compose.call(name, "ps", "--services", "--status", "running", stdout=subprocess.PIPE, text=True).stdout.split()
     still = [s for s in WRITERS if s in running]
-    skip = " ".join(f"! -name {s}" for s in SKIPPED)
     try:
         if still:
             compose.call(name, "pause", *still)
@@ -63,6 +66,82 @@ def backup(args):
     finally:
         if still:
             compose.call(name, "unpause", *still)
+
+
+def snapshot_vault(name, root, stage, snapshot_mode="auto"):
+    """Stage vault data via native ZFS/Btrfs snapshot when available, falling back to pause + reflink copy."""
+    vault = root / "vault"
+    skip = " ".join(f"! -name {s}" for s in SKIPPED)
+    mounts = ("-v", f"{vault}:/vault:ro", "-v", f"{stage}:/stage")
+    fs = detect_filesystem(vault)
+    mode = snapshot_mode
+    if mode == "auto":
+        if fs == "zfs" and shutil.which("zfs"):
+            mode = "zfs"
+        elif fs == "btrfs" and shutil.which("btrfs"):
+            mode = "btrfs"
+        else:
+            mode = "reflink"
+
+    if mode == "zfs":
+        if not shutil.which("zfs"):
+            raise Refused("zfs command not found for --snapshot-mode zfs")
+        dataset = subprocess.run(["zfs", "list", "-H", "-o", "name", str(vault)], check=True, capture_output=True, text=True).stdout.strip()
+        snap_name = f"oikos-backup-{uuid.uuid4().hex[:8]}"
+        full_snap = f"{dataset}@{snap_name}"
+        subprocess.run(["zfs", "snapshot", full_snap], check=True)
+        try:
+            snap_dir = vault / ".zfs" / "snapshot" / snap_name
+            shell(f"cd /snap; find . -mindepth 1 -maxdepth 1 {skip} -exec cp -a --reflink=auto {{}} /stage/vault/ \\;",
+                  "-v", f"{snap_dir}:/snap:ro", "-v", f"{stage}:/stage")
+        finally:
+            subprocess.run(["zfs", "destroy", full_snap], check=False)
+        return "zfs"
+
+    if mode == "btrfs":
+        if not shutil.which("btrfs"):
+            raise Refused("btrfs command not found for --snapshot-mode btrfs")
+        snap_dir = stage / f".btrfs-snap-{uuid.uuid4().hex[:8]}"
+        subprocess.run(["btrfs", "subvolume", "snapshot", "-r", str(vault), str(snap_dir)], check=True)
+        try:
+            shell(f"cd /snap; find . -mindepth 1 -maxdepth 1 {skip} -exec cp -a --reflink=auto {{}} /stage/vault/ \\;",
+                  "-v", f"{snap_dir}:/snap:ro", "-v", f"{stage}:/stage")
+        finally:
+            subprocess.run(["btrfs", "subvolume", "delete", str(snap_dir)], check=False)
+        return "btrfs"
+
+    _copy_vault_reflink(name, mounts, skip)
+    return "reflink"
+
+
+def _archive_postgres_wal(name, root, stage):
+    """Force a WAL switch and capture a physical pg_basebackup + archived WAL segments into stage/vault/pg_wal."""
+    shell("mkdir -p /stage/vault/pg_wal/archive", "-v", f"{stage}:/stage")
+    compose.call(name, "exec", "-T", "postgres", "psql", "-U", "modulo", "-d", "modulodb", "-Atqc", "SELECT pg_switch_wal()", stdout=subprocess.DEVNULL)
+    base = compose.call(name, "exec", "-T", "postgres", "pg_basebackup", "-U", "modulo", "-Ft", "-z", "-D", "-", stdout=subprocess.PIPE).stdout
+    docker("run", "--rm", "-i", "--network", "none", "-v", f"{stage}:/stage", compose.images()["ALPINE_IMAGE"], "sh", "-c",
+           "cat > /stage/vault/pg_wal/base.tar.gz", input=base)
+    wal_dir = root / "vault" / "postgres-wal"
+    if wal_dir.exists():
+        shell("cp -a /wal/. /stage/vault/pg_wal/archive/ 2>/dev/null || true",
+              "-v", f"{wal_dir}:/wal:ro", "-v", f"{stage}:/stage")
+
+
+def backup(args):
+    name = choose(args)
+    root, _ = compose.paths()
+    stage = root / "scratch" / "backup"
+    mounts = ("-v", f"{root}/vault:/vault:ro", "-v", f"{stage}:/stage")
+    pg_wal = getattr(args, "pg_wal", False) or os.environ.get("OIKOS_BACKUP_PG_WAL", "").lower() == "true"
+    snapshot_mode = getattr(args, "snapshot_mode", None) or os.environ.get("OIKOS_BACKUP_SNAPSHOT_MODE", "auto")
+    shell("rm -rf /stage/* && mkdir -p /stage/vault/dumps", *mounts)
+    for database in DATABASES:
+        dump = compose.call(name, "exec", "-T", "postgres", "pg_dump", "-U", "modulo", "-Fc", database, stdout=subprocess.PIPE).stdout
+        docker("run", "--rm", "-i", "--network", "none", "-v", f"{stage}:/stage", compose.images()["ALPINE_IMAGE"], "sh", "-c",
+               f"cat > /stage/vault/dumps/{database}.dump", input=dump)
+    if pg_wal:
+        _archive_postgres_wal(name, root, stage)
+    used_mode = snapshot_vault(name, root, stage, snapshot_mode=snapshot_mode)
     shell("cd /stage/vault; find . -type f | sort | tr '\\n' '\\0' | xargs -0 sha256sum > /stage/MANIFEST.sha256", *mounts)
     if restic("cat", "config", check=False, capture_output=True).returncode:
         restic("init", stdout=subprocess.DEVNULL)
@@ -70,8 +149,8 @@ def backup(args):
     restic("forget", "--quiet", "--tag", "oikos", "--host", "oikos", "--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "12", "--prune")
     shell("rm -rf /stage/*", *mounts)
     snapshot = json.loads(restic("snapshots", "--tag", "oikos", "--latest", "1", "--json", capture_output=True, text=True).stdout)[-1]["id"]
-    write(root / "vault/receipts/backup.json", {"snapshot": snapshot, "taken": now(), "state": "UNVERIFIED"})
-    print(f"snapshot {snapshot[:8]}: UNVERIFIED until `oikosctl dr-drill`")
+    write(root / "vault/receipts/backup.json", {"snapshot": snapshot, "taken": now(), "state": "UNVERIFIED", "snapshot_mode": used_mode, "pg_wal": pg_wal})
+    print(f"snapshot {snapshot[:8]}: UNVERIFIED until `oikosctl dr-drill` (mode={used_mode}, pg_wal={pg_wal})")
 
 
 def write(file, content):
@@ -151,8 +230,88 @@ test -z "$(ask --cert f.crt --key f.key)" || { echo "open for a foreign certific
            env={**os.environ, "CRT": content["break_glass"]["drill.crt"], "KEY": content["break_glass"]["drill.key"]})
 
 
-def alert(receipt):
-    """To Alertmanager, whose alerts Modulo shows in the reviewer inbox."""
+def _modulo_context():
+    ca = os.environ.get("OIKOS_MODULO_CA_FILE")
+    if not ca:
+        return None
+    ctx = ssl.create_default_context(cafile=ca)
+    cert = os.environ.get("OIKOS_MODULO_CLIENT_CERT_FILE")
+    key = os.environ.get("OIKOS_MODULO_CLIENT_KEY_FILE")
+    if cert and key:
+        ctx.load_cert_chain(cert, key)
+    return ctx
+
+
+def _modulo_headers():
+    headers = {"Content-Type": "application/json"}
+    api_key = os.environ.get("OIKOS_MODULO_API_KEY")
+    if api_key:
+        headers["X-API-Key"] = api_key
+    token = os.environ.get("OIKOS_MODULO_BEARER_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def post_receipt_to_modulo(envelope, receipt=None):
+    """Post a signed ReceiptEnvelope (receipt.v1.json) to Modulo. Graceful no-op if OIKOS_MODULO_URL is unset."""
+    url = os.environ.get("OIKOS_MODULO_URL", "").strip()
+    if not url:
+        return None
+    path = os.environ.get("OIKOS_MODULO_RECEIPT_PATH", "/api/dossiers").strip() or "/api/dossiers"
+    target = url.rstrip("/") + "/" + path.lstrip("/")
+    payload = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode()
+    request = urllib.request.Request(target, payload, _modulo_headers(), method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=10, context=_modulo_context()) as response:
+            response.read()
+        return True
+    except (OSError, urllib.error.URLError) as error:
+        print(f"the receipt was not delivered to Modulo: {error}")
+        return False
+
+
+def post_alert_to_modulo(receipt, envelope=None):
+    """Raise a blocking Modulo Inbox operational_alert card on restore-drill corruption or failure."""
+    url = os.environ.get("OIKOS_MODULO_URL", "").strip()
+    if not url:
+        return None
+    path = os.environ.get("OIKOS_MODULO_ALERT_PATH", "/api/inbox/cards").strip() or "/api/inbox/cards"
+    target = url.rstrip("/") + "/" + path.lstrip("/")
+    failed = next((f"{k}: {v}" for k, v in receipt["checks"].items() if v != "ok"), "unknown")
+    canonical = json.dumps(envelope or receipt, sort_keys=True, separators=(",", ":")).encode()
+    card = {
+        "source": os.environ.get("OIKOS_MODULO_ALERT_SOURCE", "alertmanager"),
+        "externalId": f"dr-drill:{receipt['profile']}:{receipt['snapshot'][:12]}",
+        "kind": "operational_alert",
+        "title": f"Restore drill failed ({receipt['profile']})",
+        "summary": f"The restore drill failed at {failed} for snapshot {receipt['snapshot'][:12]}",
+        "artifactRef": f"receipt://oikos/dr-drill/{receipt['snapshot'][:12]}",
+        "artifactSha256": hashlib.sha256(canonical).hexdigest(),
+        "payload": {
+            "blocking": True,
+            "severity": "critical",
+            "alertname": "RestoreDrillFailed",
+            "profile": receipt["profile"],
+            "snapshot": receipt["snapshot"],
+            "failed_check": failed,
+            "checks": receipt["checks"],
+            "receipt_envelope": envelope,
+        },
+    }
+    request = urllib.request.Request(target, json.dumps(card).encode(), _modulo_headers(), method="PUT")
+    try:
+        with urllib.request.urlopen(request, timeout=10, context=_modulo_context()) as response:
+            response.read()
+        return True
+    except (OSError, urllib.error.URLError) as error:
+        print(f"the Modulo inbox alert was not delivered: {error}")
+        return False
+
+
+def alert(receipt, envelope=None):
+    """Notify Alertmanager and (when configured) raise a blocking Modulo Inbox card."""
+    post_alert_to_modulo(receipt, envelope)
     url = os.environ.get("OIKOS_ALERTMANAGER_URL")
     if not url:
         return
@@ -199,19 +358,26 @@ def run(args):
             docker("rm", "-fv", f"oikos-dr-{tag}-{suffix}", check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         docker("network", "rm", f"oikos-dr-{tag}", check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shell(f"rm -rf /scratch/{work.name}", "-v", f"{root}/scratch:/scratch")
-    receipt = {"format": "oikos.dr-receipt.v1", "profile": name, "snapshot": snapshot, "started": started, "finished": now(), "rto_seconds": rto,
-               "verified": len(checks) == len(steps) and set(checks.values()) == {"ok"}, "checks": checks}
-    envelope = signed.sign(json.dumps(receipt, sort_keys=True, separators=(",", ":")), live / "secrets" / "receipts" / "key.pem")
+    receipt = {"schema": "receipt.v1.json", "envelope_type": "ReceiptEnvelope", "format": "oikos.dr-receipt.v1",
+               "subject": "oikos.dr-drill", "profile": name, "snapshot": snapshot, "started": started, "finished": now(),
+               "rto_seconds": rto, "verified": len(checks) == len(steps) and set(checks.values()) == {"ok"}, "checks": checks}
+    envelope = signed.sign_receipt_envelope(receipt, live / "secrets" / "receipts" / "key.pem")
     file = root / "vault" / "receipts" / f"dr-{started.replace(':', '')}-{tag}.json"
     write(file, envelope)
     write(root / "vault/receipts/backup.json", {"snapshot": snapshot, "drilled": receipt["finished"], "state": "VERIFIED" if receipt["verified"] else "FAILED"})
-    print(f"{'verified' if receipt['verified'] else 'FAILED'}: snapshot {snapshot[:8]} in {rto} s; receipt {file}")
+    posted = post_receipt_to_modulo(envelope, receipt)
+    suffix = " (posted to Modulo)" if posted else ""
+    print(f"{'verified' if receipt['verified'] else 'FAILED'}: snapshot {snapshot[:8]} in {rto} s; receipt {file}{suffix}")
     if not receipt["verified"]:
-        alert(receipt)
+        alert(receipt, envelope)
         return 1
     return 0
 
 
 def register(commands):
-    commands.add_parser("backup", help="dump, copy and send the vault to the restic repository").set_defaults(run=backup)
+    b = commands.add_parser("backup", help="dump, copy and send the vault to the restic repository")
+    b.add_argument("--pg-wal", action="store_true", help="include PostgreSQL WAL switch, pg_basebackup and archived WAL segments")
+    b.add_argument("--snapshot-mode", choices=("auto", "reflink", "zfs", "btrfs"), default=None,
+                   help="vault snapshot method (default: auto-detect ZFS/Btrfs, else pause + reflink)")
+    b.set_defaults(run=backup)
     commands.add_parser("dr-drill", help="restore the newest backup beside the live system and check it").set_defaults(run=run)

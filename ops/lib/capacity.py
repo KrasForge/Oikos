@@ -8,9 +8,10 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
-from . import compose, signed
+from . import compose, praxis_queue, signed
 from .profile import ROOT, Refused, budget, choose, lint, load, parse, path
 
 CGROUPS = pathlib.Path("/sys/fs/cgroup")
@@ -99,8 +100,77 @@ def telemetry(args):
         writer.writerows(rows)
 
 
-def propose(values, rows):
-    """New limits: 25% more where a container was killed or nearly full, less where a day used under half."""
+def build_queue_model(values, rows):
+    """Build a Chora chora.workers-v1 queueing-twin model from profile limits and container telemetry."""
+    profile_name = values["OIKOS_PROFILE"]
+    current_slots = int(values["OIKOS_HEAVY_SLOTS"])
+    heavy_units = values["OIKOS_HEAVY"].split()
+    heavy_limits = [int(values[f"{u}_MEM_MB"]) for u in heavy_units]
+    max_heavy_limit = max(heavy_limits) if heavy_limits else 1024
+
+    observed_peaks = []
+    observed_ooms = 0
+    max_mem_psi = 0.0
+    for row in rows:
+        if row.get("profile") != profile_name:
+            continue
+        unit = row.get("service", "").replace("-", "_").upper()
+        if unit in heavy_units:
+            observed_peaks.append(int(row.get("peak_bytes", 0)) >> 20)
+            observed_ooms += int(row.get("oom_kills", 0))
+        max_mem_psi = max(max_mem_psi, float(row.get("memory_some_avg60", 0) or 0))
+
+    task_mem_mb = max(observed_peaks) if observed_peaks else max_heavy_limit
+    # Budget available to heavy workers is the host envelope minus resident, light, and reserved memory.
+    parts = budget(values)["parts"]
+    host = int(values["OIKOS_HOST_RAM_MB"])
+    envelope = min(int(host * 0.85), host - int(values["OIKOS_KERNEL_RESERVE_MB"]))
+    base_mem = parts["resident"] + parts["reserved"] + parts["light"]
+
+    return {
+        "schema": "chora.workers-v1",
+        "name": f"oikos-{profile_name}-heavy-slots",
+        "workers": current_slots,
+        "memory_limit_mb": envelope,
+        "base_memory_mb": base_mem,
+        "task": {
+            "memory_mb": max(64, task_mem_mb),
+            "memory_spread": 0,
+            "seconds": 5,
+            "failure_share": 0.02 if observed_ooms == 0 else min(0.25, 0.05 * observed_ooms),
+            "subtask_share": 0,
+            "lock_share": 0,
+        },
+        "spill": {"starts_at": 0.9, "slowdown": 1.5 if max_mem_psi > 5.0 else 1.0},
+        "arrivals": {"for_each_second": 0.1, "burst_tasks": max(4, current_slots * 4), "burst_at_second": 120},
+        "retries": {"most": 2, "base_delay_seconds": 2, "longest_delay_seconds": 30},
+        "restart_seconds": 20,
+        "horizon_seconds": 1800,
+        "limits": {"oom_kills": 0, "retry_share": 0.5, "stall_seconds": 300},
+    }
+
+
+def simulate_concurrency(values, rows, praxis_queue_path=None):
+    """Run Chora's queueing twin across candidate OIKOS_HEAVY_SLOTS values."""
+    model = build_queue_model(values, rows)
+    current = int(values["OIKOS_HEAVY_SLOTS"])
+    heavy_count = max(1, len(values["OIKOS_HEAVY"].split()))
+    upper = min(heavy_count, max(current + 1, 1))
+    candidates = list(range(1, upper + 1))
+    evaluation = praxis_queue.evaluate(model, candidates, praxis_queue_path=praxis_queue_path)
+    by_workers = {int(r["workers"]): r for r in evaluation["results"]}
+    return {
+        "model": model,
+        "engine": evaluation["engine"],
+        "current": current,
+        "current_result": by_workers.get(current),
+        "recommended_slots": evaluation["recommended_slots"],
+        "results": evaluation["results"],
+    }
+
+
+def propose(values, rows, praxis_queue_path=None):
+    """New limits: container memory tuning plus Chora queueing-twin (praxis_queue.py) slot check."""
     changes, reasons = {}, []
     for kind in ("OIKOS_RESIDENT", "OIKOS_LIGHT", "OIKOS_HEAVY"):
         for unit in values[kind].split():
@@ -120,6 +190,26 @@ def propose(values, rows):
             if wanted != now:
                 changes[key] = str(wanted)
                 reasons.append(f"{key} {now} -> {wanted}: {why}")
+
+    # Simulate candidate concurrency limits in Chora's queueing twin (praxis_queue.py).
+    candidate_values = {**values, **changes}
+    sim = simulate_concurrency(candidate_values, rows, praxis_queue_path=praxis_queue_path)
+    current_slots = int(values["OIKOS_HEAVY_SLOTS"])
+    cur_res = sim["current_result"]
+    recommended = sim["recommended_slots"]
+    if cur_res and not cur_res.get("approved") and recommended and recommended < current_slots:
+        changes["OIKOS_HEAVY_SLOTS"] = str(recommended)
+        where = (cur_res.get("finding") or {}).get("where", "twin limit exceeded")
+        reasons.append(f"OIKOS_HEAVY_SLOTS {current_slots} -> {recommended}: Chora twin ({sim['engine']}) refused {current_slots} ({where})")
+    elif recommended and recommended > current_slots:
+        # Propose scaling slots up only if observed pressure/samples warrant it AND the profile budget holds.
+        heavy_rows = [r for r in rows if r.get("profile") == values["OIKOS_PROFILE"] and r.get("service", "").replace("-", "_").upper() in values["OIKOS_HEAVY"].split()]
+        high_pressure = any(float(r.get("io_some_avg60", 0) or 0) > 10.0 or float(r.get("memory_some_avg60", 0) or 0) > 10.0 for r in heavy_rows)
+        if len(heavy_rows) >= ENOUGH and high_pressure:
+            trial = {**candidate_values, "OIKOS_HEAVY_SLOTS": str(recommended)}
+            if not budget(trial)["problems"]:
+                changes["OIKOS_HEAVY_SLOTS"] = str(recommended)
+                reasons.append(f"OIKOS_HEAVY_SLOTS {current_slots} -> {recommended}: Chora twin ({sim['engine']}) approved higher concurrency")
     return changes, reasons
 
 
@@ -137,8 +227,10 @@ def tune(args):
     file = compose.paths()[0] / "scratch" / "telemetry" / "samples.csv"
     if not file.exists():
         raise Refused("no samples yet: `oikosctl telemetry`, or its timer")
+    raw_pq = getattr(args, "praxis_queue", None)
+    praxis_queue_path = raw_pq if isinstance(raw_pq, (str, pathlib.Path)) else None
     with file.open(newline="") as handle:
-        changes, reasons = propose(load(name), list(csv.DictReader(handle)))
+        changes, reasons = propose(load(name), list(csv.DictReader(handle)), praxis_queue_path=praxis_queue_path)
     if not changes:
         print("nothing to change")
         return 0
@@ -149,8 +241,8 @@ def tune(args):
     digest = hashlib.sha256(text.encode()).hexdigest()
     out = compose.paths()[0] / "scratch" / "telemetry" / f"tune-{digest[:12]}.diff"
     out.write_text(text)
-    print("\n".join(reasons) + f"\n\n{text}\nnothing changed yet. Approve in Modulo: requestId {REQUEST}, evidenceDigest {digest}\n"
-          f"then: oikosctl capacity-tune --apply {out} --approval DECISION.json")
+    print("\n".join(reasons) + f"\n\n{text}\nnothing changed yet. Approve in Modulo ({signed.SIGNOFF}): external_id {REQUEST}, artifact_sha256 {digest}\n"
+          f"then: oikosctl capacity-tune --apply {out} --approval SIGNOFF.json")
     return 0
 
 
@@ -171,7 +263,8 @@ def apply(args):
         raise Refused("the change is not to one profile")
     file = ROOT / touched.pop()
     before = file.read_text()
-    subprocess.run(["patch", "--batch", "--silent", "--fuzz=0", "--reject-file=-", "--no-backup-if-mismatch", str(file)], input=data, check=True)
+    patch_env = {**os.environ, "TMPDIR": os.environ.get("TMPDIR") or tempfile.gettempdir()}
+    subprocess.run(["patch", "--batch", "--silent", "--fuzz=0", "--reject-file=-", "--no-backup-if-mismatch", str(file)], input=data, env=patch_env, check=True)
     problems = lint()
     if problems:
         file.write_text(before)
@@ -189,4 +282,5 @@ def register(commands):
     parser = commands.add_parser("capacity-tune", help="propose new limits; apply them only with Modulo's approval")
     parser.add_argument("--apply", metavar="DIFF")
     parser.add_argument("--approval", metavar="DECISION")
+    parser.add_argument("--praxis-queue", metavar="PATH", help="optional path to Chora's praxis_queue.py twin script")
     parser.set_defaults(run=tune)

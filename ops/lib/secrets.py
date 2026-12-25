@@ -282,7 +282,7 @@ def init(args):
     if offline.exists() and any(offline.iterdir()):
         raise Refused(f"{offline} is not empty")
     password = os.environ.get("SIGN_IN_PASSWORD") or getpass.getpass(f"Password for {args.user} (12 characters or more): ")
-    folders = "vault/postgres:999 vault/noesis:10001 vault/metron:1000 vault/packs:1000 vault/modulo/blobs:1001 vault/praxis:10002 vault/chora:10001 " \
+    folders = "vault/postgres:999 vault/postgres-wal:999 vault/noesis:10001 vault/metron:1000 vault/packs:1000 vault/modulo/blobs:1001 vault/praxis:10002 vault/chora:10001 " \
               "vault/morphe:1000 vault/pki/caddy:0 vault/receipts:0 scratch/metron_spill:1000 scratch/praxis_sandboxes:1000 scratch/basanos_journals:1000 " \
               "scratch/laplace:1000 scratch/fetch:65534 scratch/telemetry:0"
     owner = f"{os.getuid()}:{os.getgid()}"
