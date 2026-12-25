@@ -95,8 +95,8 @@ MAY_CONNECT = {
 # Who may reach Modulo's web port: only through the gateway, where OPA decides; the release gate
 # calls the canary directly and Modulo checks its token like any other.
 MODULO_WEB = {"modulo", "envoy-gateway-system", "release-gates"}
-# Who may use Noesis without TLS (port 8000): the daily brief, metrics, and the tailnet proxy.
-NOESIS_PLAIN = {"noesis", "modulo", "observability", "tailscale"}
+# Who may use Noesis without TLS (port 8000): metrics and the tailnet proxy (OIKOS-204 closed Modulo's exception).
+NOESIS_PLAIN = {"noesis", "observability", "tailscale"}
 # Applications that may open connections to the internet, and to which ports.
 INTERNET = {"modulo": {80, 443}, "noesis": {80, 443}, "metron": {80, 443}}
 TECHNE_INTERNET = "generativelanguage.googleapis.com"
@@ -131,6 +131,7 @@ def network_statements(f, open_):
         ("the gateway reaches Modulo", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"modulo"}), f.port == 8080)),
         ("the gateway reaches the public garden", z3.And(open_, pod(source, {"envoy-gateway-system"}), pod(destination, {"garden"}), f.port == 8080)),
         ("Modulo reads the alerts", z3.And(open_, pod(source, {"modulo"}), pod(destination, {"observability"}), f.port == 9093)),
+        ("Modulo reaches Noesis over mTLS", z3.And(open_, pod(source, {"modulo"}), pod(destination, {"noesis"}), f.port == 8443)),
         ("Techne reaches Praxis", z3.And(open_, pod(source, {"techne"}), pod(destination, {"praxis"}))),
         ("Techne reaches Metron over MCP", z3.And(open_, pod(source, {"techne"}), pod(destination, {"metron"}), f.port == 8150)),
         *[(f"{who} reaches Logos", z3.And(open_, pod(source, {who}), pod(destination, {"logos"}), f.port == 8300)) for who in ("praxis", "techne", "modulo")],

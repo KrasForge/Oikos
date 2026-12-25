@@ -199,6 +199,14 @@ services:
       MODULO_INTEGRATIONS_IPFS_ENABLED: "false"
       MODULO_UPLOAD_DIR: /uploads
       MODULO_MAX_WARM_PLUGINS: ${MODULO_MAX_WARM_PLUGINS:?}
+      # Modulo SafeHttpFetcher reaches only allowlisted external HTTPS hosts via Envoy egress-proxy;
+      # oikos_egress_fetch is internal:true, so Modulo still has zero raw direct internet egress.
+      HTTP_PROXY: http://egress-proxy:3128
+      HTTPS_PROXY: http://egress-proxy:3128
+      http_proxy: http://egress-proxy:3128
+      https_proxy: http://egress-proxy:3128
+      NO_PROXY: localhost,127.0.0.1,.svc,.oikos,postgres,authelia,caddy,backend
+      no_proxy: localhost,127.0.0.1,.svc,.oikos,postgres,authelia,caddy,backend
       OTEL_SDK_DISABLED: "true"
       JAVA_OPTS: -XX:+UseContainerSupport -Xms128m -Xmx${MODULO_JVM_XMX:?} ${MODULO_JVM_GC:?} -Djava.security.egd=file:/dev/./urandom
     env_file: [{path: "${OIKOS_RUN}/secrets/modulo.env", format: raw}]
@@ -221,6 +229,7 @@ services:
     networks:
       oikos_ingress: {aliases: [backend]} # nginx in the frontend's image does not start without this name
       oikos_mesh: {}
+      oikos_egress_fetch: {}
 
   modulo-frontend:
     <<: *control-plane

@@ -17,4 +17,5 @@ columns = [
   { name = "memory_full_avg60", type = "number", unit = "%" },
   { name = "io_some_avg60", type = "number", unit = "%" },
   { name = "io_full_avg60", type = "number", unit = "%" },
+  { name = "cpu_temp_c", type = "number", unit = "C" },
 ]

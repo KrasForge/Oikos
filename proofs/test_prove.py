@@ -124,6 +124,28 @@ class Sabotage(unittest.TestCase):
         # Opening it for Praxis or Techne would not do: their own egress rules still refuse 8000.
         self.broken("policies/cilium/noesis/policy.yaml", "pod.namespace: tailscale", "pod.namespace: garage", "Noesis without TLS")
 
+    def test_modulo_noesis_plain_http_refused(self):
+        self.assertNotIn("modulo", prove.NOESIS_PLAIN)
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            for part in ("apps/modulo", "policies/opa", "policies/cilium"):
+                shutil.copytree(ROOT / part, root / part)
+            noesis_pol = root / "policies/cilium/noesis/policy.yaml"
+            modulo_pol = root / "policies/cilium/modulo/policy.yaml"
+            noesis_pol.write_text(noesis_pol.read_text().replace(
+                "        k8s:io.kubernetes.pod.namespace: observability\n",
+                "        k8s:io.kubernetes.pod.namespace: modulo\n    - matchLabels:\n        k8s:io.kubernetes.pod.namespace: observability\n",
+                1,
+            ))
+            modulo_pol.write_text(modulo_pol.read_text().replace(
+                "      - port: '8443'\n        protocol: TCP\n",
+                "      - port: '8000'\n        protocol: TCP\n      - port: '8443'\n        protocol: TCP\n",
+                2,
+            ))
+            results, _ = prove.prove(root)
+            failed = [name for name, holds, _ in results if not holds]
+            self.assertTrue(any("Noesis without TLS" in name for name in failed), f"expected 'Noesis without TLS' among {failed}")
+
     def test_metron_closed_to_techne(self):
         self.broken("policies/cilium/metron/policy.yaml", "port: '8150'", "port: '8151'", "Techne reaches Metron over MCP")
 

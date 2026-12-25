@@ -1,10 +1,14 @@
-# Daily copy of the backup buckets to an S3 provider outside this machine. OFF until the owner
-# has a target:
-#   1. Create a bucket there with versioning on and old versions kept for 30 days. The copy
-#      follows deletions, so versioning is what survives a wiped or encrypted source.
-#   2. Create a key that reaches only that bucket and may not delete versions. Store endpoint, region,
-#      bucket, access_key and secret_key in OpenBao under infra/oikos/offsite.
+# Daily append-only copy of the backup buckets to an S3 provider outside this machine (Thesauros / OIKOS-206).
+# OFF until the owner has a target:
+#   1. Create a bucket there with S3 Versioning + Object Lock enabled (COMPLIANCE or GOVERNANCE mode,
+#      minimum 30-day retention) and lifecycle expiration of old noncurrent versions.
+#   2. Attach the least-privilege append-only IAM policy (ConfigMap `offsite-iam-policy` below) that
+#      allows PutObject/GetObject/ListBucket and explicitly DENIES s3:DeleteObject, s3:DeleteObjectVersion,
+#      s3:PutObjectRetention, and s3:BypassGovernanceRetention. Store endpoint, region, bucket,
+#      access_key and secret_key in OpenBao under infra/oikos/offsite.
 #   3. Add `- offsite` to ../kustomization.yaml.
+# Because the job uses append-only `rclone copy` (never `rclone sync`), a compromised or wiped source
+# cannot delete or overwrite locked off-site backup history.
 # rclone encrypts names and contents before they leave (crypt), so the provider sees neither. Keep
 # infra/oikos/offsite-encryption offline: after losing this machine it is the only way back in.
 # To restore, run the same container with `rclone copy offsite:cnpg-wal cnpg:cnpg-wal`.
@@ -89,6 +93,10 @@ kind: CronJob
 metadata:
   name: offsite-copy
   namespace: garage
+  annotations:
+    oikos.io/offsite-mode: append-only
+    oikos.io/object-lock-required: 'true'
+    oikos.io/object-lock-min-retention-days: '30'
 spec:
   schedule: 40 4 * * *
   concurrencyPolicy: Forbid
@@ -121,7 +129,8 @@ spec:
               for bucket in cnpg:cnpg-wal volsync:volsync-restic; do
                 # An empty source means Garage was lost, not that the copy should be emptied too.
                 [ "$(rclone lsf "$bucket" | wc -l)" -gt 0 ] || { echo "$bucket is empty" >&2; exit 1; }
-                rclone sync "$bucket" "offsite:${bucket#*:}" --use-server-modtime --update --stats-one-line -v
+                # Append-only copy (compatible with S3 Versioning + Object Lock where DeleteObjectVersion is denied).
+                rclone copy "$bucket" "offsite:${bucket#*:}" --use-server-modtime --update --stats-one-line -v
               done
               wget -qO- --post-data "oikos_offsite_copy_timestamp_seconds $(date +%s)" \
                 http://victoria-metrics-victoria-metrics-single-server.observability:8428/api/v1/import/prometheus
@@ -161,6 +170,64 @@ spec:
           volumes:
           - name: tmp
             emptyDir: {}
+
+---
+# Reference least-privilege append-only IAM policy and Object Lock compliance profile for the off-site bucket.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: offsite-iam-policy
+  namespace: garage
+data:
+  object-lock.json: |
+    {
+      "ObjectLockEnabled": "Enabled",
+      "Rule": {
+        "DefaultRetention": {
+          "Mode": "COMPLIANCE",
+          "Days": 30
+        }
+      }
+    }
+  iam-policy.json: |
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AppendOnlyBackupWriteAndRead",
+          "Effect": "Allow",
+          "Action": [
+            "s3:GetBucketLocation",
+            "s3:ListBucket",
+            "s3:ListBucketVersions",
+            "s3:GetObject",
+            "s3:GetObjectVersion",
+            "s3:PutObject"
+          ],
+          "Resource": [
+            "arn:aws:s3:::OIKOS_OFFSITE_BUCKET",
+            "arn:aws:s3:::OIKOS_OFFSITE_BUCKET/*"
+          ]
+        },
+        {
+          "Sid": "DenyAllDeletionAndRetentionBypass",
+          "Effect": "Deny",
+          "Action": [
+            "s3:DeleteObject",
+            "s3:DeleteObjectVersion",
+            "s3:PutObjectRetention",
+            "s3:PutObjectLegalHold",
+            "s3:BypassGovernanceRetention",
+            "s3:PutBucketLifecycle",
+            "s3:DeleteBucket"
+          ],
+          "Resource": [
+            "arn:aws:s3:::OIKOS_OFFSITE_BUCKET",
+            "arn:aws:s3:::OIKOS_OFFSITE_BUCKET/*"
+          ]
+        }
+      ]
+    }
 
 ---
 apiVersion: v1

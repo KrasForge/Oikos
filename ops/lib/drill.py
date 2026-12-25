@@ -3,6 +3,7 @@ import datetime
 import hashlib
 import json
 import os
+import pathlib
 import shutil
 import ssl
 import subprocess
@@ -29,15 +30,69 @@ def shell(script, *arguments, image="ALPINE_IMAGE", **options):
     return docker("run", "--rm", "--network", "none", *arguments, "--entrypoint", "sh", compose.images()[image], "-ec", script, **options)
 
 
-def restic(*arguments, mounts=(), **options):
-    repository = os.environ.get("OIKOS_BACKUP_REPOSITORY")
+OFFSITE_REQUIRED_DENY_ACTIONS = frozenset({
+    "s3:DeleteObject",
+    "s3:DeleteObjectVersion",
+    "s3:BypassGovernanceRetention",
+})
+
+
+def assert_append_only_iam_policy(policy):
+    """Validate that an off-site S3 IAM policy is strictly append-only (denies DeleteObjectVersion)."""
+    if not isinstance(policy, dict) or not isinstance(policy.get("Statement"), list):
+        raise Refused("off-site IAM policy must be a JSON object with a Statement list")
+    denied = set()
+    for stmt in policy["Statement"]:
+        effect = stmt.get("Effect")
+        actions = stmt.get("Action", [])
+        if isinstance(actions, str):
+            actions = [actions]
+        if effect == "Allow":
+            for act in actions:
+                if act in ("*", "s3:*") or act in OFFSITE_REQUIRED_DENY_ACTIONS:
+                    raise Refused(f"off-site IAM policy must not allow destructive action: {act}")
+        elif effect == "Deny":
+            denied.update(actions)
+    missing = sorted(OFFSITE_REQUIRED_DENY_ACTIONS - denied)
+    if missing:
+        raise Refused(f"off-site IAM policy missing explicit Deny for: {', '.join(missing)}")
+    return True
+
+
+def _restic_target(offsite=False):
+    if offsite:
+        repository = os.environ.get("OIKOS_OFFSITE_REPO", "").strip()
+        if not repository:
+            raise Refused("set OIKOS_OFFSITE_REPO: off-site restic repository (e.g. s3:https://... or /path)")
+        pw_env = os.environ.get("OIKOS_OFFSITE_PASSWORD_FILE", "").strip()
+        if pw_env:
+            password = pathlib.Path(pw_env)
+            if not password.is_file():
+                raise Refused(f"OIKOS_OFFSITE_PASSWORD_FILE does not exist: {password}")
+        else:
+            password = compose.paths()[1] / "secrets" / "restic-password"
+        return repository, password
+    repository = os.environ.get("OIKOS_BACKUP_REPOSITORY", "").strip()
     if not repository:
         raise Refused("set OIKOS_BACKUP_REPOSITORY: a directory on another disk, or what restic takes, for example s3:https://...")
+    return repository, compose.paths()[1] / "secrets" / "restic-password"
+
+
+def restic(*arguments, mounts=(), offsite=False, **options):
+    repository, password = _restic_target(offsite=offsite)
     local = repository.startswith("/")
     where = ["--network", "none", "-v", f"{repository}:/repository"] if local else []
-    keys = [part for name in os.environ if name.startswith(("AWS_", "B2_", "AZURE_", "RESTIC_REST_")) for part in ("-e", name)]
-    password = compose.paths()[1] / "secrets" / "restic-password"
-    return docker("run", "--rm", *where, *keys, "-e", f"RESTIC_REPOSITORY={'/repository' if local else repository}", "-e", "RESTIC_PASSWORD_FILE=/password",
+    env_flags = []
+    for name in os.environ:
+        if name.startswith(("AWS_", "B2_", "AZURE_", "RESTIC_REST_")):
+            env_flags.extend(("-e", name))
+    if offsite:
+        # Allow distinct OIKOS_OFFSITE_AWS_* credentials to override AWS_* for the off-site target.
+        for name, value in os.environ.items():
+            if name.startswith("OIKOS_OFFSITE_AWS_"):
+                mapped = name[len("OIKOS_OFFSITE_"):]
+                env_flags.extend(("-e", f"{mapped}={value}"))
+    return docker("run", "--rm", *where, *env_flags, "-e", f"RESTIC_REPOSITORY={'/repository' if local else repository}", "-e", "RESTIC_PASSWORD_FILE=/password",
                   "-v", f"{password}:/password:ro", *mounts, compose.images()["RESTIC_IMAGE"], "--no-cache", *arguments, **options)
 
 
@@ -127,13 +182,29 @@ def _archive_postgres_wal(name, root, stage):
               "-v", f"{wal_dir}:/wal:ro", "-v", f"{stage}:/stage")
 
 
+def replicate_offsite(stage):
+    """Append-only restic replication to OIKOS_OFFSITE_REPO (never prunes/deletes; Object Lock safe)."""
+    if restic("cat", "config", offsite=True, check=False, capture_output=True).returncode:
+        restic("init", offsite=True, stdout=subprocess.DEVNULL)
+    restic("backup", "--quiet", "--tag", "oikos", "--tag", "offsite", "--host", "oikos", "/stage",
+           mounts=("-v", f"{stage}:/stage:ro"), offsite=True)
+    snaps = json.loads(restic("snapshots", "--tag", "oikos", "--latest", "1", "--json", offsite=True, capture_output=True, text=True).stdout)
+    if not snaps:
+        raise Refused("off-site replication completed without creating a snapshot")
+    return snaps[-1]["id"]
+
+
 def backup(args):
     name = choose(args)
     root, _ = compose.paths()
     stage = root / "scratch" / "backup"
     mounts = ("-v", f"{root}/vault:/vault:ro", "-v", f"{stage}:/stage")
     pg_wal = getattr(args, "pg_wal", False) or os.environ.get("OIKOS_BACKUP_PG_WAL", "").lower() == "true"
+    offsite = getattr(args, "offsite", False) or os.environ.get("OIKOS_BACKUP_OFFSITE", "").lower() == "true"
     snapshot_mode = getattr(args, "snapshot_mode", None) or os.environ.get("OIKOS_BACKUP_SNAPSHOT_MODE", "auto")
+    if offsite:
+        # Fail fast before staging if off-site repository/password configuration is missing.
+        _restic_target(offsite=True)
     shell("rm -rf /stage/* && mkdir -p /stage/vault/dumps", *mounts)
     for database in DATABASES:
         dump = compose.call(name, "exec", "-T", "postgres", "pg_dump", "-U", "modulo", "-Fc", database, stdout=subprocess.PIPE).stdout
@@ -147,10 +218,15 @@ def backup(args):
         restic("init", stdout=subprocess.DEVNULL)
     restic("backup", "--quiet", "--tag", "oikos", "--host", "oikos", "/stage", mounts=("-v", f"{stage}:/stage:ro"))
     restic("forget", "--quiet", "--tag", "oikos", "--host", "oikos", "--keep-daily", "14", "--keep-weekly", "8", "--keep-monthly", "12", "--prune")
+    offsite_snapshot = replicate_offsite(stage) if offsite else None
     shell("rm -rf /stage/*", *mounts)
     snapshot = json.loads(restic("snapshots", "--tag", "oikos", "--latest", "1", "--json", capture_output=True, text=True).stdout)[-1]["id"]
-    write(root / "vault/receipts/backup.json", {"snapshot": snapshot, "taken": now(), "state": "UNVERIFIED", "snapshot_mode": used_mode, "pg_wal": pg_wal})
-    print(f"snapshot {snapshot[:8]}: UNVERIFIED until `oikosctl dr-drill` (mode={used_mode}, pg_wal={pg_wal})")
+    record = {"snapshot": snapshot, "taken": now(), "state": "UNVERIFIED", "snapshot_mode": used_mode, "pg_wal": pg_wal, "offsite": offsite}
+    if offsite_snapshot:
+        record["offsite_snapshot"] = offsite_snapshot
+    write(root / "vault/receipts/backup.json", record)
+    extra = f", offsite={offsite_snapshot[:8]}" if offsite_snapshot else ""
+    print(f"snapshot {snapshot[:8]}: UNVERIFIED until `oikosctl dr-drill` (mode={used_mode}, pg_wal={pg_wal}{extra})")
 
 
 def write(file, content):
@@ -327,19 +403,21 @@ def alert(receipt, envelope=None):
 
 def run(args):
     name = choose(args)
+    offsite = bool(getattr(args, "offsite", False))
+    source = "offsite" if offsite else "primary"
     root, live = compose.paths()
     tag = uuid.uuid4().hex[:8]
     work = root / "scratch" / f"dr_verify_{tag}"
     checks, state = {}, {}
-    snapshot = json.loads(restic("snapshots", "--tag", "oikos", "--latest", "1", "--json", capture_output=True, text=True).stdout)
+    snapshot = json.loads(restic("snapshots", "--tag", "oikos", "--latest", "1", "--json", offsite=offsite, capture_output=True, text=True).stdout)
     if not snapshot:
-        raise Refused("there is no backup")
+        raise Refused("there is no off-site backup" if offsite else "there is no backup")
     snapshot, started, clock = snapshot[-1]["id"], now(), time.monotonic()
 
     def keys():
         state["content"] = check_secrets(work, tag)
 
-    steps = (("restore", lambda: restic("restore", snapshot, "--quiet", "--target", "/restore", mounts=("-v", f"{work}:/restore"))),
+    steps = (("restore", lambda: restic("restore", snapshot, "--quiet", "--target", "/restore", mounts=("-v", f"{work}:/restore"), offsite=offsite)),
              ("files", lambda: check_files(work)), ("postgres", lambda: check_postgres(work, tag)), ("embedded", lambda: check_embedded(work)),
              ("secrets", keys), ("break_glass", lambda: check_break_glass(state["content"], tag)))
     try:
@@ -359,15 +437,15 @@ def run(args):
         docker("network", "rm", f"oikos-dr-{tag}", check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shell(f"rm -rf /scratch/{work.name}", "-v", f"{root}/scratch:/scratch")
     receipt = {"schema": "receipt.v1.json", "envelope_type": "ReceiptEnvelope", "format": "oikos.dr-receipt.v1",
-               "subject": "oikos.dr-drill", "profile": name, "snapshot": snapshot, "started": started, "finished": now(),
+               "subject": "oikos.dr-drill", "source": source, "profile": name, "snapshot": snapshot, "started": started, "finished": now(),
                "rto_seconds": rto, "verified": len(checks) == len(steps) and set(checks.values()) == {"ok"}, "checks": checks}
     envelope = signed.sign_receipt_envelope(receipt, live / "secrets" / "receipts" / "key.pem")
     file = root / "vault" / "receipts" / f"dr-{started.replace(':', '')}-{tag}.json"
     write(file, envelope)
-    write(root / "vault/receipts/backup.json", {"snapshot": snapshot, "drilled": receipt["finished"], "state": "VERIFIED" if receipt["verified"] else "FAILED"})
+    write(root / "vault/receipts/backup.json", {"snapshot": snapshot, "source": source, "drilled": receipt["finished"], "state": "VERIFIED" if receipt["verified"] else "FAILED"})
     posted = post_receipt_to_modulo(envelope, receipt)
     suffix = " (posted to Modulo)" if posted else ""
-    print(f"{'verified' if receipt['verified'] else 'FAILED'}: snapshot {snapshot[:8]} in {rto} s; receipt {file}{suffix}")
+    print(f"{'verified' if receipt['verified'] else 'FAILED'} ({source}): snapshot {snapshot[:8]} in {rto} s; receipt {file}{suffix}")
     if not receipt["verified"]:
         alert(receipt, envelope)
         return 1
@@ -377,7 +455,10 @@ def run(args):
 def register(commands):
     b = commands.add_parser("backup", help="dump, copy and send the vault to the restic repository")
     b.add_argument("--pg-wal", action="store_true", help="include PostgreSQL WAL switch, pg_basebackup and archived WAL segments")
+    b.add_argument("--offsite", action="store_true", help="also replicate append-only snapshot to OIKOS_OFFSITE_REPO")
     b.add_argument("--snapshot-mode", choices=("auto", "reflink", "zfs", "btrfs"), default=None,
                    help="vault snapshot method (default: auto-detect ZFS/Btrfs, else pause + reflink)")
     b.set_defaults(run=backup)
-    commands.add_parser("dr-drill", help="restore the newest backup beside the live system and check it").set_defaults(run=run)
+    d = commands.add_parser("dr-drill", help="restore the newest backup beside the live system and check it")
+    d.add_argument("--offsite", action="store_true", help="restore directly from OIKOS_OFFSITE_REPO instead of primary repository")
+    d.set_defaults(run=run)

@@ -96,6 +96,34 @@ spec:
     name: oikos-internal
 
 ---
+# Modulo's client certificate for Noesis (mutual TLS on :8443, OIKOS-204 / NOESIS-3009).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: modulo-noesis-client
+  namespace: modulo
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  secretName: modulo-noesis-client
+  commonName: modulo
+  dnsNames:
+  - modulo-backend.modulo.svc
+  duration: 720h
+  renewBefore: 360h
+  usages:
+  - client auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    encoding: PKCS8
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: oikos-internal
+
+---
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -290,9 +318,19 @@ spec:
         - name: MODULO_SECURITY_RATE_LIMIT_BURST_CAPACITY
           value: '900'
         - name: NOESIS_BRIEF_URL
-          value: http://noesis.noesis.svc:8000
+          value: https://noesis.noesis.svc:8443
         - name: NOESIS_RESEARCH_URL
-          value: http://noesis.noesis.svc:8000
+          value: https://noesis.noesis.svc:8443
+        - name: NOESIS_CA_FILE
+          value: /etc/modulo/internal-ca/oikos-internal-ca.pem
+        - name: NOESIS_CERT_FILE
+          value: /etc/modulo/noesis-client/tls.crt
+        - name: NOESIS_KEY_FILE
+          value: /etc/modulo/noesis-client/tls.key
+        - name: NOESIS_CLIENT_CERT_FILE
+          value: /etc/modulo/noesis-client/tls.crt
+        - name: NOESIS_CLIENT_KEY_FILE
+          value: /etc/modulo/noesis-client/tls.key
         # Modulo refuses to start with a plain http address here; the token is PRAXIS_MODULO_TOKEN.
         - name: MODULO_PRAXIS_ENABLED
           value: 'true'
@@ -357,6 +395,9 @@ spec:
         - name: praxis-client
           mountPath: /etc/modulo/praxis-client
           readOnly: true
+        - name: noesis-client
+          mountPath: /etc/modulo/noesis-client
+          readOnly: true
         - name: internal-ca
           mountPath: /etc/modulo/internal-ca
           readOnly: true
@@ -366,6 +407,9 @@ spec:
       - name: praxis-client
         secret:
           secretName: modulo-praxis-client
+      - name: noesis-client
+        secret:
+          secretName: modulo-noesis-client
       - name: internal-ca
         configMap:
           name: oikos-internal-ca

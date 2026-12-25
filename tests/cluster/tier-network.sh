@@ -50,6 +50,15 @@ expect "an address instead of a name" "403 000" "$(fetcher https://1.1.1.1/)"
 expect "a listed name on another port" "403 000" "$(fetcher -p http://pypi.org:80/)"
 expect "without CONNECT" "000 403" "$(fetcher http://pypi.org/)"
 expect "a fetch cannot reach the model provider" "403 000" "$(fetcher https://generativelanguage.googleapis.com/)"
+# Modulo SafeHttpFetcher uses the same internal oikos_egress_fetch proxy for allowlisted HTTPS sources;
+# direct IP/DNS exfiltration from oikos_egress_fetch was already proven closed above.
+expect "modulo-backend is wired to egress-proxy on oikos_egress_fetch" "http://egress-proxy:3128 true" \
+  "$(oikosctl compose config --format json --no-env-resolution | jq -r '.services["modulo-backend"] | "\(.environment.HTTPS_PROXY) \(.networks | has("oikos_egress_fetch"))"')"
+modulo_fetch() { docker run --rm --network "$(network oikos_egress_fetch)" -e HTTP_PROXY=http://egress-proxy:3128 -e HTTPS_PROXY=http://egress-proxy:3128 -e NO_PROXY=localhost,127.0.0.1,.svc,.oikos --entrypoint curl "$(tier_image STEP_CA)" -s -o /dev/null -w '%{http_connect}' --max-time 15 --retry 3 --retry-connrefused "$@" || true; }
+expect "Modulo reaches allowlisted HTTPS domain via egress-proxy (pypi.org)" 200 "$(modulo_fetch https://pypi.org/simple/pip/)"
+expect "Modulo reaches allowlisted CTI domain via egress-proxy (urlscan.io)" 200 "$(modulo_fetch https://urlscan.io/)"
+expect "Modulo cannot reach unlisted domain via egress-proxy" 403 "$(modulo_fetch https://example.com/)"
+expect "Modulo cannot reach direct IP via egress-proxy" 403 "$(modulo_fetch https://1.1.1.1/)"
 techne() { docker run --rm --network "$(network oikos_egress_models)" --entrypoint curl "$(tier_image STEP_CA)" -s -o /dev/null -w '%{http_connect}' --max-time 15 --retry 3 --retry-connrefused -x http://model-proxy:3128 "$@" || true; }
 expect "Techne reaches the model provider" 200 "$(techne https://generativelanguage.googleapis.com/)"
 expect "Techne cannot reach a name of a fetch" 403 "$(techne https://pypi.org/simple/pip/)"

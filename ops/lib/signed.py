@@ -6,6 +6,7 @@ import pathlib
 import subprocess
 import tempfile
 
+from . import sphragis
 from .profile import Refused
 
 SIGNOFF = "modulo.signoff-v1"
@@ -55,27 +56,61 @@ def sign_signoff(fields, key):
     return envelope
 
 
-def opened(envelope, public_key):
-    """The statement, if this very key signed it."""
+def _is_key_ring(public_key):
+    if isinstance(public_key, dict):
+        return True
+    path = pathlib.Path(public_key)
+    if path.suffix.lower() == ".json":
+        return True
     try:
-        statement, signature = envelope["statement"], base64.b64decode(envelope["signature"], validate=True)
-        fits = envelope["algorithm"] == "Ed25519" and envelope["formatVersion"] == 1 and envelope["keyId"] == key_id(public_key)
-    except (KeyError, TypeError, ValueError):
-        raise Refused("not a signed envelope") from None
-    if not fits:
-        raise Refused("signed with another key")
+        return path.read_text(errors="replace").lstrip().startswith("{")
+    except OSError:
+        return False
+
+
+def _verify_raw_signature(statement, signature, public_key_path):
     with tempfile.TemporaryDirectory() as work:
         text, sig = pathlib.Path(work, "statement"), pathlib.Path(work, "signature")
         text.write_text(statement)
         sig.write_bytes(signature)
-        if openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", str(public_key), "-in", str(text), "-sigfile", str(sig)).returncode:
+        if openssl("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", str(public_key_path), "-in", str(text), "-sigfile", str(sig)).returncode:
             raise Refused("the signature is not valid")
+
+
+def opened(envelope, public_key, *, signed_at=None, now=None):
+    """The statement, if a trusted key (single PEM public key or trusted_keys.json ring) signed it."""
+    try:
+        statement, signature = envelope["statement"], base64.b64decode(envelope["signature"], validate=True)
+        if envelope["algorithm"] != "Ed25519" or envelope["formatVersion"] != 1 or not isinstance(envelope["keyId"], str):
+            raise Refused("not a signed envelope")
+        kid = envelope["keyId"]
+    except (KeyError, TypeError, ValueError):
+        raise Refused("not a signed envelope") from None
+
+    if _is_key_ring(public_key):
+        ring = sphragis.load_trusted_keys(public_key)
+        entry = ring.get(kid)
+        if entry is None:
+            raise Refused("signed with another key")
+        if entry["status"] == "revoked":
+            raise Refused(f"signing key {kid[:12]} is revoked")
+        with tempfile.TemporaryDirectory() as work:
+            pub = pathlib.Path(work, "key.pub")
+            pub.write_text(entry["public_key_pem"])
+            _verify_raw_signature(statement, signature, pub)
+        effective_ts = signed_at if signed_at is not None else sphragis.extract_statement_timestamp(statement)
+        sphragis.check_key_validity(entry, signed_at=effective_ts, now=now)
+        return statement
+
+    if kid != key_id(public_key):
+        raise Refused("signed with another key")
+    _verify_raw_signature(statement, signature, public_key)
     return statement
 
 
-def approval(envelope, public_key, request, evidence, allow_legacy=True):
+def approval(envelope, public_key, request, evidence, allow_legacy=True, *, now=None):
     """Verify a Modulo modulo.signoff-v1 receipt (with optional fallback to modulo.approval.decision.v1)."""
-    values = json.loads(opened(envelope, public_key))
+    values = json.loads(opened(envelope, public_key, now=now))
     if not isinstance(values, list) or not values:
         raise Refused("not a decision of Modulo")
 

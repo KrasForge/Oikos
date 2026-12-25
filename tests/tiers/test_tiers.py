@@ -90,8 +90,13 @@ class ComposeFiles(unittest.TestCase):
         networks = yaml.load((ROOT / "compose/docker-compose.base.yml").read_text(), Loader)["networks"]
         self.assertEqual({n for n, v in networks.items() if not v.get("internal")}, {"oikos_edge", "oikos_uplink"})
         for network, members in (("oikos_edge", {"caddy"}), ("oikos_uplink", {"egress-proxy", "model-proxy"}),
-                                 ("oikos_egress_fetch", {"egress-proxy", "fetch"}), ("oikos_egress_models", {"model-proxy", "techne"})):
+                                 ("oikos_egress_fetch", {"egress-proxy", "fetch", "modulo-backend"}), ("oikos_egress_models", {"model-proxy", "techne"})):
             self.assertEqual({n for n, s in self.base.items() if network in s.get("networks", ())}, members, network)
+        modulo_env = self.base["modulo-backend"]["environment"]
+        self.assertEqual(modulo_env["HTTP_PROXY"], "http://egress-proxy:3128")
+        self.assertEqual(modulo_env["HTTPS_PROXY"], "http://egress-proxy:3128")
+        self.assertIn(".svc", modulo_env["NO_PROXY"])
+        self.assertIn("localhost", modulo_env["NO_PROXY"])
         self.assertEqual({n for n, s in self.base.items() if s.get("ports")}, {"caddy"})
         self.assertEqual({n for n, s in self.base.items() if s.get("network_mode") == "none"}, {"jail", "laplace", "praxis-reload"})
 
@@ -176,7 +181,10 @@ class Allowlist(unittest.TestCase):
                 compose.egress_config(entry)
 
     def test_the_real_list(self):
-        compose.egress_config((ROOT / "security/egress_proxy/allowlist.txt").read_text())
+        config = compose.egress_config((ROOT / "security/egress_proxy/allowlist.txt").read_text())
+        domains = set(config["static_resources"]["listeners"][0]["filter_chains"][0]["filters"][0]["typed_config"]["route_config"]["virtual_hosts"][0]["domains"])
+        for host in ("crt.sh:443", "urlscan.io:443", "pypi.org:443"):
+            self.assertIn(host, domains)
 
     def test_a_fetch_and_techne_share_no_name(self):
         lists = []
