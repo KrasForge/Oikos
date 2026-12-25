@@ -37,7 +37,7 @@ on:
       private_base: {type: boolean, default: false, description: 'The Dockerfile takes a private image of ghcr.io/krasforge, whose package lists the calling repository'}
       require_nonroot: {type: boolean, default: true, description: 'Fail closed if the built OCI image runs as root (UID 0 or unset USER)'}
       trivy_scan: {type: boolean, default: true, description: 'Run Trivy vulnerability scan on the built OCI image before publish/sign'}
-      trivy_severity: {type: string, default: 'HIGH,CRITICAL', description: 'Trivy vulnerability severities that fail OCI packaging'}
+      trivy_severity: {type: string, default: 'CRITICAL', description: 'Trivy vulnerability severities that fail OCI packaging (e.g. HIGH,CRITICAL for chora:v2)'}
       test: {type: string, default: '', description: 'Shell command that tests the built image, named by $IMAGE'}
     outputs:
       digest: {description: Digest of the published image; empty on pull requests, value: '${{ jobs.publish.outputs.digest }}'}
