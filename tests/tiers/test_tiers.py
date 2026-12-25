@@ -681,5 +681,188 @@ class DrillReceiptsAndWal(unittest.TestCase):
             self.assertTrue(d_run.called and sh.called)
 
 
+class PraxisGraphsAndFourTierMatrix(unittest.TestCase):
+    base = yaml.load((ROOT / "compose/docker-compose.base.yml").read_text(), Loader)["services"]
+    nano = yaml.load((ROOT / "compose/docker-compose.nano.yml").read_text(), Loader)["services"]
+
+    CANONICAL_GRAPHS = (
+        "capture_triage.v2.json",
+        "dr_drill.v2.json",
+        "fab_release.v2.json",
+        "ledger_reconcile.v2.json",
+        "review_week.v2.json",
+        "rotate_trust.v2.json",
+        "sentinel.v2.json",
+    )
+
+    WORKFLOW_MATRIX = (
+        # Domain I (5)
+        ("/audit", ("AUDIT_CORE", "LAPLACE", "CHORA", "LOGOS"), False),
+        ("/bounty-scout", ("AUDIT_CORE", "CHORA"), False),
+        ("/autopsy", ("LAPLACE", "LOGOS"), False),
+        ("/patch-verify", ("AUDIT_CORE", "LAPLACE", "LOGOS", "CHORA"), False),
+        ("/hunt", ("AUDIT_CORE", "LAPLACE"), False),
+        # Domain II (5)
+        ("/implement", ("LOGOS",), False),
+        ("/verify-spec", ("LOGOS", "LAPLACE"), False),
+        ("/sim-system", ("CHORA",), False),
+        ("/stress-test", ("CHORA", "LOGOS", "LAPLACE"), False),
+        ("/doc-repo", (), True),
+        # Domain III (4)
+        ("/research", ("METRON_MCP",), True),
+        ("/onboard-pack", ("METRON",), False),
+        ("/backfill", ("METRON",), False),
+        ("/sentinel", (), True),
+        # Domain IV (3)
+        ("/co-design", ("MORPHE", "CHORA"), False),
+        ("/bom-source", ("MORPHE",), False),
+        ("/fab-release", ("MORPHE",), False),
+        # Domain V (3)
+        ("/dr-drill", ("METRON",), False),
+        ("/capacity-tune", ("METRON", "CHORA"), False),
+        ("/rotate-trust", ("LOGOS",), False),
+        # Domain VI (4)
+        ("/park", (), True),
+        ("/triage-capture", (), True),
+        ("/ledger-reconcile", (), True),
+        ("/review-week", (), True),
+    )
+
+    def _sample_secrets(self):
+        return {
+            "tokens": {name: f"tok_{name.lower()}_" + "a" * 32 for name in secrets.TOKENS},
+            "keys": {name: "ab" * 32 for name in secrets.KEYS},
+            "noesis_keys": {"praxis": "nn_" + "1" * 32, "modulo": "nn_" + "2" * 32},
+            "external": {"GEMINI_API_KEY": "test-key"},
+            "receipt_key": "dummy-pem",
+            "sign_in": {k: "val" for k in secrets.SIGN_IN},
+            "users": "users: {}\n",
+            "step_ca": {"config/ca.json": "{}"},
+            "break_glass": {"ca.crt": "ca", "drill.crt": "crt", "drill.key": "key"},
+            "files": {},
+        }
+
+    def test_canonical_praxis_v2_graphs_and_compose_mount(self):
+        graphs_dir = ROOT / "apps/praxis/graphs"
+        self.assertTrue(graphs_dir.is_dir())
+        for name in self.CANONICAL_GRAPHS:
+            path = graphs_dir / name
+            self.assertTrue(path.is_file(), name)
+            doc = json.loads(path.read_text())
+            self.assertEqual(doc["schema"], "praxis.process-graph", name)
+            self.assertEqual(doc["schema_version"], 2, name)
+            self.assertTrue(doc["nodes"], name)
+            for node in doc["nodes"]:
+                self.assertIn("node_id", node, name)
+                self.assertIn("spec", node, name)
+                self.assertIn("authority", node, name)
+        self.assertIn("../apps/praxis/graphs:/etc/praxis/graphs:ro", self.base["praxis"]["volumes"])
+
+    def test_rendered_praxis_declarative_triggers_validate_against_praxis_config(self):
+        import tomllib
+
+        praxis_parse_host_config = None
+        for candidate in (
+            os.environ.get("OIKOS_PRAXIS_SRC", ""),
+            str(ROOT.parent / "Praxis/src"),
+            "/home/ik/Desktop/Projects/Praxis/src",
+        ):
+            if candidate and pathlib.Path(candidate, "praxis/host/config.py").is_file():
+                if candidate not in sys.path:
+                    sys.path.insert(0, candidate)
+                from praxis.host.config import parse_host_config as praxis_parse_host_config
+                break
+
+        expected = {
+            "modulo_capture_triage": "/etc/praxis/graphs/capture_triage.v2.json",
+            "modulo_ledger_reconcile": "/etc/praxis/graphs/ledger_reconcile.v2.json",
+            "modulo_review_week": "/etc/praxis/graphs/review_week.v2.json",
+        }
+        graphs_dir = ROOT / "apps/praxis/graphs"
+        for tier in profile.NAMES:
+            rendered_files = secrets.rendered(self._sample_secrets(), tier)
+            host_data = tomllib.loads(rendered_files["praxis/host.toml"][0])
+            rules = {r["id"]: r for r in host_data.get("trigger_rules", [])}
+            self.assertEqual(set(rules), set(expected), tier)
+            for rid, tpl in expected.items():
+                self.assertEqual(rules[rid]["kind"], "webhook_mtls", (tier, rid))
+                self.assertEqual(rules[rid]["allowed_client"], "modulo", (tier, rid))
+                self.assertEqual(rules[rid]["graph_template"], tpl, (tier, rid))
+                self.assertEqual(rules[rid]["idempotency_field"], "event_id", (tier, rid))
+                self.assertIs(rules[rid]["heavy"], False, (tier, rid))
+                self.assertTrue((graphs_dir / pathlib.Path(tpl).name).is_file(), tpl)
+            if praxis_parse_host_config is not None:
+                cfg = praxis_parse_host_config(host_data)
+                self.assertEqual({r.id for r in cfg.trigger_rules}, set(expected), tier)
+                self.assertTrue(all(r.heavy is False for r in cfg.trigger_rules), tier)
+                if tier == "nano":
+                    burst_data = tomllib.loads(rendered_files["praxis/host-remote-burst.toml"][0])
+                    burst_cfg = praxis_parse_host_config(burst_data)
+                    self.assertEqual({r.id for r in burst_cfg.trigger_rules}, set(expected))
+                    self.assertIn("heavy-remote", burst_cfg.remote.leased_executors)
+
+    def test_four_tier_24_workflow_matrix_and_light_triggers_unblocked(self):
+        import asyncio
+        from types import SimpleNamespace
+        sys.path.insert(0, str(ROOT / "apps/praxis"))
+        import heavy_lock  # noqa: E402
+
+        self.assertEqual(len(self.WORKFLOW_MATRIX), 24)
+        expected_slots = {"nano": 1, "compact": 1, "expanded": 3, "cluster": 8}
+
+        for tier in profile.NAMES:
+            values = profile.load(tier)
+            slots = int(values["OIKOS_HEAVY_SLOTS"])
+            if tier == "cluster":
+                self.assertGreaterEqual(slots, expected_slots[tier], tier)
+            else:
+                self.assertEqual(slots, expected_slots[tier], tier)
+
+            local_units = set(values["OIKOS_RESIDENT"].split()) | set(values["OIKOS_LIGHT"].split()) | set(values["OIKOS_HEAVY"].split())
+            if tier == "nano":
+                self.assertEqual(values["OIKOS_REMOTE_BURST"], "true")
+                for svc in ("logos", "chora", "morphe", "laplace"):
+                    self.assertIn("remote", self.nano[svc]["profiles"])
+                for wf, req_units, nano_light in self.WORKFLOW_MATRIX:
+                    if nano_light:
+                        self.assertTrue(set(req_units).issubset(local_units), (tier, wf))
+            else:
+                self.assertEqual(values["OIKOS_REMOTE_BURST"], "false", tier)
+                self.assertEqual(values["PRAXIS_EPHEMERAL_SOLVERS"], "true" if tier == "compact" else "false", tier)
+                for wf, req_units, _ in self.WORKFLOW_MATRIX:
+                    self.assertTrue(set(req_units).issubset(local_units), (tier, wf))
+
+            # Verify slot concurrency capacity and non-blocking heavy=false triggers on every tier.
+            with tempfile.TemporaryDirectory() as work:
+                lock_dir = pathlib.Path(work)
+                held = [heavy.acquire(lock_dir, slots, note=f"{tier}-heavy-{i}") for i in range(slots)]
+                try:
+                    self.assertEqual([s for s, _ in held], list(range(slots)), tier)
+                    self.assertIsNone(heavy.acquire(lock_dir, slots, note="overflow"), tier)
+
+                    class OutboxTriggerValidator:
+                        transport = SimpleNamespace(base_url="https://metron.metron.svc:8150")
+
+                        async def validate(self, source, check):
+                            return f"ran:{check.check_id}"
+
+                    heavy_lock.wrap_async_validator(
+                        OutboxTriggerValidator, lock_dir, slots, wait=0.05, heavy_services=values["OIKOS_HEAVY"].split(),
+                    )
+                    # Light trigger (heavy=False) runs immediately even while all heavy slots are saturated!
+                    for rule in secrets.PRAXIS_TRIGGER_RULES:
+                        src = SimpleNamespace(metadata={"praxis_trigger": {"id": rule["id"], "heavy": False}})
+                        out = asyncio.run(OutboxTriggerValidator().validate(src, SimpleNamespace(check_id=rule["id"])))
+                        self.assertEqual(out, f"ran:{rule['id']}", (tier, rule["id"]))
+
+                    # Heavy check without heavy=False override MUST time out while slots are saturated.
+                    with self.assertRaises(TimeoutError):
+                        asyncio.run(OutboxTriggerValidator().validate(None, SimpleNamespace(check_id="heavy_metron")))
+                finally:
+                    for _, fd in held:
+                        os.close(fd)
+                self.assertEqual(heavy.holders(lock_dir, slots), [None] * slots)
+
+
 if __name__ == "__main__":
     unittest.main()

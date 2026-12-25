@@ -28,6 +28,59 @@ KEYS = ("POSTGRES_PASSWORD", "AUTHELIA_DB_PASSWORD", "MODULO_SECURITY_JWT_SECRET
         "MODULO_SECURITY_ENCRYPTION_KEY", "MODULO_REMOTE_CREDENTIAL_KEY", "NOESIS_JWT_SECRET", "NOESIS_API_KEY_SALT",
         "RESTIC_PASSWORD")
 SIGN_IN = ("session", "storage", "hmac", "jwks")
+PRAXIS_GRAPHS_DIR = "/etc/praxis/graphs"
+PRAXIS_TRIGGER_RULES = (
+    {
+        "id": "modulo_capture_triage",
+        "kind": "webhook_mtls",
+        "allowed_client": "modulo",
+        "graph_template": f"{PRAXIS_GRAPHS_DIR}/capture_triage.v2.json",
+        "idempotency_field": "event_id",
+        "heavy": False,
+        "event_type": "modulo.capture.created",
+    },
+    {
+        "id": "modulo_ledger_reconcile",
+        "kind": "webhook_mtls",
+        "allowed_client": "modulo",
+        "graph_template": f"{PRAXIS_GRAPHS_DIR}/ledger_reconcile.v2.json",
+        "idempotency_field": "event_id",
+        "heavy": False,
+        "event_type": "modulo.ledger.reconcile",
+    },
+    {
+        "id": "modulo_review_week",
+        "kind": "webhook_mtls",
+        "allowed_client": "modulo",
+        "graph_template": f"{PRAXIS_GRAPHS_DIR}/review_week.v2.json",
+        "idempotency_field": "event_id",
+        "heavy": False,
+        "event_type": "modulo.review.week",
+    },
+)
+
+
+def render_praxis_declarative_triggers(praxis_toml, rules=PRAXIS_TRIGGER_RULES):
+    """Append PRAXIS-201 declarative [[trigger_rules]] for Modulo outbox workflows (heavy = false)."""
+    if "[[trigger_rules]]" in praxis_toml:
+        return praxis_toml
+    blocks = []
+    for rule in rules:
+        lines = [
+            "[[trigger_rules]]",
+            f'id = {json.dumps(rule["id"])}',
+            f'kind = {json.dumps(rule["kind"])}',
+            f'allowed_client = {json.dumps(rule["allowed_client"])}',
+            f'graph_template = {json.dumps(rule["graph_template"])}',
+            f'idempotency_field = {json.dumps(rule["idempotency_field"])}',
+            f'heavy = {"true" if rule.get("heavy", False) else "false"}',
+        ]
+        if rule.get("event_type"):
+            lines.append(f'event_type = {json.dumps(rule["event_type"])}')
+        if rule.get("owner"):
+            lines.append(f'owner = {json.dumps(rule["owner"])}')
+        blocks.append("\n".join(lines))
+    return praxis_toml.rstrip() + "\n\n" + "\n\n".join(blocks) + "\n"
 
 
 def render(text, values):
@@ -110,6 +163,7 @@ def rendered(s, name):
     profile_values = load(name)
     praxis = render((ROOT / "apps/praxis/host.toml").read_text(), {
         "modulo": t["PRAXIS_MODULO"], "ops": t["PRAXIS_OPS"], "monitoring": t["PRAXIS_MONITORING"], "registry": t["PRAXIS_REGISTRY"]})
+    praxis = render_praxis_declarative_triggers(praxis)
     remote_token = t.get("PRAXIS_REMOTE_WORKER", t["PRAXIS_REGISTRY"])
     remote_burst = profile_values.get("OIKOS_REMOTE_BURST") == "true"
     worker_port = int(os.environ.get("OIKOS_WORKER_SERVER_PORT", "9444"))

@@ -122,6 +122,21 @@ def _infer_solver_name(validator: Any, check: Any = None) -> str:
     return cls_name
 
 
+def _is_light_trigger(source: Any, check: Any) -> bool:
+    """Return True when a PRAXIS-201 declarative trigger explicitly sets heavy=false."""
+    for obj in (source, check):
+        if obj is None:
+            continue
+        if getattr(obj, "heavy", None) is False:
+            return True
+        metadata = getattr(obj, "metadata", None)
+        if isinstance(metadata, dict):
+            trigger = metadata.get("praxis_trigger")
+            if isinstance(trigger, dict) and trigger.get("heavy") is False:
+                return True
+    return False
+
+
 def wrap_async_validator(cls: type, lock_dir: pathlib.Path, slots: int, wait: float, heavy_services: Iterable[str]) -> bool:
     """Wrap an async validator class's `validate` method with heavy_solver.flock acquisition."""
     original = getattr(cls, "validate", None)
@@ -131,6 +146,8 @@ def wrap_async_validator(cls: type, lock_dir: pathlib.Path, slots: int, wait: fl
 
     @functools.wraps(original)
     async def guarded_validate(self: Any, source: Any, check: Any, *args: Any, **kwargs: Any) -> Any:
+        if _is_light_trigger(source, check):
+            return await original(self, source, check, *args, **kwargs)
         solver = _infer_solver_name(self, check)
         if normalize_unit(solver) not in allowed:
             return await original(self, source, check, *args, **kwargs)
