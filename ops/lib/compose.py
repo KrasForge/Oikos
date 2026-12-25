@@ -114,7 +114,7 @@ def host_files(name):
     from .profile import budget
     values = load(name)
     parts = budget(values)["parts"]
-    control = sum(int(values[f"{u}_MEM_MB"]) for u in values["OIKOS_RESIDENT"].split() if u not in ("NOESIS", "TECHNE"))
+    control = sum(int(values[f"{u}_MEM_MB"]) for u in values["OIKOS_RESIDENT"].split() if u not in ("NOESIS", "TECHNE", "METRON_MCP"))
     workers = parts["resident"] - control + parts["light"] + parts["heavy"] + parts["idle"]
     units = ROOT / "ops" / "systemd"
     files = {f"etc/systemd/system/{p.name}": p.read_text().replace("@OIKOS@", str(ROOT))

@@ -69,14 +69,17 @@ ops/oikosctl heavy run --wait 600 metron            # exit status 75: no slot wa
 ```
 
 A slot is a lock on `/run/oikos/locks/heavy_solver.flock`. The kernel frees it when its holder dies, and the
-next task removes the container that was left. **Praxis does not take this lock yet**: work it sends to an
-engine that is already up is bounded by that engine's own limit, not by the slot.
+next task removes the container that was left. `praxis` mounts `/run/oikos/locks` and loads
+`apps/praxis/heavy_lock.py` via `sitecustomize.py` so heavy validator dispatches (`chora`, `morphe`, `logos`,
+`laplace`) coordinate on the same `heavy_solver.flock` semaphore bounded by `OIKOS_HEAVY_SLOTS`.
 
 ## Work on another machine
 
-Praxis has leases for this (`remote.leased_executors` and `[worker_server]` in `host.toml`, `lease = true` in the
-worker): the worker asks for work, so the server needs no way in to it. The Praxis image pinned in
-`compose/images.env` is older than that feature, and nothing here sets it up or tests it.
+Tier S (`nano`) enables `OIKOS_REMOTE_BURST=true`, publishes Praxis's `[worker_server]` port (`:9444`, bound to
+`OIKOS_TAILSCALE_BIND`, default `127.0.0.1`), and renders `praxis/host-remote-burst.toml` (`remote.leased_executors` +
+mTLS `[worker_server]`) alongside `techne/remote-worker.toml` (`lease = true`). Set `OIKOS_REMOTE_BURST_HOST_TOML=true`
+once a Praxis image with leased executors is pinned, and use `oikosctl heavy wake --mac <MAC>` to send Wake-on-LAN
+magic packets to a sleeping `compact`/`expanded` workstation.
 
 ## Break glass
 

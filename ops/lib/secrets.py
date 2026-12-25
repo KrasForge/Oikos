@@ -20,9 +20,9 @@ import tempfile
 from . import compose
 from .profile import ROOT, Refused, choose
 
-TOKENS = ("PRAXIS_MODULO", "PRAXIS_OPS", "PRAXIS_MONITORING", "PRAXIS_REGISTRY", "PRAXIS_DISPATCH", "NOESIS_MCP_PRAXIS",
-          "NOESIS_MCP_TECHNE", "NOESIS_MCP_MODULO", "METRON_TECHNE", "LOGOS_PRAXIS", "LOGOS_TECHNE", "CHORA_PRAXIS",
-          "CHORA_TECHNE", "MORPHE_PRAXIS", "MORPHE_TECHNE", "AUDIT_CORE_TECHNE", "LAPLACE")
+TOKENS = ("PRAXIS_MODULO", "PRAXIS_OPS", "PRAXIS_MONITORING", "PRAXIS_REGISTRY", "PRAXIS_DISPATCH", "PRAXIS_REMOTE_WORKER",
+          "NOESIS_MCP_PRAXIS", "NOESIS_MCP_TECHNE", "NOESIS_MCP_MODULO", "METRON_TECHNE", "LOGOS_PRAXIS", "LOGOS_TECHNE",
+          "CHORA_PRAXIS", "CHORA_TECHNE", "MORPHE_PRAXIS", "MORPHE_TECHNE", "AUDIT_CORE_TECHNE", "LAPLACE")
 KEYS = ("POSTGRES_PASSWORD", "AUTHELIA_DB_PASSWORD", "MODULO_SECURITY_JWT_SECRET", "MODULO_SECURITY_API_KEY",
         "MODULO_SECURITY_ENCRYPTION_KEY", "MODULO_REMOTE_CREDENTIAL_KEY", "NOESIS_JWT_SECRET", "NOESIS_API_KEY_SALT",
         "RESTIC_PASSWORD")
@@ -46,6 +46,56 @@ def render(text, values):
     return text
 
 
+def render_praxis_remote_burst(praxis_toml, remote_token, executors=("heavy-remote",), port=9444,
+                               worker_id="remote-burst-0", worker_url=None):
+    """Enable Praxis leased remote-burst workers and mTLS [worker_server] (Tier S nano)."""
+    digest = hashlib.sha256(remote_token.encode()).hexdigest()
+    leased_list = ", ".join(json.dumps(e) for e in executors)
+    worker_origin = worker_url or os.environ.get("OIKOS_REMOTE_WORKER_URL", "https://remote-burst-0.oikos.ts.net:8710")
+    patched = re.sub(
+        r"(?m)^(\[remote\]\n)",
+        rf"\1leased_executors = [{leased_list}]\nlease_seconds = 30\n",
+        praxis_toml,
+        count=1,
+    )
+    burst_block = (
+        f"\n[[remote.workers]]\n"
+        f'id = "{worker_id}"\n'
+        f'url = "{worker_origin}"\n'
+        f'token_sha256 = "{digest}"\n'
+        f'ca_file = "/etc/praxis/ca/oikos-internal-ca.pem"\n'
+        f'client_certfile = "/etc/praxis/tls/tls.crt"\n'
+        f'client_keyfile = "/etc/praxis/tls/tls.key"\n'
+        f"\n[worker_server]\n"
+        f'host = "0.0.0.0"\n'
+        f"port = {int(port)}\n"
+        f'tls_certfile = "/etc/praxis/tls/tls.crt"\n'
+        f'tls_keyfile = "/etc/praxis/tls/tls.key"\n'
+        f'tls_client_ca = "/etc/praxis/ca/oikos-internal-ca.pem"\n'
+    )
+    return patched.rstrip() + "\n" + burst_block
+
+
+def render_remote_worker_toml(host, port=9444, capacity=2, worker_id="remote-burst-0", executors=("heavy-remote",)):
+    """Config for a compact/expanded worker pulling leased jobs from a nano host over Tailscale mTLS."""
+    exec_list = ", ".join(json.dumps(e) for e in executors)
+    return (
+        f'worker_id = "{worker_id}"\n'
+        f"lease = true\n"
+        f"executors = [{exec_list}]\n"
+        f'data_dir = "/var/lib/praxis-harness"\n'
+        f'registry_url = "https://{host}:{int(port)}"\n'
+        f'registry_token_env = "PRAXIS_REMOTE_WORKER_TOKEN"\n'
+        f'registry_ca_file = "/etc/techne/ca/oikos-internal-ca.pem"\n'
+        f'registry_client_certfile = "/etc/techne/tls/tls.crt"\n'
+        f'registry_client_keyfile = "/etc/techne/tls/tls.key"\n'
+        f"capacity = {int(capacity)}\n"
+        f"heartbeat_seconds = 5\n"
+        f"lease_seconds = 30\n"
+        f"drain_seconds = 90\n"
+    )
+
+
 def rendered(s, name):
     """path below RUN/secrets -> (text, uid)."""
     t = s["tokens"]
@@ -55,12 +105,20 @@ def rendered(s, name):
     def env(**values):
         return "".join(f"{key}={value}\n" for key, value in values.items() if value), me
 
+    from .profile import load
+    profile_values = load(name)
     praxis = render((ROOT / "apps/praxis/host.toml").read_text(), {
         "modulo": t["PRAXIS_MODULO"], "ops": t["PRAXIS_OPS"], "monitoring": t["PRAXIS_MONITORING"], "registry": t["PRAXIS_REGISTRY"]})
+    remote_token = t.get("PRAXIS_REMOTE_WORKER", t["PRAXIS_REGISTRY"])
+    remote_burst = profile_values.get("OIKOS_REMOTE_BURST") == "true"
+    worker_port = int(os.environ.get("OIKOS_WORKER_SERVER_PORT", "9444"))
+    burst_executors = tuple(profile_values.get("OIKOS_REMOTE_BURST_EXECUTORS", "heavy-remote").split()) or ("heavy-remote",)
+    praxis_remote = render_praxis_remote_burst(praxis, remote_token, executors=burst_executors, port=worker_port) if remote_burst else None
+    if remote_burst and os.environ.get("OIKOS_REMOTE_BURST_HOST_TOML") == "true":
+        praxis = praxis_remote
     noesis = {"praxis": t["NOESIS_MCP_PRAXIS"], "techne": t["NOESIS_MCP_TECHNE"], "modulo": t["NOESIS_MCP_MODULO"],
               "praxis_api": s["noesis_keys"]["praxis"], "modulo_api": s["noesis_keys"]["modulo"]}
-    from .profile import load
-    worker = re.sub(r"(?m)^capacity = \d+", f"capacity = {load(name)['TECHNE_MAX_PARALLEL_SUBAGENTS']}", (ROOT / "apps/techne/worker.toml").read_text())
+    worker = re.sub(r"(?m)^capacity = \d+", f"capacity = {profile_values['TECHNE_MAX_PARALLEL_SUBAGENTS']}", (ROOT / "apps/techne/worker.toml").read_text())
 
     def clients(**scopes):
         return json.dumps({t[token]: {"client_id": token.rsplit("_", 1)[1].lower(), "scopes": allowed} for token, allowed in scopes.items()})
@@ -73,7 +131,7 @@ def rendered(s, name):
                           MODULO_SECURITY_API_KEY="mod_" + k["MODULO_SECURITY_API_KEY"], MODULO_SECURITY_ENCRYPTION_KEY=k["MODULO_SECURITY_ENCRYPTION_KEY"],
                           MODULO_REMOTE_CREDENTIAL_KEY=base64.b64encode(bytes.fromhex(k["MODULO_REMOTE_CREDENTIAL_KEY"])).decode(), PRAXIS_MODULO_TOKEN=t["PRAXIS_MODULO"],
                           NOESIS_API_KEY=s["noesis_keys"]["modulo"]),
-        "praxis.env": env(PRAXIS_DISPATCH_TOKEN=t["PRAXIS_DISPATCH"]),
+        "praxis.env": env(PRAXIS_DISPATCH_TOKEN=t["PRAXIS_DISPATCH"], PRAXIS_REMOTE_WORKER_TOKEN=remote_token),
         "noesis.env": env(JWT_SECRET_KEY=k["NOESIS_JWT_SECRET"], API_KEY_SALT=k["NOESIS_API_KEY_SALT"]),
         "techne.env": env(PRAXIS_HARNESS_REGISTRY_TOKEN=t["PRAXIS_REGISTRY"], PRAXIS_HARNESS_KERNEL_TOKEN=t["PRAXIS_DISPATCH"],
                           GEMINI_API_KEY=s["external"].get("GEMINI_API_KEY") or "unset", NOESIS_MCP_TOKEN=t["NOESIS_MCP_TECHNE"],
@@ -86,6 +144,7 @@ def rendered(s, name):
         "praxis/morphe-token": (t["MORPHE_PRAXIS"], 10002),
         "noesis/mcp-tokens.json": (render((ROOT / "apps/noesis/mcp-tokens.json").read_text(), noesis), 10001),
         "noesis/api-keys.json": (render((ROOT / "apps/noesis/api-keys.json").read_text(), noesis), 10001),
+        "metron/mcp-tokens.json": (clients(METRON_TECHNE=["metron:read"]), 1000),
         "techne/worker.toml": (worker, 1000),
         "techne/hardware-engineer.md": ((ROOT / "apps/techne/hardware-engineer.md").read_text(), 1000),
         "logos/mcp-tokens.json": (clients(LOGOS_PRAXIS=["logos:check"], LOGOS_TECHNE=["logos:check", "logos:prove"]), 1000),
@@ -99,6 +158,14 @@ def rendered(s, name):
         "drill/tls.crt": (s["break_glass"]["drill.crt"], me),
         "drill/tls.key": (s["break_glass"]["drill.key"], me),
     }
+    if remote_burst:
+        ts_host = os.environ.get("OIKOS_TAILSCALE_HOST", os.environ.get("OIKOS_HOST", "praxis.oikos.ts.net"))
+        files["praxis/host-remote-burst.toml"] = (praxis_remote, 10002)
+        files["techne/remote-worker.toml"] = (
+            render_remote_worker_toml(ts_host, port=worker_port, executors=burst_executors),
+            1000,
+        )
+        files["remote-worker.env"] = env(PRAXIS_REMOTE_WORKER_TOKEN=remote_token)
     for key in SIGN_IN:
         files[f"authelia/secrets/{key}"] = (s["sign_in"][key], 0)
     for path, text in s["step_ca"].items():

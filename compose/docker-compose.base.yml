@@ -193,6 +193,7 @@ services:
       SPRING_SSL_BUNDLE_PEM_OIKOS_KEYSTORE_PRIVATE_KEY: /etc/modulo/tls/tls.key
       MODULO_INTEGRATIONS_IPFS_ENABLED: "false"
       MODULO_UPLOAD_DIR: /uploads
+      MODULO_MAX_WARM_PLUGINS: ${MODULO_MAX_WARM_PLUGINS:?}
       OTEL_SDK_DISABLED: "true"
       JAVA_OPTS: -XX:+UseContainerSupport -Xms128m -Xmx${MODULO_JVM_XMX:?} ${MODULO_JVM_GC:?} -Djava.security.egd=file:/dev/./urandom
     env_file: [{path: "${OIKOS_RUN}/secrets/modulo.env", format: raw}]
@@ -236,14 +237,25 @@ services:
     <<: *control-plane
     image: ${PRAXIS_IMAGE:?}
     command: [python, -m, praxis.host, serve, --config, /etc/praxis/config/host.toml]
+    environment:
+      PYTHONPATH: /etc/praxis/hooks
+      OIKOS_PROFILE: ${OIKOS_PROFILE:?}
+      OIKOS_HEAVY_LOCK_DIR: /run/oikos/locks
+      OIKOS_HEAVY_SLOTS: ${OIKOS_HEAVY_SLOTS:?}
+      OIKOS_HEAVY_SERVICES: ${OIKOS_HEAVY:?}
+      PRAXIS_EPHEMERAL_SOLVERS: ${PRAXIS_EPHEMERAL_SOLVERS:?}
+      PRAXIS_RELEASE_ON_GATE_SEC: ${PRAXIS_RELEASE_ON_GATE_SEC:?}
+      OIKOS_REMOTE_BURST: ${OIKOS_REMOTE_BURST:?}
     env_file: [{path: "${OIKOS_RUN}/secrets/praxis.env", format: raw}]
     volumes:
       - ${OIKOS_ROOT}/vault/praxis:/data
       - ${OIKOS_RUN}/secrets/praxis:/etc/praxis/config:ro
       - ${OIKOS_RUN}/tls/praxis:/etc/praxis/tls:ro
       - ${OIKOS_RUN}/tls/ca:/etc/praxis/ca:ro
-      # Whoever starts heavy work takes a lock here first (docs/operations/server-tiers.md).
-      - ${OIKOS_RUN}/locks:/run/oikos
+      - ../apps/praxis/heavy_lock.py:/etc/praxis/hooks/heavy_lock.py:ro
+      - ../apps/praxis/sitecustomize.py:/etc/praxis/hooks/sitecustomize.py:ro
+      # Shared heavy-solver flock directory; Praxis hooks and oikosctl heavy acquire heavy_solver.flock here.
+      - ${OIKOS_RUN}/locks:/run/oikos/locks
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -387,6 +399,41 @@ services:
     mem_limit: ${METRON_MEM_MB:?}m
     memswap_limit: ${METRON_MEM_MB}m
     networks:
+      oikos_mesh: {aliases: [metron-orchestrator.metron.svc]}
+
+  # Metron MCP server (:8150 over internal step-ca mTLS), matching apps/metron/metron.yaml.
+  metron-mcp:
+    <<: *heavy-worker
+    image: ${METRON_IMAGE:?}
+    command: [metron, serve, --http, --consumers, /opt/metron/consumers]
+    environment:
+      METRON_ROOT: /state
+      METRON_ASSETS: /srv/assets
+      METRON_DUCKLAKE: "on"
+      METRON_MCP_HTTP_HOST: 0.0.0.0
+      METRON_MCP_HTTP_PORT: "8150"
+      METRON_MCP_HEALTH_PORT: "8151"
+      METRON_MCP_AUTH_TOKENS_FILE: /etc/metron/clients/mcp-tokens.json
+      METRON_TLS_CERT_FILE: /etc/metron/tls/tls.crt
+      METRON_TLS_KEY_FILE: /etc/metron/tls/tls.key
+      METRON_TLS_CLIENT_CA_FILE: /etc/metron/tls/ca.pem
+    volumes:
+      - ${OIKOS_ROOT}/vault/metron:/state
+      - ../ops/telemetry/assets:/srv/assets:ro
+      - ${OIKOS_RUN}/secrets/metron:/etc/metron/clients:ro
+      - ${OIKOS_RUN}/tls/metron:/etc/metron/tls:ro
+    depends_on:
+      step-ca: {condition: service_healthy}
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${METRON_MCP_MEM_MB:?}m
+    memswap_limit: ${METRON_MCP_MEM_MB}m
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8151/health', timeout=4)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
       oikos_mesh: {aliases: [metron.metron.svc]}
 
   logos:
@@ -470,6 +517,7 @@ services:
       # A sweep that needs more is refused before it starts, and there is one job for each GiB.
       CHORA_MEMORY_MB: ${CHORA_SWEEP_MB:?}
       OMP_NUM_THREADS: ${CHORA_MAX_THREADS:?}
+      CHORA_GL_BACKEND: ${CHORA_GL_BACKEND:?}
     volumes:
       - ${OIKOS_ROOT}/vault/chora:/work
       - ${OIKOS_RUN}/secrets/chora:/etc/chora/clients:ro

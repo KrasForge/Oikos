@@ -371,5 +371,103 @@ class Envelopes(unittest.TestCase):
                 signed.opened(envelope, "/dev/null")
 
 
+class AdaptiveResidency(unittest.TestCase):
+    base = yaml.load((ROOT / "compose/docker-compose.base.yml").read_text(), Loader)["services"]
+    nano = yaml.load((ROOT / "compose/docker-compose.nano.yml").read_text(), Loader)["services"]
+    expanded = yaml.load((ROOT / "compose/docker-compose.expanded.yml").read_text(), Loader)["services"]
+
+    def _sample_secrets(self):
+        return {
+            "tokens": {name: f"tok_{name.lower()}_" + "a" * 32 for name in secrets.TOKENS},
+            "keys": {name: "ab" * 32 for name in secrets.KEYS},
+            "noesis_keys": {"praxis": "nn_" + "1" * 32, "modulo": "nn_" + "2" * 32},
+            "external": {"GEMINI_API_KEY": "test-key"},
+            "receipt_key": "dummy-pem",
+            "sign_in": {k: "val" for k in secrets.SIGN_IN},
+            "users": "users: {}\n",
+            "step_ca": {"config/ca.json": "{}"},
+            "break_glass": {"ca.crt": "ca", "drill.crt": "crt", "drill.key": "key"},
+            "files": {},
+        }
+
+    def test_compose_wires_metron_mcp_and_profile_env(self):
+        mcp = self.base["metron-mcp"]
+        self.assertEqual(mcp["command"][:3], ["metron", "serve", "--http"])
+        self.assertEqual(mcp["environment"]["METRON_MCP_HTTP_PORT"], "8150")
+        self.assertEqual(mcp["environment"]["METRON_TLS_CLIENT_CA_FILE"], "/etc/metron/tls/ca.pem")
+        self.assertIn("metron.metron.svc", mcp["networks"]["oikos_mesh"]["aliases"])
+        self.assertIn("metron-mcp", self.expanded)
+        self.assertIn("MODULO_MAX_WARM_PLUGINS", self.base["modulo-backend"]["environment"])
+        self.assertIn("CHORA_GL_BACKEND", self.base["chora"]["environment"])
+        self.assertEqual(self.base["praxis"]["environment"]["OIKOS_HEAVY_LOCK_DIR"], "/run/oikos/locks")
+        self.assertIn("${OIKOS_RUN}/locks:/run/oikos/locks", self.base["praxis"]["volumes"])
+        self.assertIn("../apps/praxis/heavy_lock.py:/etc/praxis/hooks/heavy_lock.py:ro", self.base["praxis"]["volumes"])
+
+    def test_nano_remote_burst_config_and_wol(self):
+        import tomllib
+        files = secrets.rendered(self._sample_secrets(), "nano")
+        self.assertIn("metron/mcp-tokens.json", files)
+        self.assertIn("praxis/host-remote-burst.toml", files)
+        self.assertIn("techne/remote-worker.toml", files)
+        host = tomllib.loads(files["praxis/host-remote-burst.toml"][0])
+        self.assertEqual(host["remote"]["leased_executors"], ["heavy-remote"])
+        self.assertEqual(host["worker_server"]["port"], 9444)
+        self.assertEqual(host["worker_server"]["tls_client_ca"], "/etc/praxis/ca/oikos-internal-ca.pem")
+        self.assertIn("remote-burst-0", [w["id"] for w in host["remote"]["workers"]])
+        worker = tomllib.loads(files["techne/remote-worker.toml"][0])
+        self.assertTrue(worker["lease"])
+        self.assertEqual(worker["executors"], ["heavy-remote"])
+        self.assertIn(":9444", worker["registry_url"])
+        self.assertIn("9444", "".join(self.nano["praxis"]["ports"]))
+        packet = heavy.wol_packet("aa:bb:cc:dd:ee:ff")
+        self.assertEqual(len(packet), 102)
+        self.assertEqual(packet[:6], b"\xff" * 6)
+        self.assertEqual(packet[6:12], bytes.fromhex("aabbccddeeff"))
+        with self.assertRaises(profile.Refused):
+            heavy.wol_packet("not-a-mac")
+
+    def test_praxis_heavy_lock_coordinates_with_oikosctl_heavy(self):
+        import asyncio
+        from types import SimpleNamespace
+        sys.path.insert(0, str(ROOT / "apps/praxis"))
+        import heavy_lock  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as work:
+            lock_dir = pathlib.Path(work)
+
+            class DummyValidator:
+                transport = SimpleNamespace(base_url="https://chora.chora.svc:8200")
+
+                async def validate(self, source, check):
+                    # Slot 0 must be held while validator runs; oikosctl heavy cannot acquire it.
+                    self.assert_held = heavy.holders(lock_dir, 1)
+                    self.busy_during_run = heavy.acquire(lock_dir, 1)
+                    return "ok"
+
+            self.assertTrue(heavy_lock.wrap_async_validator(DummyValidator, lock_dir, 1, wait=1.0, heavy_services=("CHORA",)))
+            # Idempotent wrapping
+            self.assertFalse(heavy_lock.wrap_async_validator(DummyValidator, lock_dir, 1, wait=1.0, heavy_services=("CHORA",)))
+            v = DummyValidator()
+            self.assertEqual(asyncio.run(v.validate(None, SimpleNamespace(check_id="sweep"))), "ok")
+            self.assertEqual(v.assert_held[0]["task"], "praxis:chora")
+            self.assertIsNone(v.busy_during_run)
+            # Slot released after validator returns
+            self.assertEqual(heavy.holders(lock_dir, 1), [None])
+
+            # When oikosctl heavy holds the only slot, Praxis times out waiting cleanly.
+            slot, fd = heavy.acquire(lock_dir, 1, note="metron")
+            try:
+                self.assertEqual(slot, 0)
+                with self.assertRaises(TimeoutError):
+                    asyncio.run(heavy_lock.async_slot(lock_dir, 1, wait=0.15, note="praxis:logos").__aenter__())
+            finally:
+                os.close(fd)
+
+            # CLI mode acquires and releases the slot.
+            rc = heavy_lock.main(["--dir", str(lock_dir), "--slots", "1", "--task", "cli-test", "--", sys.executable, "-c", "pass"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(heavy.holders(lock_dir, 1), [None])
+
+
 if __name__ == "__main__":
     unittest.main()

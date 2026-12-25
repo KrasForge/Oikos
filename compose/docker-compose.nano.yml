@@ -1,6 +1,17 @@
 # Tier S: only the control plane stays up. Noesis and Techne start for a task. Logos, Chora, Morphe and
-# Laplace have no memory here; their work waits in Praxis until a worker of a larger machine fetches it.
+# Laplace have no memory here; their work waits in Praxis until a leased worker on a larger machine pulls it
+# over Tailscale mTLS ([worker_server] on :9444, with optional Wake-on-LAN via `oikosctl heavy wake`).
 services:
+  praxis:
+    environment:
+      OIKOS_WORKER_SERVER_PORT: ${OIKOS_WORKER_SERVER_PORT:-9444}
+      OIKOS_REMOTE_WOL_MAC: ${OIKOS_REMOTE_WOL_MAC:-}
+      OIKOS_REMOTE_WOL_BROADCAST: ${OIKOS_REMOTE_WOL_BROADCAST:-255.255.255.255}
+    ports:
+      - "${OIKOS_TAILSCALE_BIND:-127.0.0.1}:${OIKOS_WORKER_SERVER_PORT:-9444}:9444"
+    networks:
+      oikos_mesh: {aliases: [praxis.praxis.svc]}
+      oikos_edge: {}
   noesis: {restart: "no", profiles: !override [task]}
   techne: {restart: "no", profiles: !override [task]}
   model-proxy: {restart: "no", profiles: !override [task]}
