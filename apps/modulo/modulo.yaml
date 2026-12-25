@@ -166,6 +166,7 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   instances: 2
+  priorityClassName: system-cluster-critical
   imageName: ghcr.io/cloudnative-pg/postgresql:16.11-standard-trixie@sha256:ea1883e8c70b548894f5c244b9bea26f18026cb1d568a3e99d4f7c9b5c4b6e4a
   primaryUpdateStrategy: unsupervised
   # After a crash the second instance waits until the lease of the first has expired; with the default of
@@ -245,6 +246,7 @@ spec:
         prometheus.io/port: '8081'
         prometheus.io/path: /actuator/prometheus
     spec:
+      priorityClassName: system-cluster-critical
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
@@ -661,6 +663,7 @@ spec:
       labels:
         app: modulo-frontend
     spec:
+      priorityClassName: system-cluster-critical
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001

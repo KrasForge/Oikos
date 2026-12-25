@@ -6,6 +6,7 @@ services:
     <<: *warm
     profiles: !reset []
     command: [metron, orchestrate, --every, "60"]
+  metron-mcp: {<<: *warm, profiles: !reset []}
   logos: {<<: *warm, profiles: !reset []}
   morphe: {<<: *warm, profiles: !reset []}
   chora:

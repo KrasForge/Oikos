@@ -69,27 +69,34 @@ ops/oikosctl heavy run --wait 600 metron            # exit status 75: no slot wa
 ```
 
 A slot is a lock on `/run/oikos/locks/heavy_solver.flock`. The kernel frees it when its holder dies, and the
-next task removes the container that was left. **Praxis does not take this lock yet**: work it sends to an
-engine that is already up is bounded by that engine's own limit, not by the slot.
+next task removes the container that was left. `praxis` mounts `/run/oikos/locks` and loads
+`apps/praxis/heavy_lock.py` via `sitecustomize.py` so heavy validator dispatches (`chora`, `morphe`, `logos`,
+`laplace`) coordinate on the same `heavy_solver.flock` semaphore bounded by `OIKOS_HEAVY_SLOTS`.
 
 ## Work on another machine
 
-Praxis has leases for this (`remote.leased_executors` and `[worker_server]` in `host.toml`, `lease = true` in the
-worker): the worker asks for work, so the server needs no way in to it. The Praxis image pinned in
-`compose/images.env` is older than that feature, and nothing here sets it up or tests it.
+Tier S (`nano`) enables `OIKOS_REMOTE_BURST=true`, publishes Praxis's `[worker_server]` port (`:9444`, bound to
+`OIKOS_TAILSCALE_BIND`, default `127.0.0.1`), and renders `praxis/host-remote-burst.toml` (`remote.leased_executors` +
+mTLS `[worker_server]`) alongside `techne/remote-worker.toml` (`lease = true`). Set `OIKOS_REMOTE_BURST_HOST_TOML=true`
+once a Praxis image with leased executors is pinned, and use `oikosctl heavy wake --mac <MAC>` to send Wake-on-LAN
+magic packets to a sleeping `compact`/`expanded` workstation.
 
 ## Break glass
 
 Port 8444 opens Modulo without a public certificate or DNS, only for the owner's certificate. Import
-`break-glass-owner.crt` and its key from the offline medium. It does not replace Authelia: with Authelia down,
-Modulo still wants a session.
+`break-glass-owner.crt` and its key from the offline medium. After verifying `CN=oikos-owner` at TLS, Caddy
+bypasses Authelia forward-auth and authenticates directly to Modulo with the sealed break-glass API key, so
+break-glass remains usable when Authelia is stopped.
 
 ## Backup and restore
 
-`oikosctl backup` writes a restic snapshot marked `UNVERIFIED`. `oikosctl dr-drill` restores the newest one next to
-the live system, checks every digest, PostgreSQL, SQLite, DuckDB, the keys and the break-glass door, and signs a
-receipt in `/srv/oikos/vault/receipts`. A failure marks the backup `FAILED`, raises `RestoreDrillFailed` in
-Alertmanager and ends with status 1.
+`oikosctl backup` writes a restic snapshot marked `UNVERIFIED` (supporting `--pg-wal` for PostgreSQL WAL
+archiving + `pg_basebackup`, and `--snapshot-mode auto|zfs|btrfs|reflink` for native ZFS/Btrfs snapshots).
+`oikosctl dr-drill` restores the newest one next to the live system, checks every digest, PostgreSQL, SQLite,
+DuckDB, the keys and the break-glass door, signs a `ReceiptEnvelope` (`receipt.v1.json`) in
+`/srv/oikos/vault/receipts`, and posts it to Modulo when `OIKOS_MODULO_URL` is configured. A failure marks the
+backup `FAILED`, raises a blocking Modulo Inbox `operational_alert` card (when `OIKOS_MODULO_URL` is set) and
+`RestoreDrillFailed` in Alertmanager, and ends with status 1.
 
 Restoring for real is manual. The restic password is in the sealed secrets, so keep a copy of
 `vault/pki/secrets.sops.json` and the age key away from the server, or the backup cannot be opened.
@@ -102,12 +109,13 @@ Restoring for real is manual. The restic password is in the sealed secrets, so k
 
 ## Limits that follow the load
 
-`oikosctl telemetry` samples memory, pressure and OOM kills. `oikosctl capacity-tune` proposes a change as a diff and
-changes nothing. `--apply DIFF --approval DECISION` applies it only with a decision signed by Modulo
-(`OIKOS_APPROVAL_KEY` is its public key) for exactly that diff, once.
+`oikosctl telemetry` samples memory, pressure and OOM kills. `oikosctl capacity-tune` simulates candidate
+concurrency limits in Chora's queueing twin (`ops/lib/praxis_queue.py`, or an external `--praxis-queue` script /
+`OIKOS_CHORA_URL`), proposes a change as a diff and changes nothing. `--apply DIFF --approval SIGNOFF.json`
+applies it only with a `modulo.signoff-v1` receipt signed by Modulo (`OIKOS_APPROVAL_KEY` is its public key;
+legacy `modulo.approval.decision.v1` receipts also remain accepted) for exactly that diff, once.
 
 ## Known gaps
 
-- Modulo reads Noesis over plain HTTP on the internal network. The other engines answer only to a certificate.
 - The image of audit-core is not published, so its service cannot start.
 - Modulo has no way to the Internet on these tiers: plugins that fetch something do not work.

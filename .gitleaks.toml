@@ -11,5 +11,5 @@ description = "Unsigned token in the test that proves such tokens are refused"
 paths = ['''policies/opa/modulo-edge/policy_test\.rego''']
 
 [[allowlists]]
-description = "NeuroNews-era placeholders (also under the old path in the history)"
+description = "NeuroNews-era placeholders in git history (legacy/ retired from HEAD)"
 paths = ['''(legacy/noesis-neuronews|imported)/kubernetes/noesis/(fastapi/(configmap|ingress)|secrets/app-secrets|staging/api-deployment)\.yaml''']

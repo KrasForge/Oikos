@@ -18,7 +18,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "ops"))
-from lib import capacity, compose, heavy, profile, secrets, signed  # noqa: E402
+from lib import capacity, compose, drill, heavy, praxis_queue, profile, secrets, signed  # noqa: E402
 
 SINGLE = ("nano", "compact", "expanded")
 
@@ -137,6 +137,31 @@ class ComposeFiles(unittest.TestCase):
         self.assertIn("vm.swappiness = 100", files["etc/sysctl.d/80-oikos.conf"])
         self.assertFalse([n for n, text in files.items() if "@OIKOS@" in text])
 
+    def test_caddy_forward_auth_internal_mtls_and_break_glass(self):
+        caddyfile = (ROOT / "compose/Caddyfile").read_text()
+        self.assertIn("forward_auth @no_bearer authelia:9091", caddyfile)
+        self.assertIn("uri /sso/api/authz/forward-auth", caddyfile)
+        self.assertIn("header_up Accept application/json", caddyfile)
+        self.assertIn("handle /api/health", caddyfile)
+        self.assertIn("https://caddy.oikos:8081", caddyfile)
+        self.assertNotIn("http://caddy:8081", caddyfile)
+        self.assertIn("trust_pool file /etc/oikos/tls/ca.pem", caddyfile)
+        self.assertIn("(modulo-break-glass)", caddyfile)
+        self.assertIn("header_up X-API-Key {$MODULO_BREAK_GLASS_API_KEY}", caddyfile)
+        break_glass_section = caddyfile.split("(modulo-break-glass)", 1)[1].split("https://caddy.oikos:8081", 1)[0]
+        self.assertNotIn("authelia-forward-auth", break_glass_section)
+        self.assertNotIn("forward_auth", break_glass_section)
+        modulo_env = self.base["modulo-backend"]["environment"]
+        self.assertEqual(modulo_env["NOESIS_BRIEF_URL"], "https://noesis.noesis.svc:8443")
+        self.assertEqual(modulo_env["NOESIS_RESEARCH_URL"], "https://noesis.noesis.svc:8443")
+        self.assertEqual(modulo_env["MODULO_SECURITY_OIDC_JWK_SET_URI"], "https://caddy.oikos:8081/sso/jwks.json")
+        self.assertEqual(modulo_env["NOESIS_CA_FILE"], "/etc/modulo/tls/ca.pem")
+        caddy_svc = self.base["caddy"]
+        self.assertIn("oikos_mesh", caddy_svc["networks"])
+        self.assertFalse(caddy_svc["depends_on"]["authelia"].get("required", True))
+        services_txt = (ROOT / "security/pki/services.txt").read_text()
+        self.assertIn("caddy 0 caddy caddy.oikos", services_txt)
+
 
 class Allowlist(unittest.TestCase):
     def test_names_and_the_port(self):
@@ -244,6 +269,76 @@ class Tuning(unittest.TestCase):
         diff, = (self.work / "root/scratch/telemetry").glob("tune-*.diff")
         return diff, hashlib.sha256(diff.read_bytes()).hexdigest()
 
+    def signoff(self, evidence, key="modulo", **change):
+        fields = {
+            "receipt_id": "rcpt-1",
+            "card_id": "card-1",
+            "card_revision": "1",
+            "source": "oikos",
+            "kind": "agent_proposal",
+            "external_id": capacity.REQUEST,
+            "artifact_sha256": evidence,
+            "artifact_checked": "upstream",
+            "outcome": "APPROVED",
+            "principal": "https://modulo.localhost/sso|owner",
+            "rationale": "approved capacity tune",
+            "decided_at": "2026-12-25T00:00:00.000Z",
+            **change,
+        }
+        file = self.work / "signoff.json"
+        file.write_text(json.dumps(signed.sign_signoff(fields, self.work / f"{key}.pem")))
+        return file
+
+    def test_approved_change_with_modulo_signoff_v1(self):
+        diff, digest = self.proposed()
+        self.assertIn("+NOESIS_MEM_MB=960", diff.read_text())
+        quiet(lambda: self.ask(apply=str(diff), approval=str(self.signoff(digest))))
+        self.assertEqual(profile.load("compact")["NOESIS_MEM_MB"], "960")
+        with self.assertRaisesRegex(profile.Refused, "used before"):
+            self.ask(apply=str(diff), approval=str(self.signoff(digest)))
+
+    def test_signoff_v1_rejects_invalid_fields(self):
+        diff, digest = self.proposed()
+        for label, bad in {
+            "wrong digest": self.signoff("0" * 64),
+            "wrong request": self.signoff(digest, external_id="other"),
+            "rejected": self.signoff(digest, outcome="REJECTED"),
+            "unchecked artifact": self.signoff(digest, artifact_checked="none"),
+            "missing principal": self.signoff(digest, principal=""),
+            "wrong key": self.signoff(digest, key="other"),
+        }.items():
+            with self.assertRaises(profile.Refused, msg=label):
+                self.ask(apply=str(diff), approval=str(bad))
+        # Legacy decision still refused when allow_legacy=False
+        legacy = json.loads(self.decision(digest).read_text())
+        with self.assertRaises(profile.Refused):
+            signed.approval(legacy, self.work / "modulo.pub", capacity.REQUEST, digest, allow_legacy=False)
+
+    def test_chora_queueing_twin_matches_metron_workers_and_tunes_slots(self):
+        metron_workers = json.loads((ROOT / "apps/metron/workers.json").read_text())
+        ok_res = praxis_queue.simulate_pool(metron_workers, workers=2)
+        bad_res = praxis_queue.simulate_pool(metron_workers, workers=4)
+        self.assertTrue(ok_res["approved"])
+        self.assertEqual(ok_res["oom_kills"], 0)
+        self.assertFalse(bad_res["approved"])
+        self.assertGreater(bad_res["oom_kills"], 0)
+        self.assertEqual(bad_res["finding"]["where"], "no OOM cascade")
+
+        # When observed heavy worker peak memory makes 3 slots OOM on expanded, twin proposes fewer slots.
+        expanded = profile.load("expanded")
+        heavy_rows = [{"service": "audit-core", "profile": "expanded", "peak_bytes": 13000 << 20, "oom_kills": 0}]
+        changes, reasons = capacity.propose(expanded, heavy_rows)
+        self.assertIn("OIKOS_HEAVY_SLOTS", changes)
+        self.assertLess(int(changes["OIKOS_HEAVY_SLOTS"]), int(expanded["OIKOS_HEAVY_SLOTS"]))
+        self.assertTrue(any("Chora twin" in r for r in reasons))
+
+        # External praxis_queue.py script integration
+        script = self.work / "custom_praxis_queue.py"
+        script.write_text("import json, sys; d = json.load(open(sys.argv[1])); print(json.dumps({'workers': d['workers'], 'approved': d['workers'] <= 1, 'oom_kills': 0 if d['workers'] <= 1 else 2, 'finding': None if d['workers'] <= 1 else {'where': 'external twin'}}))\n")
+        sim = capacity.simulate_concurrency(expanded, [], praxis_queue_path=script)
+        self.assertTrue(sim["engine"].startswith("script:"))
+        self.assertEqual(sim["recommended_slots"], 1)
+
     def test_approved_change(self):
         diff, digest = self.proposed()
         self.assertIn("+NOESIS_MEM_MB=960", diff.read_text())
@@ -309,12 +404,273 @@ class Secrets(unittest.TestCase):
             with self.assertRaises(profile.Refused):
                 secrets.seal({}, recipients, pathlib.Path("/nowhere"))
 
+    def test_seal_subcommand_seals_and_reseals(self):
+        with tempfile.TemporaryDirectory() as work:
+            src = pathlib.Path(work, "plain.json")
+            out = pathlib.Path(work, "out.sops.json")
+            src.write_text('{"tokens": {"a": "b"}}\n')
+            args = mock.Mock(recipient=["age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p"], input=str(src), output=str(out))
+            with mock.patch.object(secrets, "seal") as do_seal:
+                quiet(secrets.seal_cmd, args)
+            do_seal.assert_called_once_with({"tokens": {"a": "b"}}, args.recipient, out)
+
+    def test_retired_legacy_and_superseded_compose_removed(self):
+        for retired in ("legacy", "compose/compose.yaml", "compose/.env.compact", "compose/.env.expanded", "clusters/pi-compose"):
+            self.assertFalse((ROOT / retired).exists(), f"{retired} should be retired")
+        import tomllib
+        tools = tomllib.loads((ROOT / ".mise.toml").read_text())["tools"]
+        for tool in ("docker-compose", "step", "restic", "bats", "sops", "age"):
+            self.assertIn(tool, tools)
+
+
+class ClusterControlPlane(unittest.TestCase):
+    def test_control_plane_workloads_are_cluster_critical(self):
+        expected = {
+            ("apps/modulo/modulo.yaml", "Cluster", "modulo-db"),
+            ("apps/modulo/modulo.yaml", "Rollout", "modulo-backend"),
+            ("apps/modulo/modulo.yaml", "Deployment", "modulo-frontend"),
+            ("apps/praxis/praxis.yaml", "StatefulSet", "praxis"),
+            ("infrastructure/30-identity-gateway/authelia.yaml", "Cluster", "authelia-db"),
+            ("infrastructure/30-identity-gateway/authelia.yaml", "Deployment", "authelia"),
+            ("infrastructure/30-identity-gateway/opa-ext-authz.yaml", "Deployment", "opa-ext-authz"),
+            ("infrastructure/20-storage-databases/applications.yaml", "Application", "cloudnative-pg"),
+        }
+        seen = set()
+        for rel in sorted({item[0] for item in expected}):
+            for doc in yaml.safe_load_all((ROOT / rel).read_text()):
+                if not doc:
+                    continue
+                key = (rel, doc.get("kind"), doc.get("metadata", {}).get("name"))
+                if key not in expected:
+                    continue
+                seen.add(key)
+                if doc["kind"] == "Cluster":
+                    priority = doc["spec"].get("priorityClassName")
+                elif doc["kind"] == "Application":
+                    priority = doc["spec"]["source"]["helm"]["valuesObject"].get("priorityClassName")
+                else:
+                    priority = doc["spec"]["template"]["spec"].get("priorityClassName")
+                self.assertEqual(priority, "system-cluster-critical", key)
+        self.assertEqual(seen, expected)
+
 
 class Envelopes(unittest.TestCase):
     def test_broken_ones(self):
         for envelope in ({}, [], {"statement": "x", "signature": "%", "algorithm": "Ed25519", "formatVersion": 1, "keyId": ""}, {"statement": "x", "signature": base64.b64encode(b"x").decode()}):
             with self.assertRaises(profile.Refused):
                 signed.opened(envelope, "/dev/null")
+
+
+class AdaptiveResidency(unittest.TestCase):
+    base = yaml.load((ROOT / "compose/docker-compose.base.yml").read_text(), Loader)["services"]
+    nano = yaml.load((ROOT / "compose/docker-compose.nano.yml").read_text(), Loader)["services"]
+    expanded = yaml.load((ROOT / "compose/docker-compose.expanded.yml").read_text(), Loader)["services"]
+
+    def _sample_secrets(self):
+        return {
+            "tokens": {name: f"tok_{name.lower()}_" + "a" * 32 for name in secrets.TOKENS},
+            "keys": {name: "ab" * 32 for name in secrets.KEYS},
+            "noesis_keys": {"praxis": "nn_" + "1" * 32, "modulo": "nn_" + "2" * 32},
+            "external": {"GEMINI_API_KEY": "test-key"},
+            "receipt_key": "dummy-pem",
+            "sign_in": {k: "val" for k in secrets.SIGN_IN},
+            "users": "users: {}\n",
+            "step_ca": {"config/ca.json": "{}"},
+            "break_glass": {"ca.crt": "ca", "drill.crt": "crt", "drill.key": "key"},
+            "files": {},
+        }
+
+    def test_compose_wires_metron_mcp_and_profile_env(self):
+        mcp = self.base["metron-mcp"]
+        self.assertEqual(mcp["command"][:3], ["metron", "serve", "--http"])
+        self.assertEqual(mcp["environment"]["METRON_MCP_HTTP_PORT"], "8150")
+        self.assertEqual(mcp["environment"]["METRON_TLS_CLIENT_CA_FILE"], "/etc/metron/tls/ca.pem")
+        self.assertIn("metron.metron.svc", mcp["networks"]["oikos_mesh"]["aliases"])
+        self.assertIn("metron-mcp", self.expanded)
+        self.assertIn("MODULO_MAX_WARM_PLUGINS", self.base["modulo-backend"]["environment"])
+        self.assertIn("CHORA_GL_BACKEND", self.base["chora"]["environment"])
+        self.assertEqual(self.base["praxis"]["environment"]["OIKOS_HEAVY_LOCK_DIR"], "/run/oikos/locks")
+        self.assertIn("${OIKOS_RUN}/locks:/run/oikos/locks", self.base["praxis"]["volumes"])
+        self.assertIn("../apps/praxis/heavy_lock.py:/etc/praxis/hooks/heavy_lock.py:ro", self.base["praxis"]["volumes"])
+
+    def test_nano_remote_burst_config_and_wol(self):
+        import tomllib
+        files = secrets.rendered(self._sample_secrets(), "nano")
+        self.assertIn("metron/mcp-tokens.json", files)
+        self.assertIn("praxis/host-remote-burst.toml", files)
+        self.assertIn("techne/remote-worker.toml", files)
+        host = tomllib.loads(files["praxis/host-remote-burst.toml"][0])
+        self.assertEqual(host["remote"]["leased_executors"], ["heavy-remote"])
+        self.assertEqual(host["worker_server"]["port"], 9444)
+        self.assertEqual(host["worker_server"]["tls_client_ca"], "/etc/praxis/ca/oikos-internal-ca.pem")
+        self.assertIn("remote-burst-0", [w["id"] for w in host["remote"]["workers"]])
+        worker = tomllib.loads(files["techne/remote-worker.toml"][0])
+        self.assertTrue(worker["lease"])
+        self.assertEqual(worker["executors"], ["heavy-remote"])
+        self.assertIn(":9444", worker["registry_url"])
+        self.assertIn("9444", "".join(self.nano["praxis"]["ports"]))
+        packet = heavy.wol_packet("aa:bb:cc:dd:ee:ff")
+        self.assertEqual(len(packet), 102)
+        self.assertEqual(packet[:6], b"\xff" * 6)
+        self.assertEqual(packet[6:12], bytes.fromhex("aabbccddeeff"))
+        with self.assertRaises(profile.Refused):
+            heavy.wol_packet("not-a-mac")
+
+    def test_praxis_heavy_lock_coordinates_with_oikosctl_heavy(self):
+        import asyncio
+        from types import SimpleNamespace
+        sys.path.insert(0, str(ROOT / "apps/praxis"))
+        import heavy_lock  # noqa: E402
+
+        with tempfile.TemporaryDirectory() as work:
+            lock_dir = pathlib.Path(work)
+
+            class DummyValidator:
+                transport = SimpleNamespace(base_url="https://chora.chora.svc:8200")
+
+                async def validate(self, source, check):
+                    # Slot 0 must be held while validator runs; oikosctl heavy cannot acquire it.
+                    self.assert_held = heavy.holders(lock_dir, 1)
+                    self.busy_during_run = heavy.acquire(lock_dir, 1)
+                    return "ok"
+
+            self.assertTrue(heavy_lock.wrap_async_validator(DummyValidator, lock_dir, 1, wait=1.0, heavy_services=("CHORA",)))
+            # Idempotent wrapping
+            self.assertFalse(heavy_lock.wrap_async_validator(DummyValidator, lock_dir, 1, wait=1.0, heavy_services=("CHORA",)))
+            v = DummyValidator()
+            self.assertEqual(asyncio.run(v.validate(None, SimpleNamespace(check_id="sweep"))), "ok")
+            self.assertEqual(v.assert_held[0]["task"], "praxis:chora")
+            self.assertIsNone(v.busy_during_run)
+            # Slot released after validator returns
+            self.assertEqual(heavy.holders(lock_dir, 1), [None])
+
+            # When oikosctl heavy holds the only slot, Praxis times out waiting cleanly.
+            slot, fd = heavy.acquire(lock_dir, 1, note="metron")
+            try:
+                self.assertEqual(slot, 0)
+                with self.assertRaises(TimeoutError):
+                    asyncio.run(heavy_lock.async_slot(lock_dir, 1, wait=0.15, note="praxis:logos").__aenter__())
+            finally:
+                os.close(fd)
+
+            # CLI mode acquires and releases the slot.
+            rc = heavy_lock.main(["--dir", str(lock_dir), "--slots", "1", "--task", "cli-test", "--", sys.executable, "-c", "pass"])
+            self.assertEqual(rc, 0)
+            self.assertEqual(heavy.holders(lock_dir, 1), [None])
+
+
+class DrillReceiptsAndWal(unittest.TestCase):
+    def test_receipt_envelope_and_modulo_delivery_and_fallback(self):
+        import http.server
+        import threading
+
+        with tempfile.TemporaryDirectory() as work:
+            work_path = pathlib.Path(work)
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", work_path / "key.pem"], check=True)
+            subprocess.run(["openssl", "pkey", "-in", work_path / "key.pem", "-pubout", "-out", work_path / "key.pub"], check=True)
+            receipt = {
+                "schema": "receipt.v1.json",
+                "envelope_type": "ReceiptEnvelope",
+                "format": "oikos.dr-receipt.v1",
+                "subject": "oikos.dr-drill",
+                "profile": "compact",
+                "snapshot": "abcdef1234567890",
+                "started": "2026-12-25T00:00:00Z",
+                "finished": "2026-12-25T00:00:05Z",
+                "rto_seconds": 5.0,
+                "verified": False,
+                "checks": {"restore": "ok", "files": "failed"},
+            }
+            envelope = signed.sign_receipt_envelope(receipt, work_path / "key.pem")
+            self.assertEqual(envelope["schema"], "receipt.v1.json")
+            self.assertEqual(envelope["kind"], "ReceiptEnvelope")
+            verified_stmt = json.loads(signed.opened(envelope, work_path / "key.pub"))
+            self.assertEqual(verified_stmt["snapshot"], "abcdef1234567890")
+
+            # Graceful fallback when OIKOS_MODULO_URL is unset
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("OIKOS_MODULO_URL", None)
+                self.assertIsNone(drill.post_receipt_to_modulo(envelope, receipt))
+                self.assertIsNone(drill.post_alert_to_modulo(receipt, envelope))
+
+            # Delivery to live local HTTP stub of Modulo
+            received = []
+
+            class Handler(http.server.BaseHTTPRequestHandler):
+                def _capture(self):
+                    length = int(self.headers.get("Content-Length", "0"))
+                    body = json.loads(self.rfile.read(length).decode())
+                    received.append((self.command, self.path, self.headers.get("X-API-Key"), body))
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"{}")
+
+                def do_POST(self):
+                    self._capture()
+
+                def do_PUT(self):
+                    self._capture()
+
+                def log_message(self, *_):
+                    pass
+
+            server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base_url = f"http://127.0.0.1:{server.server_port}"
+                with mock.patch.dict(os.environ, {"OIKOS_MODULO_URL": base_url, "OIKOS_MODULO_API_KEY": "mod_test"}):
+                    self.assertTrue(drill.post_receipt_to_modulo(envelope, receipt))
+                    self.assertTrue(drill.post_alert_to_modulo(receipt, envelope))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+            self.assertEqual(len(received), 2)
+            self.assertEqual(received[0][:3], ("POST", "/api/dossiers", "mod_test"))
+            self.assertEqual(received[0][3]["schema"], "receipt.v1.json")
+            self.assertEqual(received[1][:3], ("PUT", "/api/inbox/cards", "mod_test"))
+            self.assertEqual(received[1][3]["kind"], "operational_alert")
+            self.assertTrue(received[1][3]["payload"]["blocking"])
+
+    def test_backup_zfs_btrfs_and_pg_wal_paths(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work) / "root"
+            stage = root / "scratch" / "backup"
+            (root / "vault" / "postgres-wal").mkdir(parents=True)
+            stage.mkdir(parents=True)
+
+            # ZFS snapshot path
+            with (mock.patch.object(drill.shutil, "which", side_effect=lambda cmd: "/sbin/zfs" if cmd == "zfs" else None),
+                  mock.patch.object(drill.subprocess, "run", return_value=mock.Mock(stdout="tank/oikos\n")) as sp_run,
+                  mock.patch.object(drill, "shell") as sh):
+                used = drill.snapshot_vault("compact", root, stage, snapshot_mode="zfs")
+            self.assertEqual(used, "zfs")
+            cmds = [c.args[0] for c in sp_run.call_args_list]
+            self.assertTrue(any(c[:2] == ["zfs", "snapshot"] for c in cmds))
+            self.assertTrue(any(c[:2] == ["zfs", "destroy"] for c in cmds))
+            self.assertTrue(sh.called)
+
+            # Btrfs snapshot path
+            with (mock.patch.object(drill.shutil, "which", side_effect=lambda cmd: "/sbin/btrfs" if cmd == "btrfs" else None),
+                  mock.patch.object(drill.subprocess, "run", return_value=mock.Mock(stdout="")) as sp_run,
+                  mock.patch.object(drill, "shell") as sh):
+                used = drill.snapshot_vault("compact", root, stage, snapshot_mode="btrfs")
+            self.assertEqual(used, "btrfs")
+            cmds = [c.args[0] for c in sp_run.call_args_list]
+            self.assertTrue(any(c[:3] == ["btrfs", "subvolume", "snapshot"] for c in cmds))
+            self.assertTrue(any(c[:3] == ["btrfs", "subvolume", "delete"] for c in cmds))
+            self.assertTrue(sh.called)
+
+            # PG WAL archive path
+            with (mock.patch.object(drill.compose, "call", return_value=mock.Mock(stdout=b"tarbytes")) as comp_call,
+                  mock.patch.object(drill, "docker") as d_run,
+                  mock.patch.object(drill, "shell") as sh):
+                drill._archive_postgres_wal("compact", root, stage)
+            joined = [" ".join(str(x) for x in c.args) for c in comp_call.call_args_list]
+            self.assertTrue(any("pg_switch_wal" in j for j in joined))
+            self.assertTrue(any("pg_basebackup" in j for j in joined))
+            self.assertTrue(d_run.called and sh.called)
 
 
 if __name__ == "__main__":

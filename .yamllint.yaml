@@ -1,6 +1,5 @@
 extends: default
 ignore: |
-  legacy/
   .cache/
   .terraform/
   apps/modulo/plugin-chart/templates/

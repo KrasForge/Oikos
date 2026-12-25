@@ -49,24 +49,30 @@ services:
       OIKOS_HOST: ${OIKOS_HOST:?}
       OIKOS_PUBLIC_HOST: ${OIKOS_PUBLIC_HOST:?}
       GOMEMLIMIT: ${CADDY_MEM_MB}MiB
+    env_file: [{path: "${OIKOS_RUN}/secrets/caddy.env", format: raw}]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../infrastructure/30-identity-gateway/authelia/theme:/srv/sign-in-theme:ro
       - ${OIKOS_RUN:?}/secrets/break-glass:/etc/oikos/break-glass:ro
+      - ${OIKOS_RUN:?}/tls/caddy:/etc/oikos/tls:ro
       - ${OIKOS_ROOT:?}/vault/pki/caddy:/data
     read_only: true
     tmpfs: [/config, /tmp]
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     depends_on:
-      authelia: {condition: service_healthy}
+      step-ca: {condition: service_healthy}
+      authelia: {condition: service_started, required: false}
     mem_limit: ${CADDY_MEM_MB:?}m
     memswap_limit: ${CADDY_MEM_MB}m
     healthcheck:
       test: [CMD, wget, -q, --spider, "http://127.0.0.1:2019/config/"]
       interval: 15s
       start_period: 10s
-    networks: [oikos_edge, oikos_ingress]
+    networks:
+      oikos_edge: {}
+      oikos_ingress: {}
+      oikos_mesh: {aliases: [caddy.oikos]}
 
   authelia:
     <<: *control-plane
@@ -136,6 +142,9 @@ services:
       - -cwork_mem=${PG_WORK_MEM:?}
       - -ceffective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:?}
       - -cmax_connections=${PG_MAX_CONNECTIONS:?}
+      - -cwal_level=${PG_WAL_LEVEL:-replica}
+      - -carchive_mode=${PG_ARCHIVE_MODE:-off}
+      - -carchive_command=${PG_ARCHIVE_COMMAND:-/usr/local/bin/postgres-archive-wal.sh %p %f}
     environment:
       POSTGRES_DB: modulodb
       POSTGRES_USER: modulo
@@ -144,7 +153,9 @@ services:
     env_file: [{path: "${OIKOS_RUN}/secrets/postgres.env", format: raw}]
     volumes:
       - ${OIKOS_ROOT}/vault/postgres:/var/lib/postgresql/data
-      - ../clusters/netcup-compose/postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
+      - ${OIKOS_ROOT}/vault/postgres-wal:/var/lib/postgresql/wal-archive
+      - ../ops/backup/postgres-archive-wal.sh:/usr/local/bin/postgres-archive-wal.sh:ro
+      - ../ops/postgres-init/10-authelia.sh:/docker-entrypoint-initdb.d/10-authelia.sh:ro
     shm_size: 256m
     mem_limit: ${POSTGRES_MEM_MB:?}m
     memswap_limit: ${POSTGRES_MEM_MB}m
@@ -164,8 +175,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/modulodb
       SPRING_DATASOURCE_USERNAME: modulo
       SPRING_WEB_RESOURCES_ADD_MAPPINGS: "false"
-      MODULO_SECURITY_OIDC_JWK_SET_URI: http://caddy:8081/sso/jwks.json
+      MODULO_SECURITY_OIDC_JWK_SET_URI: https://caddy.oikos:8081/sso/jwks.json
       MODULO_SECURITY_OIDC_ISSUER_URI: https://${OIKOS_PUBLIC_HOST}/sso
+      MODULO_SECURITY_OIDC_CA_FILE: /etc/modulo/tls/ca.pem
+      MODULO_SECURITY_OIDC_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
+      MODULO_SECURITY_OIDC_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
       MODULO_SECURITY_RATE_LIMIT_REQUESTS_PER_MINUTE: "900"
       MODULO_SECURITY_RATE_LIMIT_BURST_CAPACITY: "900"
       MODULO_PRAXIS_ENABLED: "true"
@@ -174,10 +188,17 @@ services:
       MODULO_PRAXIS_CA_FILE: /etc/modulo/tls/ca.pem
       MODULO_PRAXIS_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
       MODULO_PRAXIS_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
-      NOESIS_BRIEF_URL: http://noesis.noesis.svc:8000
-      NOESIS_RESEARCH_URL: http://noesis.noesis.svc:8000
+      NOESIS_BRIEF_URL: https://noesis.noesis.svc:8443
+      NOESIS_RESEARCH_URL: https://noesis.noesis.svc:8443
+      NOESIS_CA_FILE: /etc/modulo/tls/ca.pem
+      NOESIS_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
+      NOESIS_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
+      SPRING_SSL_BUNDLE_PEM_OIKOS_TRUSTSTORE_CERTIFICATE: /etc/modulo/tls/ca.pem
+      SPRING_SSL_BUNDLE_PEM_OIKOS_KEYSTORE_CERTIFICATE: /etc/modulo/tls/tls.crt
+      SPRING_SSL_BUNDLE_PEM_OIKOS_KEYSTORE_PRIVATE_KEY: /etc/modulo/tls/tls.key
       MODULO_INTEGRATIONS_IPFS_ENABLED: "false"
       MODULO_UPLOAD_DIR: /uploads
+      MODULO_MAX_WARM_PLUGINS: ${MODULO_MAX_WARM_PLUGINS:?}
       OTEL_SDK_DISABLED: "true"
       JAVA_OPTS: -XX:+UseContainerSupport -Xms128m -Xmx${MODULO_JVM_XMX:?} ${MODULO_JVM_GC:?} -Djava.security.egd=file:/dev/./urandom
     env_file: [{path: "${OIKOS_RUN}/secrets/modulo.env", format: raw}]
@@ -204,6 +225,8 @@ services:
   modulo-frontend:
     <<: *control-plane
     image: ${MODULO_FRONTEND_IMAGE:?}
+    depends_on:
+      modulo-backend: {condition: service_started}
     environment:
       MODULO_OIDC_ISSUER: https://${OIKOS_PUBLIC_HOST}/sso
       MODULO_OIDC_CLIENT_ID: modulo-frontend
@@ -221,14 +244,25 @@ services:
     <<: *control-plane
     image: ${PRAXIS_IMAGE:?}
     command: [python, -m, praxis.host, serve, --config, /etc/praxis/config/host.toml]
+    environment:
+      PYTHONPATH: /etc/praxis/hooks
+      OIKOS_PROFILE: ${OIKOS_PROFILE:?}
+      OIKOS_HEAVY_LOCK_DIR: /run/oikos/locks
+      OIKOS_HEAVY_SLOTS: ${OIKOS_HEAVY_SLOTS:?}
+      OIKOS_HEAVY_SERVICES: ${OIKOS_HEAVY:?}
+      PRAXIS_EPHEMERAL_SOLVERS: ${PRAXIS_EPHEMERAL_SOLVERS:?}
+      PRAXIS_RELEASE_ON_GATE_SEC: ${PRAXIS_RELEASE_ON_GATE_SEC:?}
+      OIKOS_REMOTE_BURST: ${OIKOS_REMOTE_BURST:?}
     env_file: [{path: "${OIKOS_RUN}/secrets/praxis.env", format: raw}]
     volumes:
       - ${OIKOS_ROOT}/vault/praxis:/data
       - ${OIKOS_RUN}/secrets/praxis:/etc/praxis/config:ro
       - ${OIKOS_RUN}/tls/praxis:/etc/praxis/tls:ro
       - ${OIKOS_RUN}/tls/ca:/etc/praxis/ca:ro
-      # Whoever starts heavy work takes a lock here first (docs/operations/server-tiers.md).
-      - ${OIKOS_RUN}/locks:/run/oikos
+      - ../apps/praxis/heavy_lock.py:/etc/praxis/hooks/heavy_lock.py:ro
+      - ../apps/praxis/sitecustomize.py:/etc/praxis/hooks/sitecustomize.py:ro
+      # Shared heavy-solver flock directory; Praxis hooks and oikosctl heavy acquire heavy_solver.flock here.
+      - ${OIKOS_RUN}/locks:/run/oikos/locks
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -372,6 +406,41 @@ services:
     mem_limit: ${METRON_MEM_MB:?}m
     memswap_limit: ${METRON_MEM_MB}m
     networks:
+      oikos_mesh: {aliases: [metron-orchestrator.metron.svc]}
+
+  # Metron MCP server (:8150 over internal step-ca mTLS), matching apps/metron/metron.yaml.
+  metron-mcp:
+    <<: *heavy-worker
+    image: ${METRON_IMAGE:?}
+    command: [metron, serve, --http, --consumers, /opt/metron/consumers]
+    environment:
+      METRON_ROOT: /state
+      METRON_ASSETS: /srv/assets
+      METRON_DUCKLAKE: "on"
+      METRON_MCP_HTTP_HOST: 0.0.0.0
+      METRON_MCP_HTTP_PORT: "8150"
+      METRON_MCP_HEALTH_PORT: "8151"
+      METRON_MCP_AUTH_TOKENS_FILE: /etc/metron/clients/mcp-tokens.json
+      METRON_TLS_CERT_FILE: /etc/metron/tls/tls.crt
+      METRON_TLS_KEY_FILE: /etc/metron/tls/tls.key
+      METRON_TLS_CLIENT_CA_FILE: /etc/metron/tls/ca.pem
+    volumes:
+      - ${OIKOS_ROOT}/vault/metron:/state
+      - ../ops/telemetry/assets:/srv/assets:ro
+      - ${OIKOS_RUN}/secrets/metron:/etc/metron/clients:ro
+      - ${OIKOS_RUN}/tls/metron:/etc/metron/tls:ro
+    depends_on:
+      step-ca: {condition: service_healthy}
+    cpus: ${WORKER_CPUS}
+    mem_limit: ${METRON_MCP_MEM_MB:?}m
+    memswap_limit: ${METRON_MCP_MEM_MB}m
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8151/health', timeout=4)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
       oikos_mesh: {aliases: [metron.metron.svc]}
 
   logos:
@@ -455,6 +524,7 @@ services:
       # A sweep that needs more is refused before it starts, and there is one job for each GiB.
       CHORA_MEMORY_MB: ${CHORA_SWEEP_MB:?}
       OMP_NUM_THREADS: ${CHORA_MAX_THREADS:?}
+      CHORA_GL_BACKEND: ${CHORA_GL_BACKEND:?}
     volumes:
       - ${OIKOS_ROOT}/vault/chora:/work
       - ${OIKOS_RUN}/secrets/chora:/etc/chora/clients:ro

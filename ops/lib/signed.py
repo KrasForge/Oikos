@@ -1,4 +1,4 @@
-"""Ed25519 envelopes in the form of Modulo's signed decisions (Praxis, src/praxis/host/decisions.py)."""
+"""Ed25519 envelopes for Modulo's modulo.signoff-v1 (and legacy modulo.approval.decision.v1) receipts."""
 import base64
 import hashlib
 import json
@@ -7,6 +7,10 @@ import subprocess
 import tempfile
 
 from .profile import Refused
+
+SIGNOFF = "modulo.signoff-v1"
+SIGNOFF_FIELDS = ("format", "key_id", "receipt_id", "card_id", "card_revision", "source", "kind", "external_id",
+                  "artifact_sha256", "artifact_checked", "outcome", "principal", "rationale", "decided_at")
 
 DECISION = "modulo.approval.decision.v1"
 FIELDS = ("format", "keyId", "decisionId", "requestId", "requestRevision", "runId", "runAttempt", "nodeId", "blueprintDigest",
@@ -32,6 +36,25 @@ def sign(statement, key):
             "signature": base64.b64encode(signature).decode()}
 
 
+def sign_receipt_envelope(receipt, key):
+    """Wrap a receipt payload in a signed ReceiptEnvelope (receipt.v1.json)."""
+    statement = json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+    envelope = sign(statement, key)
+    envelope["schema"] = "receipt.v1.json"
+    envelope["kind"] = "ReceiptEnvelope"
+    return envelope
+
+
+def sign_signoff(fields, key):
+    """Sign a canonical modulo.signoff-v1 statement (matching Modulo ApprovalSigningService.signoff)."""
+    kid = key_id(key, private=True)
+    merged = {**dict.fromkeys(SIGNOFF_FIELDS, ""), **fields, "format": SIGNOFF, "key_id": kid}
+    statement = json.dumps([merged[f] for f in SIGNOFF_FIELDS], separators=(",", ":"))
+    envelope = sign(statement, key)
+    envelope["decisionId"] = merged["receipt_id"]
+    return envelope
+
+
 def opened(envelope, public_key):
     """The statement, if this very key signed it."""
     try:
@@ -50,13 +73,40 @@ def opened(envelope, public_key):
     return statement
 
 
-def approval(envelope, public_key, request, evidence):
+def approval(envelope, public_key, request, evidence, allow_legacy=True):
+    """Verify a Modulo modulo.signoff-v1 receipt (with optional fallback to modulo.approval.decision.v1)."""
     values = json.loads(opened(envelope, public_key))
-    if not isinstance(values, list) or len(values) != len(FIELDS):
+    if not isinstance(values, list) or not values:
         raise Refused("not a decision of Modulo")
-    fields = dict(zip(FIELDS, values))
-    if fields["format"] != DECISION or fields["requestId"] != request or fields["evidenceDigest"] != evidence:
-        raise Refused("the approval is for something else")
-    if fields["outcome"] != "APPROVE" or not fields["actor"]:
-        raise Refused("this is not an approval")
-    return fields
+
+    if values[0] == SIGNOFF:
+        if len(values) != len(SIGNOFF_FIELDS):
+            raise Refused("not a modulo.signoff-v1 receipt")
+        fields = dict(zip(SIGNOFF_FIELDS, values))
+        if fields["key_id"] != envelope["keyId"]:
+            raise Refused("signoff key_id does not match envelope keyId")
+        if fields["external_id"] != request or fields["artifact_sha256"] != evidence:
+            raise Refused("the approval is for something else")
+        if fields["artifact_checked"] not in ("upstream", "card", "true"):
+            raise Refused("the artifact was not verified before signoff")
+        if fields["outcome"] != "APPROVED" or not fields["principal"] or not fields["receipt_id"]:
+            raise Refused("this is not an approval")
+        return {
+            **fields,
+            "decisionId": fields["receipt_id"],
+            "actor": fields["principal"],
+            "requestId": fields["external_id"],
+            "evidenceDigest": fields["artifact_sha256"],
+        }
+
+    if allow_legacy and values[0] == DECISION:
+        if len(values) != len(FIELDS):
+            raise Refused("not a decision of Modulo")
+        fields = dict(zip(FIELDS, values))
+        if fields["requestId"] != request or fields["evidenceDigest"] != evidence:
+            raise Refused("the approval is for something else")
+        if fields["outcome"] != "APPROVE" or not fields["actor"]:
+            raise Refused("this is not an approval")
+        return fields
+
+    raise Refused("not a decision of Modulo")

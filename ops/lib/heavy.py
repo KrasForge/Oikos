@@ -8,7 +8,9 @@ import errno
 import fcntl
 import json
 import os
+import re
 import signal
+import socket
 import subprocess
 import time
 import uuid
@@ -110,6 +112,32 @@ def run(args):
         os.close(handle)
 
 
+def wol_packet(mac):
+    """Build a 102-byte Wake-on-LAN magic packet for a colon- or dash-separated MAC address."""
+    clean = re.sub(r"[:-]", "", mac.strip())
+    if not re.fullmatch(r"[0-9a-fA-F]{12}", clean):
+        raise Refused(f"invalid Wake-on-LAN MAC address: {mac}")
+    return b"\xff" * 6 + bytes.fromhex(clean) * 16
+
+
+def wake_on_lan(mac, broadcast="255.255.255.255", port=9):
+    """Send a Wake-on-LAN UDP magic packet to wake a sleeping remote-burst workstation."""
+    packet = wol_packet(mac)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.sendto(packet, (broadcast, int(port)))
+    return packet
+
+
+def wake(args):
+    mac = args.mac or os.environ.get("OIKOS_REMOTE_WOL_MAC", "")
+    if not mac:
+        raise Refused("set --mac or OIKOS_REMOTE_WOL_MAC to wake a remote-burst host")
+    broadcast = args.broadcast or os.environ.get("OIKOS_REMOTE_WOL_BROADCAST", "255.255.255.255")
+    wake_on_lan(mac, broadcast=broadcast, port=args.port)
+    print(f"sent Wake-on-LAN magic packet to {mac} via {broadcast}:{args.port}")
+
+
 def status(args):
     values = load(choose(args))
     for slot, holder in enumerate(holders(compose.paths()[1] / "locks", int(values["OIKOS_HEAVY_SLOTS"]))):
@@ -126,3 +154,8 @@ def register(commands):
     one.add_argument("task", nargs="...")
     one.set_defaults(run=run)
     inner.add_parser("status").set_defaults(run=status)
+    w = inner.add_parser("wake", help="send a Wake-on-LAN magic packet to the remote-burst workstation")
+    w.add_argument("--mac", default="")
+    w.add_argument("--broadcast", default="")
+    w.add_argument("--port", type=int, default=9)
+    w.set_defaults(run=wake)

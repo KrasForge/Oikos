@@ -26,7 +26,8 @@ own offline development needs. Application CI never changes a cluster: it publis
 new digest through a pull request.
 
 Most files here came from the other repositories on 2026-12-21. The list of every file and its origin is
-`docs/migration/` in commit `d4c58a9`. `legacy/` holds what nothing uses or tests any more.
+`docs/migration/` in commit `d4c58a9`. The retired `legacy/` archive and superseded `compose/compose.yaml` and
+`clusters/pi-compose/` stacks were removed once the v2.0 server tiers replaced them.
 
 ## Decisions that differ from the roadmap
 
@@ -50,7 +51,7 @@ The roadmap is outside this repository. These reasons were recorded by the owner
 
 ## State of the environments
 
-- **`clusters/netcup-compose`** describes the server that runs today. The server itself still runs from an older
-  checkout; see [Live server](../operations/live-server.md).
+- **`clusters/netcup-compose`** describes the server that runs today. Retained until the live Netcup host cuts over
+  to the v2.0 Compose server tiers; see [Live server](../operations/live-server.md).
 - **Server tiers** are tested but not deployed; see [Server tiers](../operations/server-tiers.md).
 - **`clusters/prod`** has never been deployed.
