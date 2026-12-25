@@ -5,6 +5,7 @@ resources:
 - secrets.yaml
 - applications.yaml
 - dr-verify
+- victoriatraces-policy.yaml
 configMapGenerator:
 - name: alloy-config
   namespace: observability
