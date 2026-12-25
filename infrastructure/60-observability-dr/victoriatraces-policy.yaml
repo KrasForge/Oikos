@@ -1,0 +1,55 @@
+# ADR-0014 / OIKOS-140: strict OTLP ingest policy for VictoriaTraces in namespace observability.
+# Allows OTLP/HTTP (4318) and OTLP/gRPC (4317) ingest only from internal engine namespaces,
+# Jaeger/HTTP query API (10428) only from observability and modulo, and denies all external
+# ingress and all egress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: victoriatraces
+  namespace: observability
+  annotations:
+    oikos.io/why: 'ADR-0014 Tier 2 traces: OTLP ingest only from internal engine namespaces; zero external ingress or egress'
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: victoria-traces
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: praxis
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: techne
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: noesis
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: chora
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: logos
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: metron
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: morphe
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: audit-core
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: modulo
+    toPorts:
+    - ports:
+      - port: '4317'
+        protocol: TCP
+      - port: '4318'
+        protocol: TCP
+  - fromEndpoints:
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+    - matchLabels:
+        k8s:io.kubernetes.pod.namespace: modulo
+    toPorts:
+    - ports:
+      - port: '10428'
+        protocol: TCP
+  egress: []

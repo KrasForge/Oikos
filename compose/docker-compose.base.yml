@@ -619,6 +619,31 @@ services:
     memswap_limit: ${JAIL_MEM_MB}m
     network_mode: none
 
+  # ---- Optional observability (ADR-0014 / OIKOS-140) --------------------------------------------------
+  # Single-binary VictoriaTraces (Tier 2): off by default on nano and compact; opt-in on expanded/cluster
+  # via `--profile observability-traces`. Custody-restricted spans never leave local 0600 storage.
+  victoriatraces:
+    <<: *engine
+    image: ${VICTORIATRACES_IMAGE:?}
+    profiles: [observability-traces]
+    user: "65534:65534"
+    command:
+      - -httpListenAddr=:10428,:4318
+      - -otlpGRPCListenAddr=:4317
+      - -retentionPeriod=30d
+      - -storageDataPath=/victoria-traces-data
+    environment:
+      GOMEMLIMIT: 400MiB
+    volumes:
+      - ${OIKOS_ROOT}/vault/victoriatraces:/victoria-traces-data
+    read_only: true
+    tmpfs: ["/tmp:size=64m,noexec,nosuid,nodev,mode=1777"]
+    cap_drop: [ALL]
+    mem_limit: ${VICTORIATRACES_MEM_MB:?}m
+    memswap_limit: ${VICTORIATRACES_MEM_MB}m
+    networks:
+      oikos_mesh: {aliases: [victoriatraces.oikos.internal]}
+
 # `isolated`: the bridge has no address of the host, so these networks reach neither the Internet nor the
 # host. Docker 28 or later.
 networks:
