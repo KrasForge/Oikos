@@ -37,7 +37,7 @@ the application, and only then retire the old one.
 Port 8444 opens Modulo without a public certificate or DNS, and only for the owner's certificate, which `oikosctl init` wrote to the
 offline medium. Import it into the browser. The certificate of the restore drill is refused there with status 403.
 
-**This door does not replace Authelia.** With Authelia down, Modulo still wants a session.
+**This door is independent of Authelia.** Once Caddy verifies the offline `CN=oikos-owner` X.509 client certificate, it bypasses Authelia forward-auth and authenticates requests directly to Modulo using the sealed break-glass API key, so break-glass login continues to work even when Authelia is stopped.
 
 If the server restarted, run `oikosctl up`: the opened secrets were in memory and are gone.
 

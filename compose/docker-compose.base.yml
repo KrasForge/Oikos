@@ -49,24 +49,30 @@ services:
       OIKOS_HOST: ${OIKOS_HOST:?}
       OIKOS_PUBLIC_HOST: ${OIKOS_PUBLIC_HOST:?}
       GOMEMLIMIT: ${CADDY_MEM_MB}MiB
+    env_file: [{path: "${OIKOS_RUN}/secrets/caddy.env", format: raw}]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../infrastructure/30-identity-gateway/authelia/theme:/srv/sign-in-theme:ro
       - ${OIKOS_RUN:?}/secrets/break-glass:/etc/oikos/break-glass:ro
+      - ${OIKOS_RUN:?}/tls/caddy:/etc/oikos/tls:ro
       - ${OIKOS_ROOT:?}/vault/pki/caddy:/data
     read_only: true
     tmpfs: [/config, /tmp]
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     depends_on:
-      authelia: {condition: service_healthy}
+      step-ca: {condition: service_healthy}
+      authelia: {condition: service_started, required: false}
     mem_limit: ${CADDY_MEM_MB:?}m
     memswap_limit: ${CADDY_MEM_MB}m
     healthcheck:
       test: [CMD, wget, -q, --spider, "http://127.0.0.1:2019/config/"]
       interval: 15s
       start_period: 10s
-    networks: [oikos_edge, oikos_ingress]
+    networks:
+      oikos_edge: {}
+      oikos_ingress: {}
+      oikos_mesh: {aliases: [caddy.oikos]}
 
   authelia:
     <<: *control-plane
@@ -164,8 +170,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/modulodb
       SPRING_DATASOURCE_USERNAME: modulo
       SPRING_WEB_RESOURCES_ADD_MAPPINGS: "false"
-      MODULO_SECURITY_OIDC_JWK_SET_URI: http://caddy:8081/sso/jwks.json
+      MODULO_SECURITY_OIDC_JWK_SET_URI: https://caddy.oikos:8081/sso/jwks.json
       MODULO_SECURITY_OIDC_ISSUER_URI: https://${OIKOS_PUBLIC_HOST}/sso
+      MODULO_SECURITY_OIDC_CA_FILE: /etc/modulo/tls/ca.pem
+      MODULO_SECURITY_OIDC_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
+      MODULO_SECURITY_OIDC_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
       MODULO_SECURITY_RATE_LIMIT_REQUESTS_PER_MINUTE: "900"
       MODULO_SECURITY_RATE_LIMIT_BURST_CAPACITY: "900"
       MODULO_PRAXIS_ENABLED: "true"
@@ -174,8 +183,14 @@ services:
       MODULO_PRAXIS_CA_FILE: /etc/modulo/tls/ca.pem
       MODULO_PRAXIS_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
       MODULO_PRAXIS_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
-      NOESIS_BRIEF_URL: http://noesis.noesis.svc:8000
-      NOESIS_RESEARCH_URL: http://noesis.noesis.svc:8000
+      NOESIS_BRIEF_URL: https://noesis.noesis.svc:8443
+      NOESIS_RESEARCH_URL: https://noesis.noesis.svc:8443
+      NOESIS_CA_FILE: /etc/modulo/tls/ca.pem
+      NOESIS_CLIENT_CERT_FILE: /etc/modulo/tls/tls.crt
+      NOESIS_CLIENT_KEY_FILE: /etc/modulo/tls/tls.key
+      SPRING_SSL_BUNDLE_PEM_OIKOS_TRUSTSTORE_CERTIFICATE: /etc/modulo/tls/ca.pem
+      SPRING_SSL_BUNDLE_PEM_OIKOS_KEYSTORE_CERTIFICATE: /etc/modulo/tls/tls.crt
+      SPRING_SSL_BUNDLE_PEM_OIKOS_KEYSTORE_PRIVATE_KEY: /etc/modulo/tls/tls.key
       MODULO_INTEGRATIONS_IPFS_ENABLED: "false"
       MODULO_UPLOAD_DIR: /uploads
       OTEL_SDK_DISABLED: "true"

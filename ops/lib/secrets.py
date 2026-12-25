@@ -66,6 +66,7 @@ def rendered(s, name):
         return json.dumps({t[token]: {"client_id": token.rsplit("_", 1)[1].lower(), "scopes": allowed} for token, allowed in scopes.items()})
 
     files = {
+        "caddy.env": env(MODULO_BREAK_GLASS_API_KEY="mod_" + k["MODULO_SECURITY_API_KEY"]),
         "postgres.env": env(POSTGRES_PASSWORD=k["POSTGRES_PASSWORD"], AUTHELIA_DB_PASSWORD=k["AUTHELIA_DB_PASSWORD"]),
         "authelia.env": env(AUTHELIA_STORAGE_POSTGRES_PASSWORD=k["AUTHELIA_DB_PASSWORD"]),
         "modulo.env": env(SPRING_DATASOURCE_PASSWORD=k["POSTGRES_PASSWORD"], MODULO_SECURITY_JWT_SECRET=k["MODULO_SECURITY_JWT_SECRET"],

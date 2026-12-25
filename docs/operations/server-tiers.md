@@ -81,8 +81,9 @@ worker): the worker asks for work, so the server needs no way in to it. The Prax
 ## Break glass
 
 Port 8444 opens Modulo without a public certificate or DNS, only for the owner's certificate. Import
-`break-glass-owner.crt` and its key from the offline medium. It does not replace Authelia: with Authelia down,
-Modulo still wants a session.
+`break-glass-owner.crt` and its key from the offline medium. After verifying `CN=oikos-owner` at TLS, Caddy
+bypasses Authelia forward-auth and authenticates directly to Modulo with the sealed break-glass API key, so
+break-glass remains usable when Authelia is stopped.
 
 ## Backup and restore
 
@@ -108,6 +109,5 @@ changes nothing. `--apply DIFF --approval DECISION` applies it only with a decis
 
 ## Known gaps
 
-- Modulo reads Noesis over plain HTTP on the internal network. The other engines answer only to a certificate.
 - The image of audit-core is not published, so its service cannot start.
 - Modulo has no way to the Internet on these tiers: plugins that fetch something do not work.

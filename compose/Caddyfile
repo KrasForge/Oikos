@@ -12,7 +12,16 @@
 	}
 }
 
-(modulo) {
+(authelia-forward-auth) {
+	forward_auth authelia:9091 {
+		uri /sso/api/authz/forward-auth
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {$OIKOS_PUBLIC_HOST}
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+}
+
+(security-headers) {
 	encode zstd gzip
 	header {
 		Strict-Transport-Security max-age=31536000
@@ -20,13 +29,25 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
+}
+
+# Standard human-facing ingress: Authelia forward-auth gates /api/* and /ws*.
+(modulo) {
+	import security-headers
 	handle /api/* {
+		import authelia-forward-auth
 		reverse_proxy modulo-backend:8080 {
 			header_up -Origin
+			header_up -X-API-Key
+			header_up -X-Break-Glass
 		}
 	}
 	handle /ws* {
-		reverse_proxy modulo-backend:8080
+		import authelia-forward-auth
+		reverse_proxy modulo-backend:8080 {
+			header_up -X-API-Key
+			header_up -X-Break-Glass
+		}
 	}
 	handle /sso* {
 		import /srv/sign-in-theme/theme.caddy
@@ -39,8 +60,40 @@
 	}
 }
 
-# Not published: the backend fetches Authelia's signing keys here.
-http://caddy:8081 {
+# Offline X.509 break-glass ingress: bypasses Authelia completely once CN=oikos-owner is
+# verified at TLS, authenticating directly to Modulo with the sealed break-glass API key.
+(modulo-break-glass) {
+	import security-headers
+	handle /api/* {
+		reverse_proxy modulo-backend:8080 {
+			header_up -Origin
+			header_up X-API-Key {$MODULO_BREAK_GLASS_API_KEY}
+			header_up X-Break-Glass true
+			header_up Remote-User oikos-owner
+			header_up Remote-Groups admin
+		}
+	}
+	handle /ws* {
+		reverse_proxy modulo-backend:8080 {
+			header_up X-API-Key {$MODULO_BREAK_GLASS_API_KEY}
+			header_up X-Break-Glass true
+			header_up Remote-User oikos-owner
+			header_up Remote-Groups admin
+		}
+	}
+	handle {
+		reverse_proxy modulo-frontend:80
+	}
+}
+
+# Not published: the backend fetches Authelia's signing keys over internal step-ca mTLS on oikos_mesh.
+https://caddy.oikos:8081 {
+	tls /etc/oikos/tls/tls.crt /etc/oikos/tls/tls.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/oikos/tls/ca.pem
+		}
+	}
 	handle /sso/jwks.json {
 		import authelia
 	}
@@ -50,8 +103,9 @@ https://{$OIKOS_HOST} {
 	import modulo
 }
 
-# Break glass: the same, but only with the offline client certificate, and with a server certificate that
-# needs neither a public CA nor DNS. The certificate of the restore drill (CN oikos-drill) is refused.
+# Break glass: independent of Authelia, requiring only the offline CN=oikos-owner client certificate
+# and a local server certificate that needs neither a public CA nor DNS. The certificate of the
+# restore drill (CN oikos-drill) is refused.
 https://{$OIKOS_HOST}:8444 {
 	tls internal {
 		client_auth {
@@ -63,6 +117,6 @@ https://{$OIKOS_HOST}:8444 {
 	route {
 		@other not vars {http.request.tls.client.subject} CN=oikos-owner
 		respond @other "Only the owner's certificate opens this door" 403
-		import modulo
+		import modulo-break-glass
 	}
 }

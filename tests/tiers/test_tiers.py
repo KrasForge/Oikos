@@ -137,6 +137,29 @@ class ComposeFiles(unittest.TestCase):
         self.assertIn("vm.swappiness = 100", files["etc/sysctl.d/80-oikos.conf"])
         self.assertFalse([n for n, text in files.items() if "@OIKOS@" in text])
 
+    def test_caddy_forward_auth_internal_mtls_and_break_glass(self):
+        caddyfile = (ROOT / "compose/Caddyfile").read_text()
+        self.assertIn("forward_auth authelia:9091", caddyfile)
+        self.assertIn("uri /sso/api/authz/forward-auth", caddyfile)
+        self.assertIn("https://caddy.oikos:8081", caddyfile)
+        self.assertNotIn("http://caddy:8081", caddyfile)
+        self.assertIn("trust_pool file /etc/oikos/tls/ca.pem", caddyfile)
+        self.assertIn("(modulo-break-glass)", caddyfile)
+        self.assertIn("header_up X-API-Key {$MODULO_BREAK_GLASS_API_KEY}", caddyfile)
+        break_glass_section = caddyfile.split("(modulo-break-glass)", 1)[1].split("https://caddy.oikos:8081", 1)[0]
+        self.assertNotIn("authelia-forward-auth", break_glass_section)
+        self.assertNotIn("forward_auth", break_glass_section)
+        modulo_env = self.base["modulo-backend"]["environment"]
+        self.assertEqual(modulo_env["NOESIS_BRIEF_URL"], "https://noesis.noesis.svc:8443")
+        self.assertEqual(modulo_env["NOESIS_RESEARCH_URL"], "https://noesis.noesis.svc:8443")
+        self.assertEqual(modulo_env["MODULO_SECURITY_OIDC_JWK_SET_URI"], "https://caddy.oikos:8081/sso/jwks.json")
+        self.assertEqual(modulo_env["NOESIS_CA_FILE"], "/etc/modulo/tls/ca.pem")
+        caddy_svc = self.base["caddy"]
+        self.assertIn("oikos_mesh", caddy_svc["networks"])
+        self.assertFalse(caddy_svc["depends_on"]["authelia"].get("required", True))
+        services_txt = (ROOT / "security/pki/services.txt").read_text()
+        self.assertIn("caddy 0 caddy caddy.oikos", services_txt)
+
 
 class Allowlist(unittest.TestCase):
     def test_names_and_the_port(self):

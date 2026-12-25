@@ -1,4 +1,5 @@
 # name uid names in the certificate. The directory /tls/<name> belongs to that uid.
+caddy 0 caddy caddy.oikos
 modulo 1001 modulo-backend
 praxis 10002 praxis.praxis.svc
 noesis 10001 noesis.noesis.svc
