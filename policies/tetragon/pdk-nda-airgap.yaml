@@ -1,0 +1,43 @@
+# Phylax (Domain IV, ADR-0018, MORPHE-116, SAB-HW-06): kernel-level eBPF network air-gap
+# guardrail for commercial NDA foundry PDK and proprietary IP hard-macro Morphe/EDA cells.
+# Synchronously kills (SIGKILL) any attempt inside pods labeled oikos.io/custody-zone=pdk-nda-airgap
+# to invoke sys_connect or sys_sendto so proprietary PDKs/RTL can never reach external sockets or
+# cloud LLM endpoints.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: pdk-nda-airgap
+  labels:
+    oikos.io/component: phylax
+    oikos.io/domain: domain-iv-hardware-eda
+    oikos.io/adr: adr-0018
+  annotations:
+    oikos.io/why: 'blocks outbound sys_connect and sys_sendto syscalls inside pdk-nda-airgap Morphe/EDA cells with Sigkill (MORPHE-116, SAB-HW-06, ADR-0018)'
+spec:
+  podSelector:
+    matchExpressions:
+    - key: oikos.io/custody-zone
+      operator: In
+      values:
+      - pdk-nda-airgap
+  kprobes:
+  - call: sys_connect
+    syscall: true
+    args:
+    - index: 0
+      type: int
+    - index: 1
+      type: sockaddr
+    selectors:
+    - matchActions:
+      - action: Sigkill
+  - call: sys_sendto
+    syscall: true
+    args:
+    - index: 0
+      type: int
+    - index: 4
+      type: sockaddr
+    selectors:
+    - matchActions:
+      - action: Sigkill

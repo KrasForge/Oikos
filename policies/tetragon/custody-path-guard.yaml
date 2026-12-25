@@ -1,0 +1,48 @@
+# Phylax (Domain V, ADR-0019, OIKOS-105): kernel-level eBPF custody path guard enforcing
+# /var/lib/oikos/custody/ isolation. Synchronously kills (SIGKILL) any unauthorized worker or
+# engine pod attempting security_file_open under /var/lib/oikos/custody/, while excluding
+# authorized custody broker pods (oikos.io/custody-broker=true).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: custody-path-guard
+  labels:
+    oikos.io/component: phylax
+    oikos.io/domain: domain-v-oikos-ops
+    oikos.io/adr: adr-0019
+  annotations:
+    oikos.io/why: 'blocks unauthorized security_file_open calls under /var/lib/oikos/custody/ from worker and engine pods with Sigkill (OIKOS-105, ADR-0019)'
+spec:
+  podSelector:
+    matchExpressions:
+    - key: oikos.io/custody-broker
+      operator: NotIn
+      values:
+      - "true"
+    - key: app
+      operator: In
+      values:
+      - audit-core
+      - basanos
+      - techne-worker
+      - praxis-cell
+      - morphe
+      - morphe-eda
+      - logos
+      - chora
+      - noesis
+      - aristoteles-mev-runner
+  kprobes:
+  - call: security_file_open
+    syscall: false
+    args:
+    - index: 0
+      type: file
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: Prefix
+        values:
+        - /var/lib/oikos/custody/
+      matchActions:
+      - action: Sigkill
