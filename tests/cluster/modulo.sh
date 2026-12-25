@@ -47,6 +47,7 @@ yq 'select(.kind == "Namespace" and .metadata.name == "modulo")' "$work/modulo.y
 kubectl -n modulo create secret generic modulo --from-literal=PRAXIS_MODULO_TOKEN=stub-token-0123456789
 kubectl -n modulo create secret generic modulo-db-app --from-literal=username=modulo --from-literal=password=stub
 kubectl -n modulo create secret generic modulo-praxis-client --from-literal=tls.crt=stub --from-literal=tls.key=stub
+kubectl -n modulo create secret generic modulo-noesis-client --from-literal=tls.crt=stub --from-literal=tls.key=stub
 kubectl -n modulo create configmap oikos-internal-ca --from-literal=oikos-internal-ca.pem=stub
 deploy_release_gates
 
