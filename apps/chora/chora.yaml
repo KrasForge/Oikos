@@ -208,9 +208,20 @@ spec:
         env:
         - name: CHORA_SIGNING_KEY
           value: /etc/chora/clients/key.pem
+        # ADR-0017 §4.9 two-lane :8200 admission (CHORA-235, OIKOS-148):
+        # Fast lane <= 64 MiB / 250 ms / 2 threads; Heavy lane <= 1024 MiB behind heavy_solver.flock;
+        # sustained parallel RSS strictly < 1152 MiB.
+        - name: CHORA_FAST_ARENA_MB
+          value: '64'
+        - name: CHORA_FAST_WALL_MS
+          value: '250'
+        - name: CHORA_FAST_THREADS
+          value: '2'
         # A sweep that needs more is refused before it starts, and there is one job for each GiB.
         - name: CHORA_MEMORY_MB
           value: '1024'
+        - name: CHORA_RSS_CAP_MB
+          value: '1152'
         ports:
         - containerPort: 8200
           name: mcp
@@ -219,9 +230,9 @@ spec:
         resources:
           requests:
             cpu: '1'
-            memory: 1536Mi
+            memory: 512Mi
           limits:
-            memory: 1536Mi
+            memory: 1152Mi
         readinessProbe:
           httpGet: &health
             path: /healthz

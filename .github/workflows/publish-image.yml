@@ -8,6 +8,21 @@
 #       uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
 #       with: {image: praxis, file: deploy/oci/Dockerfile, test: deploy/oci/smoke.sh}
 #
+# Rootless chora:v2 C++17 kernel packaging (ADR-0017, OIKOS-148):
+#   jobs:
+#     chora-v2:
+#       permissions: {contents: read, packages: write, id-token: write}
+#       uses: KrasForge/Oikos/.github/workflows/publish-image.yml@main
+#       with:
+#         image: chora
+#         tag: v2
+#         file: deploy/Dockerfile
+#         target: chora-v2-rootless
+#         require_nonroot: true
+#         trivy_scan: true
+#         trivy_severity: HIGH,CRITICAL
+#         test: deploy/smoke.py
+#
 # The certificate names this file, not the caller, so the conditions on `publish` are part of the
 # trust: without them a pull request could call the workflow and get a valid signature.
 name: Publish image
@@ -15,10 +30,14 @@ on:
   workflow_call:
     inputs:
       image: {type: string, required: true, description: Name below ghcr.io/krasforge/}
+      tag: {type: string, default: '', description: 'Optional release tag pushed alongside main after signing (e.g. v2 for rootless chora:v2)'}
       file: {type: string, default: Dockerfile}
       context: {type: string, default: .}
-      target: {type: string, default: '', description: Stage to build}
+      target: {type: string, default: '', description: 'Stage to build (e.g. chora-v2-rootless for ADR-0017 chora:v2)'}
       private_base: {type: boolean, default: false, description: 'The Dockerfile takes a private image of ghcr.io/krasforge, whose package lists the calling repository'}
+      require_nonroot: {type: boolean, default: true, description: 'Fail closed if the built OCI image runs as root (UID 0 or unset USER)'}
+      trivy_scan: {type: boolean, default: true, description: 'Run Trivy vulnerability scan on the built OCI image before publish/sign'}
+      trivy_severity: {type: string, default: 'CRITICAL', description: 'Trivy vulnerability severities that fail OCI packaging (e.g. HIGH,CRITICAL for chora:v2)'}
       test: {type: string, default: '', description: 'Shell command that tests the built image, named by $IMAGE'}
     outputs:
       digest: {description: Digest of the published image; empty on pull requests, value: '${{ jobs.publish.outputs.digest }}'}
@@ -34,10 +53,14 @@ jobs:
     timeout-minutes: 60
     permissions: {contents: read, packages: read}
     env: &names
+      IMAGE_NAME: ${{ inputs.image }}
       IMAGE: ghcr.io/krasforge/${{ inputs.image }}:${{ github.sha }}
+      RELEASE_TAG: ${{ inputs.tag }}
       FILE: ${{ inputs.file }}
       CONTEXT: ${{ inputs.context }}
       TARGET: ${{ inputs.target }}
+      REQUIRE_NONROOT: ${{ inputs.require_nonroot }}
+      TRIVY_SEVERITY: ${{ inputs.trivy_severity }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,13 +73,42 @@ jobs:
       - &build
         name: Build
         run: |
+          extra_labels=()
+          if [ "$IMAGE_NAME" = "chora" ] && [ "$RELEASE_TAG" = "v2" ]; then
+            extra_labels+=(
+              --label "io.oikos.chora.kernel=cpp17-v2"
+              --label "io.oikos.chora.rss_cap_mib=1152"
+              --label "io.oikos.chora.adr=ADR-0017"
+            )
+          fi
           docker buildx build --load --platform linux/amd64 --provenance=false --sbom=false \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "io.oikos.rootless=$REQUIRE_NONROOT" \
+            "${extra_labels[@]}" \
             --file "$FILE" ${TARGET:+--target "$TARGET"} --tag "$IMAGE" "$CONTEXT"
       - &base-logout
         if: inputs.private_base
         run: docker logout ghcr.io
+      - &verify-nonroot
+        name: Verify rootless non-root OCI user
+        if: inputs.require_nonroot
+        run: |
+          user=$(docker image inspect --format '{{.Config.User}}' "$IMAGE")
+          echo "OCI Config.User=${user:-<unset>}"
+          case "${user:-}" in
+            ""|0|0:*|root|root:*)
+              echo "Refusing root OCI image $IMAGE (OIKOS-148 requires rootless non-root USER)" >&2
+              exit 1
+              ;;
+          esac
+      - &trivy-scan
+        name: Trivy vulnerability scan
+        if: inputs.trivy_scan
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock:ro \
+            ghcr.io/aquasecurity/trivy:0.69.0 image \
+            --exit-code 1 --ignore-unfixed --severity "$TRIVY_SEVERITY" "$IMAGE"
       - &test
         name: Test
         if: inputs.test != ''
@@ -77,6 +129,8 @@ jobs:
       - *base-login
       - *build
       - *base-logout
+      - *verify-nonroot
+      - *trivy-scan
       - *test
       - uses: *login
         with: *ghcr
@@ -96,6 +150,7 @@ jobs:
     env:
       NAME: ghcr.io/krasforge/${{ inputs.image }}
       DIGEST: ${{ needs.publish.outputs.digest }}
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {repository: KrasForge/Oikos, ref: main, persist-credentials: false}
@@ -112,3 +167,8 @@ jobs:
       # Renovate follows this tag to propose the new digest to Oikos, so it moves last.
       - name: Tag as main
         run: skopeo copy --preserve-digests "docker://$NAME@$DIGEST" "docker://$NAME:main"
+      - name: Tag release alias (e.g. chora:v2)
+        if: inputs.tag != ''
+        run: |
+          [[ "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || { echo "Invalid release tag: $RELEASE_TAG" >&2; exit 1; }
+          skopeo copy --preserve-digests "docker://$NAME@$DIGEST" "docker://$NAME:$RELEASE_TAG"

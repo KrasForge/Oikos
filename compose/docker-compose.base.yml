@@ -521,6 +521,7 @@ services:
   chora:
     <<: *heavy-worker
     image: ${CHORA_IMAGE:?}
+    user: "10001:10001"
     command:
       - serve
       - --workspace=/work
@@ -533,8 +534,12 @@ services:
       - --tls-client-ca=/etc/chora/tls/ca.pem
     environment:
       CHORA_SIGNING_KEY: /etc/chora/clients/key.pem
+      CHORA_FAST_ARENA_MB: "64"
+      CHORA_FAST_WALL_MS: "250"
+      CHORA_FAST_THREADS: "2"
       # A sweep that needs more is refused before it starts, and there is one job for each GiB.
       CHORA_MEMORY_MB: ${CHORA_SWEEP_MB:?}
+      CHORA_RSS_CAP_MB: ${CHORA_MEM_MB:?}
       OMP_NUM_THREADS: ${CHORA_MAX_THREADS:?}
       CHORA_GL_BACKEND: ${CHORA_GL_BACKEND:?}
     volumes:
