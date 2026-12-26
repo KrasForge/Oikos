@@ -15,4 +15,4 @@ generatorOptions:
   disableNameSuffixHash: true
 images:
 - name: ghcr.io/krasforge/praxis
-  digest: sha256:db06c4955770597b5bc528c47e6fe62ac99576d1d87f54350cb979426ff460c3
+  digest: sha256:2484484428186ce2e01622fded0959546e72ad8e25c91e9f7d894a0ab6f22fc9

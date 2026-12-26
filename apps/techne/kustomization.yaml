@@ -12,4 +12,4 @@ configMapGenerator:
   - hardware-engineer.md
 images:
 - name: ghcr.io/krasforge/techne
-  digest: sha256:f2799780d636a3bfc79505682ba749eefeea362259d70864c831fdcafa66af32
+  digest: sha256:3b72319a6841cb687d2519b3d59a75f908bede56bd7bfc13b1a25b1183d87fa3

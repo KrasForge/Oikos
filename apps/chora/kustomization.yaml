@@ -6,4 +6,4 @@ resources:
 - ../../policies/cilium/chora
 images:
 - name: ghcr.io/krasforge/chora
-  digest: sha256:d8d2817a6cb591504041f3b0cb22d78cf883079de67eceb706ca19ff7f6b2fa8
+  digest: sha256:795d66dd8decbaa07a6d439c32b26e2504730f8242f16b66f5c6f02a31ed21a5
