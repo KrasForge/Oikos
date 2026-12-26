@@ -1,0 +1,210 @@
+{
+  "nodes": {
+    "basanos": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798245075,
+        "narHash": "sha256-GPGQbzoRwdigLkPBhtaSyTXTT+xBxL9dAu9Tk+/Vz+c=",
+        "owner": "KrasForge",
+        "repo": "audit-core",
+        "rev": "35df84d34a79459c715a4f7d143e72bf55d57795",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "audit-core",
+        "type": "github"
+      }
+    },
+    "chora": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798251900,
+        "narHash": "sha256-/KJpWwWi8qSMDnajfPNo6DULwJDwGsA4EOBKyjMTcvc=",
+        "owner": "KrasForge",
+        "repo": "Chora",
+        "rev": "6daecd5ff18ad72d868345d05d1fd33d8c37f9ec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Chora",
+        "type": "github"
+      }
+    },
+    "disko": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797949780,
+        "narHash": "sha256-XwF3dhY89Ztg4EbR8qpMmMKSh+DkQxdv7xvbB/QtM/w=",
+        "owner": "nix-community",
+        "repo": "disko",
+        "rev": "2e99380b326b8007a24c3ab27551a9de8c652e1c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "disko",
+        "type": "github"
+      }
+    },
+    "laplace": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798245231,
+        "narHash": "sha256-rs8vMcEoxw4mGQm/GK5H3zVdQvRp1i+qcWEY0JKZtrQ=",
+        "owner": "KrasForge",
+        "repo": "Laplace",
+        "rev": "53afe27d8928cd8baf9426fbffe49693c4a456c2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Laplace",
+        "type": "github"
+      }
+    },
+    "logos": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798258143,
+        "narHash": "sha256-ob0o63IJyQqvmAo7zMNtWeFWo38r4Ui+lOSASW964hQ=",
+        "owner": "KrasForge",
+        "repo": "Logos",
+        "rev": "ba738769ae073fe4e7d037715ab7d44ec90250f5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Logos",
+        "type": "github"
+      }
+    },
+    "modulo": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798251900,
+        "narHash": "sha256-9kQ4+AlpGsvUOICOuzKkHocyxbjlvk9SX/kbJLmeAMs=",
+        "owner": "KrasForge",
+        "repo": "Modulo",
+        "rev": "0d627383d32072221af6eb7c056d8bf4cea1be3c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Modulo",
+        "type": "github"
+      }
+    },
+    "morphe": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798244752,
+        "narHash": "sha256-e7wN4IjDZ7rr5RPjN9SXelZ9IOBZHyput+DSPtGv97U=",
+        "owner": "KrasForge",
+        "repo": "Morphe",
+        "rev": "3846cea3004253d4942f87102ef195c9db905a7c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Morphe",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1797992934,
+        "narHash": "sha256-87L3IbZXHiTMm++tTFFuX8MmiGxnsxYRj16TOZ4z6iw=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "a70507a5bf7d2cf17e49402ec3da4471a4d2867d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "noesis": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798251765,
+        "narHash": "sha256-odw6fLdSPwFHKzcHsYpeSRqLx2z5SkPkoCO078ChAfM=",
+        "owner": "KrasForge",
+        "repo": "Noesis",
+        "rev": "e4ae30a6c4cb763c290bbbff1faec421731ae87a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Noesis",
+        "type": "github"
+      }
+    },
+    "praxis": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798251850,
+        "narHash": "sha256-4+I2XzcT0a94KdMAyiKWy5HfhQA7ylet8Em9652AubA=",
+        "owner": "KrasForge",
+        "repo": "Praxis",
+        "rev": "1a438c7dd106a69ab908b1c37083181b46b2215d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Praxis",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "basanos": "basanos",
+        "chora": "chora",
+        "disko": "disko",
+        "laplace": "laplace",
+        "logos": "logos",
+        "modulo": "modulo",
+        "morphe": "morphe",
+        "nixpkgs": "nixpkgs",
+        "noesis": "noesis",
+        "praxis": "praxis",
+        "techne": "techne"
+      }
+    },
+    "techne": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798257929,
+        "narHash": "sha256-co4pOtOkLlGjRx0WAoEWe+6pUbHA0FkRk/iB6oaM6kw=",
+        "owner": "KrasForge",
+        "repo": "Techne",
+        "rev": "1c3550109bbb981f1c79deef8a5e6ba523ba5f80",
+        "type": "github"
+      },
+      "original": {
+        "owner": "KrasForge",
+        "ref": "main",
+        "repo": "Techne",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

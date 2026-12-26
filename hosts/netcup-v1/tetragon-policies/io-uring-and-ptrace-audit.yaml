@@ -1,0 +1,16 @@
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: io-uring-and-ptrace-audit
+spec:
+  kprobes:
+  - call: sys_io_uring_setup
+    syscall: true
+    args:
+    - index: 0
+      type: int
+  - call: sys_ptrace
+    syscall: true
+    args:
+    - index: 0
+      type: int
