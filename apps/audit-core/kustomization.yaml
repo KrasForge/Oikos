@@ -7,4 +7,4 @@ resources:
 - ../../policies/cilium/audit-core
 images:
 - name: ghcr.io/krasforge/audit-core
-  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  digest: sha256:fc4d037511f6bf8bec6d3273093c2dcbfb9100978347f5bcbcff0adc28c92fad

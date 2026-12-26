@@ -6,4 +6,4 @@ resources:
 - ../../policies/cilium/metron
 images:
 - name: ghcr.io/krasforge/metron
-  digest: sha256:1a80703bf21fae922db195e61067ae864ef94b925c67e89eedfe03fabf341d8b
+  digest: sha256:508799ae344d19e8ff969ba5533e34cc7348e2ffc2cb27f1258b674b44b189b0
