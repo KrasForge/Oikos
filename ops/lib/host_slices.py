@@ -22,6 +22,10 @@ HOST_MANIFEST_SCHEMA = "aristoteles.oikos.host_manifest-v1"
 DEFAULT_FLOCK_PATH = "/run/oikos/locks/heavy_solver.flock"
 DEFAULT_ACQUIRE_TIMEOUT_MS = 600_000
 MIB_PER_GIB = 1024
+NATS_SERVER_VERSION = "2.15.4"
+COMPACT_NATS_JETSTREAM_MAX_MEMORY_MIB = 256
+COMPACT_GRAPH_PROJECTION_BACKEND = "postgres_rls_chora_choravp1"
+OPT_IN_NEO4J_GRAPH_BACKEND = "neo4j_opt_in"
 
 SLICE_ORDER = (
     "oikos-core.slice",
@@ -94,6 +98,10 @@ HOST_PROFILES: dict[str, dict[str, Any]] = {
         "physical_ram_mib": 16 * MIB_PER_GIB,  # 16384 MiB
         "min_kernel_headroom_mib": 1 * MIB_PER_GIB,  # 1024 MiB (1.0 GiB)
         "swap_enabled": False,
+        "neo4j_enabled": False,
+        "graph_projection_backend": COMPACT_GRAPH_PROJECTION_BACKEND,
+        "nats_server_version": NATS_SERVER_VERSION,
+        "nats_jetstream_max_memory_mib": COMPACT_NATS_JETSTREAM_MAX_MEMORY_MIB,
         "cgroup_slices": {
             "oikos-core.slice": {
                 "memory_low_mib": 1024,
@@ -120,6 +128,10 @@ HOST_PROFILES: dict[str, dict[str, Any]] = {
         "physical_ram_mib": 64 * MIB_PER_GIB,  # 65536 MiB
         "min_kernel_headroom_mib": 4 * MIB_PER_GIB,  # 4096 MiB (4.0 GiB)
         "swap_enabled": False,
+        "neo4j_enabled": True,
+        "graph_projection_backend": OPT_IN_NEO4J_GRAPH_BACKEND,
+        "nats_server_version": NATS_SERVER_VERSION,
+        "nats_jetstream_max_memory_mib": COMPACT_NATS_JETSTREAM_MAX_MEMORY_MIB,
         "cgroup_slices": {
             "oikos-core.slice": {
                 "memory_low_mib": 2048,
@@ -146,6 +158,10 @@ HOST_PROFILES: dict[str, dict[str, Any]] = {
         "physical_ram_mib": 128 * MIB_PER_GIB,  # 131072 MiB
         "min_kernel_headroom_mib": 8 * MIB_PER_GIB,  # 8192 MiB (8.0 GiB)
         "swap_enabled": False,
+        "neo4j_enabled": True,
+        "graph_projection_backend": OPT_IN_NEO4J_GRAPH_BACKEND,
+        "nats_server_version": NATS_SERVER_VERSION,
+        "nats_jetstream_max_memory_mib": COMPACT_NATS_JETSTREAM_MAX_MEMORY_MIB,
         "cgroup_slices": {
             "oikos-core.slice": {
                 "memory_low_mib": 4096,
@@ -258,6 +274,37 @@ def validate_host_manifest(
     if not required_tiers.issubset(present_tiers):
         raise SliceBudgetError(f"custody_zones missing required tiers: {sorted(required_tiers - present_tiers)}")
 
+    is_compact = (
+        manifest.get("host_profile") == "oikos_compact_16gb_noswap"
+        or physical_ram_mib <= 16 * MIB_PER_GIB
+    )
+    if "neo4j_enabled" in manifest:
+        neo4j_flag = manifest["neo4j_enabled"]
+        if not isinstance(neo4j_flag, bool):
+            raise SliceBudgetError(f"neo4j_enabled must be a boolean, got {neo4j_flag!r}")
+        if is_compact and neo4j_flag:
+            raise SliceBudgetError(
+                "neo4j_enabled cannot be True on compact 16 GiB hosts (ADR-0023 Seam 1); "
+                "delegate to PostgreSQL RLS + Chora CHORAVP1"
+            )
+
+    if "nats_jetstream_max_memory_mib" in manifest:
+        js_mem = manifest["nats_jetstream_max_memory_mib"]
+        if not isinstance(js_mem, int) or isinstance(js_mem, bool) or js_mem <= 0:
+            raise SliceBudgetError(
+                f"nats_jetstream_max_memory_mib must be a positive integer, got {js_mem!r}"
+            )
+        core_max = slices["oikos-core.slice"]["memory_max_mib"]
+        if is_compact and js_mem > COMPACT_NATS_JETSTREAM_MAX_MEMORY_MIB:
+            raise SliceBudgetError(
+                f"nats_jetstream_max_memory_mib ({js_mem} MiB) exceeds compact 16 GiB cap "
+                f"({COMPACT_NATS_JETSTREAM_MAX_MEMORY_MIB} MiB)"
+            )
+        if js_mem > core_max // 2:
+            raise SliceBudgetError(
+                f"nats_jetstream_max_memory_mib ({js_mem} MiB) exceeds half of oikos-core.slice ({core_max} MiB)"
+            )
+
     return {
         "physical_ram_mib": physical_ram_mib,
         "slice_sum_mib": slice_sum_mib,
@@ -272,6 +319,8 @@ def build_host_manifest(
     slice_overrides: dict[str, dict[str, Any]] | None = None,
     swap_enabled: bool | None = None,
     min_kernel_headroom_mib: int | None = None,
+    neo4j_enabled: bool | None = None,
+    nats_jetstream_max_memory_mib: int | None = None,
 ) -> dict[str, Any]:
     """Build and validate a canonical `aristoteles.oikos.host_manifest-v1` document."""
     if profile_name not in HOST_PROFILES:
@@ -283,6 +332,15 @@ def build_host_manifest(
     swap = spec["swap_enabled"] if swap_enabled is None else swap_enabled
     required_headroom = (
         spec["min_kernel_headroom_mib"] if min_kernel_headroom_mib is None else min_kernel_headroom_mib
+    )
+    resolved_neo4j = spec["neo4j_enabled"] if neo4j_enabled is None else neo4j_enabled
+    resolved_graph_backend = (
+        OPT_IN_NEO4J_GRAPH_BACKEND if resolved_neo4j else COMPACT_GRAPH_PROJECTION_BACKEND
+    )
+    resolved_js_mem = (
+        spec["nats_jetstream_max_memory_mib"]
+        if nats_jetstream_max_memory_mib is None
+        else nats_jetstream_max_memory_mib
     )
 
     slices = spec["cgroup_slices"]
@@ -297,6 +355,10 @@ def build_host_manifest(
         "host_profile": spec["host_profile"],
         "physical_ram_mib": ram_mib,
         "swap_enabled": swap,
+        "neo4j_enabled": resolved_neo4j,
+        "graph_projection_backend": resolved_graph_backend,
+        "nats_server_version": spec["nats_server_version"],
+        "nats_jetstream_max_memory_mib": resolved_js_mem,
         "cgroup_slices": {name: slices[name] for name in SLICE_ORDER},
         "custody_zones": copy.deepcopy(list(CANONICAL_CUSTODY_ZONES)),
     }
@@ -340,6 +402,8 @@ def generate_systemd_slices(
     slice_overrides: dict[str, dict[str, Any]] | None = None,
     swap_enabled: bool | None = None,
     min_kernel_headroom_mib: int | None = None,
+    neo4j_enabled: bool | None = None,
+    nats_jetstream_max_memory_mib: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Return `(manifest, {slice_filename: unit_text})` for a validated host profile."""
     manifest = build_host_manifest(
@@ -348,6 +412,8 @@ def generate_systemd_slices(
         slice_overrides=slice_overrides,
         swap_enabled=swap_enabled,
         min_kernel_headroom_mib=min_kernel_headroom_mib,
+        neo4j_enabled=neo4j_enabled,
+        nats_jetstream_max_memory_mib=nats_jetstream_max_memory_mib,
     )
     units = {
         name: render_systemd_slice(
