@@ -1,0 +1,56 @@
+{
+  "schema": "aristoteles.oikos.host_manifest-v1",
+  "host_profile": "oikos_compact_16gb_noswap",
+  "physical_ram_mib": 16384,
+  "swap_enabled": false,
+  "neo4j_enabled": false,
+  "graph_projection_backend": "postgres_rls_chora_choravp1",
+  "nats_server_version": "2.15.4",
+  "nats_jetstream_max_memory_mib": 256,
+  "cgroup_slices": {
+    "oikos-core.slice": {
+      "memory_low_mib": 1024,
+      "memory_max_mib": 1536
+    },
+    "modulo-plane.slice": {
+      "memory_low_mib": 2560,
+      "memory_max_mib": 3584
+    },
+    "praxis-cells.slice": {
+      "memory_max_mib": 5120,
+      "max_active_worktrees": 4
+    },
+    "oikos-solvers.slice": {
+      "memory_max_mib": 5120,
+      "flock_path": "/run/oikos/locks/heavy_solver.flock",
+      "max_concurrent_holders": 1,
+      "acquire_timeout_ms": 600000
+    }
+  },
+  "custody_zones": [
+    {
+      "tier": "engagement_airgap",
+      "network": "none",
+      "llm_egress": "blocked",
+      "tlp_ceiling": "TLP:RED"
+    },
+    {
+      "tier": "pdk_nda_airgap",
+      "network": "none",
+      "llm_egress": "blocked",
+      "tlp_ceiling": "TLP:RED"
+    },
+    {
+      "tier": "personal_vault",
+      "network": "local_loopback_only",
+      "llm_egress": "local_weights_only",
+      "tlp_ceiling": "TLP:RED"
+    },
+    {
+      "tier": "internal_eng",
+      "network": "allowlisted_mirrors",
+      "llm_egress": "zero_retention_api_or_local",
+      "tlp_ceiling": "TLP:AMBER"
+    }
+  ]
+}
