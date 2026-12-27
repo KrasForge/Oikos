@@ -98,6 +98,7 @@
       group = "modulo";
       extraGroups = [ "oikos-eng" "oikos-solvers" ];
       home = "/var/lib/modulo";
+      homeMode = "755";
       createHome = true;
     };
     praxis = {
@@ -180,5 +181,12 @@
     "d /var/lib/modulo/app 0750 modulo modulo -"
     "d /var/lib/modulo/frontend 0755 modulo modulo -"
     "d /var/lib/modulo/uploads 0750 modulo modulo -"
+    "d /var/lib/noesis 0755 praxis praxis -"
+    "d /var/lib/noesis/engine 0750 praxis praxis -"
+    "d /var/lib/noesis/engine/.cache 0750 praxis praxis -"
+    "d /var/lib/noesis/engine/.cache/huggingface 0750 praxis praxis -"
+    "d /var/lib/noesis/metron 0750 praxis praxis -"
+    "d /var/lib/noesis/cold 0750 praxis praxis -"
+    "d /var/lib/noesis/compat 0755 praxis praxis -"
   ];
 }
