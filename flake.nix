@@ -42,7 +42,8 @@
       flake = false;
     };
     basanos = {
-      url = "github:KrasForge/audit-core/main";
+      # fix/post-benchmark-remediation. Back to /main once that is merged.
+      url = "github:KrasForge/audit-core/b581e4ac108787742175e3778c6cc36085e1d545";
       flake = false;
     };
   };

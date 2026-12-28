@@ -3,17 +3,17 @@
     "basanos": {
       "flake": false,
       "locked": {
-        "lastModified": 1798245075,
-        "narHash": "sha256-GPGQbzoRwdigLkPBhtaSyTXTT+xBxL9dAu9Tk+/Vz+c=",
+        "lastModified": 1798434456,
+        "narHash": "sha256-3V6zSgi9Wg/QxJ7AOxoezroLwNdVlEX7FDEte5PzJCw=",
         "owner": "KrasForge",
         "repo": "audit-core",
-        "rev": "35df84d34a79459c715a4f7d143e72bf55d57795",
+        "rev": "b581e4ac108787742175e3778c6cc36085e1d545",
         "type": "github"
       },
       "original": {
         "owner": "KrasForge",
-        "ref": "main",
         "repo": "audit-core",
+        "rev": "b581e4ac108787742175e3778c6cc36085e1d545",
         "type": "github"
       }
     },

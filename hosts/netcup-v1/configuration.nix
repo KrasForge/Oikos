@@ -4,6 +4,7 @@
     ./disko.nix
     ./hardware-configuration.nix
     ./services.nix
+    ./basanos-mcp.nix
   ];
 
   system.stateVersion = "26.11";
