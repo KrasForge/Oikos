@@ -3,8 +3,12 @@
 Run it as root, again whenever the contact data change: keys that exist stay. Values go into files that only the user of
 their service can read, and are never printed. `--contact FILE` takes the answers from a JSON file.
 
-With the key of a model an agent operates the browser. It gets the labels and questions of a form, not your data. Without
-one a script does it, which knows fewer forms. Neither can send what you have not signed.
+With the key of a model an agent writes the CV for each vacancy and operates the browser. It reads your career dossier, the
+posting, and the labels and questions of a form, not your contact data. Without one a script fills in the forms it knows,
+and nothing writes a CV. Neither can send what you have not signed.
+
+`--dossier DIR` replaces the dossier by a folder of Markdown notes. `--clients FILE` names those that must never get an
+application because of an NDA, one a line; an empty file says there are none. Until that was said once, every employer is refused.
 """
 
 import argparse
@@ -19,6 +23,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -90,13 +95,58 @@ def model_key(given: Path | None, asked: bool, old: str) -> str:
         value = given.read_text().strip()
     elif asked:
         hint = "Enter keeps the present one, - removes it" if old else "Enter: no agent, a script fills in the forms"
-        value = getpass.getpass(f"Anthropic API key for the agent that operates the browser [{hint}]: ").strip()
+        value = getpass.getpass(f"Anthropic API key for the agent [{hint}]: ").strip()
         value = "" if value == "-" else value or old
     else:
         value = old
     if value and not re.fullmatch(r"[A-Za-z0-9_-]{20,300}", value):
         sys.exit("This is no API key.")
     return value
+
+
+def engine_env() -> dict[str, str]:
+    lines = (SHARED / "noesis-engine.env").read_text().splitlines()
+    return dict(line.strip().split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#"))
+
+
+def noesis_token() -> bool:
+    """A token that may read the dossier and the rest of what is not private, and change nothing. Says whether it is new."""
+    path = Path(engine_env().get("NOESIS_MCP_AUTH_TOKENS_FILE", "").strip("\"'"))
+    if not path.is_file():
+        sys.exit("NOESIS_MCP_AUTH_TOKENS_FILE in noesis-engine.env names no file with tokens.")
+    known, mine = json.loads(path.read_text()), HOME / "noesis.token"
+    token = mine.read_text().strip() if mine.exists() else secrets.token_hex(32)
+    entry = {"client_id": "career", "scopes": ["knowledge:read", "noesis:kb:kb_career_dossier:read"]}
+    if known.get(token) == entry:
+        return False
+    write(path, json.dumps({**known, token: entry}, indent=2).encode(), pwd.getpwuid(path.stat().st_uid).pw_name)
+    write(mine, token.encode(), "praxis-career")
+    return True
+
+
+def import_dossier(notes: Path, clients: Path | None) -> str:
+    """With the engine stopped, because it holds the files, and as its user."""
+    account = pwd.getpwnam("praxis")
+    with tempfile.TemporaryDirectory(prefix="career-dossier-", dir="/run") as name:
+        here = Path(name)
+        (here / "notes").mkdir()
+        for note in sorted(notes.glob("*.md")):
+            shutil.copyfile(note, here / "notes" / note.name)
+        if clients:
+            shutil.copyfile(clients, here / "clients")
+        for path in (here, *here.rglob("*")):
+            os.chown(path, account.pw_uid, account.pw_gid)
+        command = [os.environ["CAREER_NOESIS_PYTHON"], "-P", "-m", "noesis", "career-import", str(here / "notes"),
+                   *(["--clients", str(here / "clients")] if clients else [])]
+        env = {k: v.strip("\"'") for k, v in engine_env().items()} | {"PYTHONPATH": os.environ["CAREER_NOESIS_SOURCE"], "PATH": os.environ["PATH"]}
+        subprocess.run(["systemctl", "stop", "noesis-engine.service"], check=True)
+        try:
+            done = subprocess.run(command, env=env, cwd=here, user="praxis", group="praxis", extra_groups=[], umask=0o077, capture_output=True, text=True)
+        finally:
+            subprocess.run(["systemctl", "start", "noesis-engine.service"], check=True)
+    if done.returncode:
+        sys.exit(f"The dossier was not imported: {(done.stdout + done.stderr).strip()[-1500:]}")
+    return done.stdout.strip()
 
 
 def gate_key() -> str:
@@ -141,7 +191,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="oikos-career-setup", description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--contact", type=Path, help="JSON file with the answers")
     parser.add_argument("--model-key", type=Path, help="file with the API key for the agent")
+    parser.add_argument("--dossier", type=Path, help="folder with the notes of the career dossier")
+    parser.add_argument("--clients", type=Path, help="file with the clients under NDA, one a line, empty for none; with --dossier")
     options = parser.parse_args()
+    if options.dossier and not list(options.dossier.glob("*.md")) or options.clients and not (options.dossier and options.clients.is_file()):
+        sys.exit("--dossier is a folder with .md files, and --clients a file that is given with it.")
     given = options.contact
     if os.geteuid() != 0:
         sys.exit("Run this with sudo.")
@@ -173,9 +227,14 @@ def main() -> None:
         values |= {"TECHNE_CAREER_AGENT": os.environ["CAREER_AGENT_CONFIG"], "TECHNE_CAREER_MODEL_KEY": key}
     write(env, "".join(f"{name}={value}\n" for name, value in values.items()).encode(), "praxis-career")
 
+    renewed = noesis_token()
     changed = connect_praxis(token)
     if changed:
-        subprocess.run(["systemctl", "restart", "praxis-orchestrator.service", "noesis-engine.service"], check=True)
+        subprocess.run(["systemctl", "restart", "praxis-orchestrator.service"], check=True)
+    if changed or renewed:
+        subprocess.run(["systemctl", "restart", "noesis-engine.service"], check=True)
+    if options.dossier:
+        print("Dossier:", import_dossier(options.dossier, options.clients))
     subprocess.run(["systemctl", "restart", "praxis-career-worker.service"], check=True)
     print(f"Done. {'An agent' if key else 'A script'} operates the browser. The worker runs: systemctl status praxis-career-worker")
 

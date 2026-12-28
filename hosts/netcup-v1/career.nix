@@ -1,4 +1,4 @@
-# The worker of job-stage and job-submit (ADR-0023, Domain VI). It leases its work from Praxis and opens no port.
+# The worker of job-tailor, job-stage and job-submit (ADR-0023, Domain VI). It leases its work from Praxis and opens no port.
 #
 # Off until `oikos.career.enable = true`. Afterwards `sudo oikos-career-setup` asks for the contact data, makes the keys on
 # this machine and connects Praxis, Noesis and Modulo. Until then the unit does not start. Nothing of that is in the store.
@@ -48,8 +48,8 @@ let
     # Memory is limited by the unit: Praxis limits addresses, which does not work for Chromium.
     sandbox = { cpu_seconds = 3600; open_files = 4096; };
   };
-  # The agent that operates the browser. It is used when `oikos-career-setup` was given a key for its model; without one a
-  # script fills in the forms it knows. It has no shell and no other server, and its key is not passed to the browser.
+  # The agent that writes the CV and operates the browser. It is used when `oikos-career-setup` was given a key for its model;
+  # without one a script fills in the forms it knows, and nothing writes a CV. It has no shell and no other server, and its key is not passed to the browser.
   agent = (pkgs.formats.toml { }).generate "praxis-career-agent.toml" {
     worker_id = "career-agent";
     default_model = cfg.model;
@@ -58,6 +58,7 @@ let
   };
   setup = pkgs.writeShellScriptBin "oikos-career-setup" ''
     export PYTHONPATH="${cfg.praxis}/src"
+    export CAREER_NOESIS_SOURCE="${cfg.noesis}/src" CAREER_NOESIS_PYTHON=${cfg.noesisPython}
     export CAREER_AGENT_CONFIG=/etc/praxis-career/agent.toml
     exec ${python}/bin/python3 -P ${./career-setup.py} "$@"
   '';
@@ -67,7 +68,9 @@ in
     enable = lib.mkEnableOption "the worker that fills in and sends job applications";
     praxis = lib.mkOption { type = lib.types.path; default = inputs.praxis; description = "Sources of Praxis."; };
     techne = lib.mkOption { type = lib.types.path; default = inputs.techne; description = "Sources of Techne."; };
-    model = lib.mkOption { type = lib.types.str; default = "anthropic/claude-sonnet-5-6"; description = "Model of the agent that operates the browser."; };
+    noesis = lib.mkOption { type = lib.types.path; default = inputs.noesis; description = "Sources of Noesis, for the import of the dossier."; };
+    noesisPython = lib.mkOption { type = lib.types.str; default = "/var/lib/noesis/venv-engine/bin/python3"; description = "Python of the Noesis engine."; };
+    model = lib.mkOption { type = lib.types.str; default = "anthropic/claude-sonnet-5-6"; description = "Model of the agent that writes the CV and operates the browser."; };
   };
 
   config = lib.mkIf cfg.enable {
@@ -112,6 +115,8 @@ in
         TECHNE_CAREER_AGENT_STATE = "${home}/agent";
         TECHNE_CAREER_MODULO_URL = "http://127.0.0.1:8080";
         TECHNE_CAREER_MODULO_TOKEN_FILE = "${home}/keys/modulo.token";
+        TECHNE_CAREER_NOESIS_URL = "http://127.0.0.1:8100";
+        TECHNE_CAREER_NOESIS_TOKEN_FILE = "${home}/keys/noesis.token";
         TECHNE_CHROMIUM = lib.getExe pkgs.chromium;
       };
       serviceConfig = {
