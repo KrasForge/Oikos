@@ -6,6 +6,7 @@
     ./services.nix
     ./basanos-mcp.nix
     ./backup.nix
+    ./career.nix
   ];
 
   system.stateVersion = "26.11";
