@@ -423,6 +423,14 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "postgresql.service" "nats.service" "chora-daemon.service" ];
     requires = [ "postgresql.service" ];
+    # application.properties ships DEBUG/TRACE for these, which wrote about 1 GB of logs a day.
+    environment = lib.genAttrs [
+      "LOGGING_LEVEL_COM_MODULO"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY_OAUTH2"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BOOT_ACTUATE"
+    ] (_: "INFO");
     serviceConfig = {
       Slice = "modulo-plane.slice";
       User = "modulo";
