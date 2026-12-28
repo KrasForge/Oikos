@@ -82,7 +82,11 @@ let
   logos = pkgs.runCommand "logos" { } "mkdir -p $out/bin; ln -s ${logosPython}/bin/logos $out/bin/logos";
   # A target is built without a network, so every compiler has to be here already. Same
   # pinned list as audit-core's image. Without it slither and aderyn find nothing.
-  solcVersions = pkgs.runCommand "svm" { } (lib.concatStrings (lib.mapAttrsToList
+  # NixOS cannot start them as published, so they get its loader, and each is run once here.
+  solcVersions = pkgs.runCommand "svm" {
+    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+    buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+  } (lib.concatStrings (lib.mapAttrsToList
     (version: pin:
       let
         parts = lib.splitString " " pin;
@@ -93,7 +97,12 @@ let
         };
       in
       "install -Dm755 ${binary} $out/${version}/solc-${version}\n")
-    (lib.importJSON "${inputs.basanos}/deploy/oci/solc.json")));
+    (lib.importJSON "${inputs.basanos}/deploy/oci/solc.json")) + ''
+    autoPatchelf $out
+    for solc in $out/*/solc-*; do
+      "$solc" --version > /dev/null || { echo "$solc does not start"; exit 1; }
+    done
+  '');
 in
 {
   systemd.services.basanos-mcp = {
