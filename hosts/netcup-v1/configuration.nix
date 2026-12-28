@@ -127,6 +127,9 @@
     };
   };
 
+  # Waits for `sudo oikos-career-setup`, see career.nix
+  oikos.career.enable = true;
+
   # The Pi's backup pull: read-only, see backup.nix
   oikos.backup.pullKeys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINRT4xZzFXjMwwq9WuIdUiDUj3eoxH2DXPiruMNHn3QY pi5-pull-netcup-backup-2026-12-07"
