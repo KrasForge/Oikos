@@ -6,6 +6,21 @@
 let
   cfg = config.oikos.career;
   home = "/var/lib/praxis-career";
+  # The version of Techne's uv.lock: Techne needs mcp 1, nixpkgs has mcp 2, which renamed what the harness imports.
+  mcp1 = ps: ps.buildPythonPackage {
+    pname = "mcp";
+    version = "1.30.0";
+    format = "wheel";
+    src = pkgs.fetchurl {
+      url = "https://files.pythonhosted.org/packages/f5/f4/e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a/mcp-1.30.0-py3-none-any.whl";
+      sha256 = "666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0";
+    };
+    dependencies = with ps; [
+      anyio httpx httpx-sse jsonschema pydantic pydantic-settings pyjwt cryptography python-multipart sse-starlette starlette
+      typing-extensions typing-inspection uvicorn
+    ];
+    pythonImportsCheck = [ "mcp.server.fastmcp" "mcp.client.streamable_http" ];
+  };
   python = pkgs.python313.withPackages (ps: with ps; [
     certifi
     cryptography
@@ -13,6 +28,7 @@ let
     h11
     httpx
     jsonschema
+    (mcp1 ps)
     playwright
     pyyaml
     starlette
@@ -32,8 +48,17 @@ let
     # Memory is limited by the unit: Praxis limits addresses, which does not work for Chromium.
     sandbox = { cpu_seconds = 3600; open_files = 4096; };
   };
+  # The agent that operates the browser. It is used when `oikos-career-setup` was given a key for its model; without one a
+  # script fills in the forms it knows. It has no shell and no other server, and its key is not passed to the browser.
+  agent = (pkgs.formats.toml { }).generate "praxis-career-agent.toml" {
+    worker_id = "career-agent";
+    default_model = cfg.model;
+    profiles_dir = "${cfg.techne}/profiles";
+    providers.anthropic = { kind = "anthropic"; api_key_env = "TECHNE_CAREER_MODEL_KEY"; max_tokens = 16000; };
+  };
   setup = pkgs.writeShellScriptBin "oikos-career-setup" ''
     export PYTHONPATH="${cfg.praxis}/src"
+    export CAREER_AGENT_CONFIG=/etc/praxis-career/agent.toml
     exec ${python}/bin/python3 -P ${./career-setup.py} "$@"
   '';
 in
@@ -42,6 +67,7 @@ in
     enable = lib.mkEnableOption "the worker that fills in and sends job applications";
     praxis = lib.mkOption { type = lib.types.path; default = inputs.praxis; description = "Sources of Praxis."; };
     techne = lib.mkOption { type = lib.types.path; default = inputs.techne; description = "Sources of Techne."; };
+    model = lib.mkOption { type = lib.types.str; default = "anthropic/claude-sonnet-5-6"; description = "Model of the agent that operates the browser."; };
   };
 
   config = lib.mkIf cfg.enable {
@@ -57,6 +83,7 @@ in
       inherit home;
     };
     environment.systemPackages = [ setup ];
+    environment.etc."praxis-career/agent.toml".source = agent;
 
     # The host reads the finished PDFs again itself (career-bundle).
     systemd.services.praxis-orchestrator.path = [ pkgs.poppler-utils ];
@@ -82,6 +109,7 @@ in
         TECHNE_CAREER_STATE_KEY_FILE = "${home}/keys/state.key";
         TECHNE_CAREER_LEDGER = "${home}/ledger-techne";
         TECHNE_CAREER_STORE = "${home}/store";
+        TECHNE_CAREER_AGENT_STATE = "${home}/agent";
         TECHNE_CAREER_MODULO_URL = "http://127.0.0.1:8080";
         TECHNE_CAREER_MODULO_TOKEN_FILE = "${home}/keys/modulo.token";
         TECHNE_CHROMIUM = lib.getExe pkgs.chromium;

@@ -2,10 +2,14 @@
 
 Run it as root, again whenever the contact data change: keys that exist stay. Values go into files that only the user of
 their service can read, and are never printed. `--contact FILE` takes the answers from a JSON file.
+
+With the key of a model an agent operates the browser. It gets the labels and questions of a form, not your data. Without
+one a script does it, which knows fewer forms. Neither can send what you have not signed.
 """
 
 import argparse
 import base64
+import getpass
 import hashlib
 import json
 import os
@@ -81,6 +85,20 @@ def identity(me: dict[str, str]) -> dict[str, object]:
             "links": [{"label": label, "url": me[key]} for label, key in links if key in me]}
 
 
+def model_key(given: Path | None, asked: bool, old: str) -> str:
+    if given:
+        value = given.read_text().strip()
+    elif asked:
+        hint = "Enter keeps the present one, - removes it" if old else "Enter: no agent, a script fills in the forms"
+        value = getpass.getpass(f"Anthropic API key for the agent that operates the browser [{hint}]: ").strip()
+        value = "" if value == "-" else value or old
+    else:
+        value = old
+    if value and not re.fullmatch(r"[A-Za-z0-9_-]{20,300}", value):
+        sys.exit("This is no API key.")
+    return value
+
+
 def gate_key() -> str:
     path = SHARED / "noesis-career-gate.pem"
     if not path.exists():
@@ -122,7 +140,9 @@ def connect_praxis(token: str) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="oikos-career-setup", description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--contact", type=Path, help="JSON file with the answers")
-    given = parser.parse_args().contact
+    parser.add_argument("--model-key", type=Path, help="file with the API key for the agent")
+    options = parser.parse_args()
+    given = options.contact
     if os.geteuid() != 0:
         sys.exit("Run this with sudo.")
     signer = SHARED / "modulo-approval.pub.der"
@@ -148,13 +168,16 @@ def main() -> None:
     known = dict(line.split("=", 1) for line in env.read_text().splitlines()) if env.exists() else {}
     token = known.get("CAREER_WORKER_TOKEN") or secrets.token_hex(32)
     public = base64.b64encode(signer.read_bytes()).decode()
-    write(env, f"CAREER_WORKER_TOKEN={token}\nPRAXIS_CAREER_SIGNER={public}\nTECHNE_CAREER_SIGNER={public}\n".encode(), "praxis-career")
+    values = {"CAREER_WORKER_TOKEN": token, "PRAXIS_CAREER_SIGNER": public, "TECHNE_CAREER_SIGNER": public}
+    if key := model_key(options.model_key, given is None, known.get("TECHNE_CAREER_MODEL_KEY", "")):
+        values |= {"TECHNE_CAREER_AGENT": os.environ["CAREER_AGENT_CONFIG"], "TECHNE_CAREER_MODEL_KEY": key}
+    write(env, "".join(f"{name}={value}\n" for name, value in values.items()).encode(), "praxis-career")
 
     changed = connect_praxis(token)
     if changed:
         subprocess.run(["systemctl", "restart", "praxis-orchestrator.service", "noesis-engine.service"], check=True)
     subprocess.run(["systemctl", "restart", "praxis-career-worker.service"], check=True)
-    print("Done. The worker runs: systemctl status praxis-career-worker")
+    print(f"Done. {'An agent' if key else 'A script'} operates the browser. The worker runs: systemctl status praxis-career-worker")
 
 
 if __name__ == "__main__":

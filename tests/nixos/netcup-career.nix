@@ -137,6 +137,16 @@ pkgs.testers.runNixOSTest {
           -p PrivateTmp=true -p EnvironmentFile=/root/env -p CapabilityBoundingSet= \
           $(grep ^PATH= /root/env | cut -d= -f2 | cut -d: -f1)/python3 -P ${./career-browser.py}""")
 
+    with subtest("an agent operates the browser when there is a key for its model"):
+        server.fail("grep -q TECHNE_CAREER_AGENT= /var/lib/praxis-career/keys/worker.env")
+        server.succeed("echo not-a-real-key-0123456789 > /root/key; cp /root/host.toml /var/lib/praxis/host.toml; chown praxis /var/lib/praxis/host.toml")
+        assert "An agent" in server.succeed("oikos-career-setup --contact /root/me --model-key /root/key")
+        server.succeed("""pid=$(systemctl show -P MainPID praxis-career-worker)
+        tr '\\0' '\\n' < /proc/$pid/environ | grep -v WORKER_TOKEN= > /root/env
+        systemd-run --wait --pipe -p User=praxis-career -p NoNewPrivileges=true -p PrivateDevices=true -p ProtectSystem=strict \
+          -p PrivateTmp=true -p ReadWritePaths=/var/lib/praxis-career -p EnvironmentFile=/root/env -p CapabilityBoundingSet= \
+          $(grep ^PATH= /root/env | cut -d= -f2 | cut -d: -f1)/python3 -P ${./career-agent.py}""")
+
     with subtest("the worker reports to Modulo"):
         events = server.succeed("cat /tmp/events || cat /tmp/systemd-private-*modulo*/tmp/events").strip().splitlines()
         assert json.loads(events[-1])["event"] == "takeover_done", events
