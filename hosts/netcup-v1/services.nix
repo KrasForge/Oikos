@@ -10,10 +10,28 @@ let
     httpx
     pydantic
     duckdb
+    pyarrow
     zstandard
     cryptography
+    bcrypt
+    pyjwt
+    psutil
     numpy
     scipy
+    sentence-transformers
+    pip
+    websockets
+    sse-starlette
+    httpx-sse
+    python-multipart
+    authlib
+    openapi-pydantic
+    rich
+    cyclopts
+    python-dotenv
+    pyperclip
+    exceptiongroup
+    typing-extensions
   ]);
 
   # Wrapper for serialized heavy solvers behind /run/oikos/locks/heavy_solver.flock
@@ -361,6 +379,7 @@ in
     };
     authentication = lib.mkForce ''
       local all all trust
+      local replication postgres peer
       host  all all 127.0.0.1/32 scram-sha-256
       host  all all ::1/128 scram-sha-256
     '';
@@ -404,6 +423,14 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "postgresql.service" "nats.service" "chora-daemon.service" ];
     requires = [ "postgresql.service" ];
+    # application.properties ships DEBUG/TRACE for these, which wrote about 1 GB of logs a day.
+    environment = lib.genAttrs [
+      "LOGGING_LEVEL_COM_MODULO"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY_OAUTH2"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB"
+      "LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_BOOT_ACTUATE"
+    ] (_: "INFO");
     serviceConfig = {
       Slice = "modulo-plane.slice";
       User = "modulo";
@@ -416,18 +443,190 @@ in
     };
   };
 
+  # 7b. Authelia OIDC identity gateway (127.0.0.1:9091/sso, modulo-plane.slice)
+  systemd.services.authelia = {
+    description = "Authelia OIDC Identity Gateway for Modulo (127.0.0.1:9091/sso)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network.target" "systemd-tmpfiles-setup.service" ];
+    environment = {
+      X_AUTHELIA_CONFIG_FILTERS = "template";
+    };
+    serviceConfig = {
+      Slice = "modulo-plane.slice";
+      User = "modulo";
+      Group = "modulo";
+      WorkingDirectory = "/var/lib/authelia";
+      ExecStart = "${pkgs.authelia}/bin/authelia --config /var/lib/authelia/configuration.yml";
+      Restart = "always";
+      RestartSec = "3s";
+      NoNewPrivileges = true;
+    };
+  };
+
   # 8. Caddy private reverse proxy on ZeroTier / loopback ONLY (never public eth0)
   services.caddy = {
     enable = true;
-    virtualHosts."http://127.0.0.1:8081, http://10.165.78.189:8081".extraConfig = ''
-      bind 127.0.0.1 10.165.78.189
+    virtualHosts."https://modulo.localhost:8445".extraConfig = ''
+      bind 127.0.0.1
+      tls internal
+      encode zstd gzip
+      handle /mcp-callback* {
+        respond "Modulo MCP login captured. Copy the FULL URL from your browser address bar (it contains ?code=...) and paste it back to Claude." 200
+      }
+      handle /sso* {
+        @signInStyle {
+          path_regexp ^/sso/static/css/index\.[^/]+\.css$
+          not query original=1
+        }
+        handle @signInStyle {
+          header Cache-Control no-cache
+          root * /var/lib/modulo/sign-in
+          rewrite * /theme.css
+          templates {
+            mime text/css
+          }
+          file_server
+        }
+        handle_path /sso/modulo-theme/* {
+          header Cache-Control "public, max-age=604800"
+          root * /var/lib/modulo/sign-in
+          file_server
+        }
+        handle {
+          reverse_proxy 127.0.0.1:9091 {
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host modulo.localhost:8443
+          }
+        }
+      }
       handle /api/* {
         reverse_proxy 127.0.0.1:8080
       }
-      handle /actuator/* {
+      handle /ws* {
         reverse_proxy 127.0.0.1:8080
       }
+      handle /media-cache/* {
+        header Cache-Control "public, max-age=2592000, immutable"
+        header Access-Control-Allow-Origin "*"
+        root * /var/lib/modulo
+        file_server
+      }
+      handle /assets/* {
+        header Cache-Control "public, max-age=31536000, no-transform"
+        header Access-Control-Allow-Origin "*"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /plugin-frame.html {
+        header Content-Security-Policy "sandbox allow-scripts allow-forms allow-downloads allow-modals"
+        header X-Content-Type-Options "nosniff"
+        header Referrer-Policy "no-referrer"
+        header Cache-Control "no-cache"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /plugin-frame-shim.js {
+        header Access-Control-Allow-Origin "*"
+        header Cache-Control "no-cache"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /global-shim.js {
+        header Access-Control-Allow-Origin "*"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /runtime-config.js {
+        header Cache-Control "no-store"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
       handle {
+        header X-Content-Type-Options "nosniff"
+        header Referrer-Policy "strict-origin-when-cross-origin"
+        header Cache-Control "public, no-cache"
+        root * /var/lib/modulo/frontend
+        try_files {path} /index.html
+        file_server
+      }
+    '';
+    virtualHosts."http://127.0.0.1:8081, http://10.165.78.189:8081".extraConfig = ''
+      bind 127.0.0.1 10.165.78.189
+      handle /mcp-callback* {
+        respond "Modulo MCP login captured. Copy the FULL URL from your browser address bar (it contains ?code=...) and paste it back to Claude." 200
+      }
+      handle /sso* {
+        @signInStyle {
+          path_regexp ^/sso/static/css/index\.[^/]+\.css$
+          not query original=1
+        }
+        handle @signInStyle {
+          header Cache-Control no-cache
+          root * /var/lib/modulo/sign-in
+          rewrite * /theme.css
+          templates {
+            mime text/css
+          }
+          file_server
+        }
+        handle_path /sso/modulo-theme/* {
+          header Cache-Control "public, max-age=604800"
+          root * /var/lib/modulo/sign-in
+          file_server
+        }
+        handle {
+          reverse_proxy 127.0.0.1:9091 {
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host modulo.localhost:8443
+          }
+        }
+      }
+      handle /api/* {
+        reverse_proxy 127.0.0.1:8080
+      }
+      handle /ws* {
+        reverse_proxy 127.0.0.1:8080
+      }
+      handle /media-cache/* {
+        header Cache-Control "public, max-age=2592000, immutable"
+        header Access-Control-Allow-Origin "*"
+        root * /var/lib/modulo
+        file_server
+      }
+      handle /assets/* {
+        header Cache-Control "public, max-age=31536000, no-transform"
+        header Access-Control-Allow-Origin "*"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /plugin-frame.html {
+        header Content-Security-Policy "sandbox allow-scripts allow-forms allow-downloads allow-modals"
+        header X-Content-Type-Options "nosniff"
+        header Referrer-Policy "no-referrer"
+        header Cache-Control "no-cache"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /plugin-frame-shim.js {
+        header Access-Control-Allow-Origin "*"
+        header Cache-Control "no-cache"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /global-shim.js {
+        header Access-Control-Allow-Origin "*"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle /runtime-config.js {
+        header Cache-Control "no-store"
+        root * /var/lib/modulo/frontend
+        file_server
+      }
+      handle {
+        header X-Content-Type-Options "nosniff"
+        header Referrer-Policy "strict-origin-when-cross-origin"
+        header Cache-Control "public, no-cache"
         root * /var/lib/modulo/frontend
         try_files {path} /index.html
         file_server
@@ -441,28 +640,58 @@ in
   systemd.services.praxis-orchestrator = {
     description = "Praxis Worktree Orchestrator (127.0.0.1:8443)";
     wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
+    after = [ "network.target" "noesis-engine.service" "noesis-daemon.service" ];
     serviceConfig = {
       Slice = "praxis-cells.slice";
       User = "praxis";
       Group = "praxis";
-      ExecStart = "${pythonEnv}/bin/python3 ${mkEngineDaemon "praxis-orchestrator" 8443 "${inputs.praxis}/src"}";
+      WorkingDirectory = "/var/lib/praxis";
+      Environment = [ "PYTHONPATH=${inputs.praxis}/src" ];
+      ReadWritePaths = [ "/var/lib/praxis" ];
+      ReadOnlyPaths = [ "/var/lib/oikos/keys" ];
+      ExecStart = "${pythonEnv}/bin/python3 -m praxis.host serve --config /var/lib/praxis/host.toml";
       Restart = "always";
       RestartSec = "3s";
       NoNewPrivileges = true;
     };
   };
 
-  # 10. Noesis knowledge service (:8101, praxis-cells.slice, 127.0.0.1 ONLY)
-  systemd.services.noesis-daemon = {
-    description = "Noesis Epistemic Knowledge Service (127.0.0.1:8101)";
+  # 10a. Noesis v2.1 engine (:8100, MCP + neural embeddings-v1, praxis-cells.slice, 127.0.0.1 ONLY)
+  systemd.services.noesis-engine = {
+    description = "Noesis v2.1 Epistemic Evidence & Embeddings Engine (127.0.0.1:8100)";
     wantedBy = [ "multi-user.target" ];
-    after = [ "network.target" ];
+    after = [ "network.target" "systemd-tmpfiles-setup.service" ];
     serviceConfig = {
       Slice = "praxis-cells.slice";
       User = "praxis";
       Group = "praxis";
-      ExecStart = "${pythonEnv}/bin/python3 ${mkEngineDaemon "noesis" 8101 "${inputs.noesis}/src"}";
+      WorkingDirectory = "/var/lib/noesis/engine";
+      Environment = [ "PYTHONPATH=${inputs.noesis}/src" ];
+      EnvironmentFile = "/var/lib/oikos/keys/noesis-engine.env";
+      ReadWritePaths = [ "/var/lib/noesis/engine" ];
+      ReadOnlyPaths = [ "/var/lib/oikos/keys" ];
+      ExecStart = "/var/lib/noesis/venv-engine/bin/python3 -m noesis serve --transport http";
+      Restart = "always";
+      RestartSec = "3s";
+      NoNewPrivileges = true;
+    };
+  };
+
+  # 10b. Noesis REST KB daemon (:8101, praxis-cells.slice, 127.0.0.1 ONLY)
+  systemd.services.noesis-daemon = {
+    description = "Noesis Epistemic Knowledge Service (127.0.0.1:8101)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network.target" "systemd-tmpfiles-setup.service" ];
+    serviceConfig = {
+      Slice = "praxis-cells.slice";
+      User = "praxis";
+      Group = "praxis";
+      WorkingDirectory = "/var/lib/noesis";
+      Environment = [ "PYTHONPATH=/var/lib/noesis/compat:${inputs.noesis}:${inputs.noesis}/src" ];
+      EnvironmentFile = "/var/lib/oikos/keys/noesis.env";
+      ReadWritePaths = [ "/var/lib/noesis" ];
+      ReadOnlyPaths = [ "/var/lib/oikos/keys" ];
+      ExecStart = "${pythonEnv}/bin/python3 -m uvicorn src.api.app:app --host 127.0.0.1 --port 8101 --log-level warning";
       Restart = "always";
       RestartSec = "3s";
       NoNewPrivileges = true;

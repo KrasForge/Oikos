@@ -4,6 +4,9 @@
     ./disko.nix
     ./hardware-configuration.nix
     ./services.nix
+    ./basanos-mcp.nix
+    ./backup.nix
+    ./career.nix
   ];
 
   system.stateVersion = "26.11";
@@ -98,6 +101,7 @@
       group = "modulo";
       extraGroups = [ "oikos-eng" "oikos-solvers" ];
       home = "/var/lib/modulo";
+      homeMode = "755";
       createHome = true;
     };
     praxis = {
@@ -122,6 +126,14 @@
       group = "oikos-otlp";
     };
   };
+
+  # Waits for `sudo oikos-career-setup`, see career.nix
+  oikos.career.enable = true;
+
+  # The Pi's backup pull: read-only, see backup.nix
+  oikos.backup.pullKeys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINRT4xZzFXjMwwq9WuIdUiDUj3eoxH2DXPiruMNHn3QY pi5-pull-netcup-backup-2026-12-07"
+  ];
 
   security.sudo.wheelNeedsPassword = false;
 
@@ -180,5 +192,12 @@
     "d /var/lib/modulo/app 0750 modulo modulo -"
     "d /var/lib/modulo/frontend 0755 modulo modulo -"
     "d /var/lib/modulo/uploads 0750 modulo modulo -"
+    "d /var/lib/noesis 0755 praxis praxis -"
+    "d /var/lib/noesis/engine 0750 praxis praxis -"
+    "d /var/lib/noesis/engine/.cache 0750 praxis praxis -"
+    "d /var/lib/noesis/engine/.cache/huggingface 0750 praxis praxis -"
+    "d /var/lib/noesis/metron 0750 praxis praxis -"
+    "d /var/lib/noesis/cold 0750 praxis praxis -"
+    "d /var/lib/noesis/compat 0755 praxis praxis -"
   ];
 }
