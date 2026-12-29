@@ -3,9 +3,11 @@
 Run it as root, again whenever the contact data change: keys that exist stay. Values go into files that only the user of
 their service can read, and are never printed. `--contact FILE` takes the answers from a JSON file.
 
-With the key of a model an agent writes the CV for each vacancy and operates the browser. It reads your career dossier, the
-posting, and the labels and questions of a form, not your contact data. Without one a script fills in the forms it knows,
-and nothing writes a CV. Neither can send what you have not signed.
+Claude Code or Antigravity writes the CV for each vacancy and operates the browser, with your login and no API key. It reads
+your career dossier, the posting, and the labels and questions of a form, not your contact data. With neither a script fills
+in the forms it knows, and nothing writes a CV. None of them can send what you have not signed.
+For Claude Code run `claude setup-token` on any computer and paste the token here; Antigravity shows a link to sign in.
+`--agent claude|antigravity|none` changes only this, and needs no contact data.
 
 `--dossier DIR` replaces the dossier by a folder of Markdown notes. `--clients FILE` names those that must never get an
 application because of an NDA, one a line; an empty file says there are none. Until that was said once, every employer is refused.
@@ -13,7 +15,6 @@ application because of an NDA, one a line; an empty file says there are none. Un
 
 import argparse
 import base64
-import getpass
 import hashlib
 import json
 import os
@@ -24,15 +25,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from oikos_worker import NAMES, SHARED, connect, directory, engine_env, login, noesis_token, restart, settings, write
 
 HOME = Path("/var/lib/praxis-career/keys")
-SHARED = Path("/var/lib/oikos/keys")
-HOST = Path("/var/lib/praxis/host.toml")
+USER = "praxis-career"
 HTTPS = r"https://\S+"
 QUESTIONS = [  # key, question, required, pattern
     ("first_name", "First name", True, r".+"), ("last_name", "Last name", True, r".+"),
@@ -42,19 +42,6 @@ QUESTIONS = [  # key, question, required, pattern
     ("linkedin_url", "LinkedIn (https://…)", False, HTTPS), ("github_url", "GitHub (https://…)", False, HTTPS),
     ("website_url", "Website (https://…)", False, HTTPS),
 ]
-
-
-def write(path: Path, content: bytes, user: str) -> None:
-    """In place in one step, and never readable for anybody else."""
-    account = pwd.getpwnam(user)
-    new = path.with_name(path.name + ".new")
-    new.unlink(missing_ok=True)
-    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
-        out.write(content)
-        os.fchown(out.fileno(), account.pw_uid, account.pw_gid)
-        out.flush()
-        os.fsync(out.fileno())
-    os.replace(new, path)
 
 
 def contact(given: Path | None) -> dict[str, str]:
@@ -90,38 +77,19 @@ def identity(me: dict[str, str]) -> dict[str, object]:
             "links": [{"label": label, "url": me[key]} for label, key in links if key in me]}
 
 
-def model_key(given: Path | None, asked: bool, old: str) -> str:
-    if given:
-        value = given.read_text().strip()
-    elif asked:
-        hint = "Enter keeps the present one, - removes it" if old else "Enter: no agent, a script fills in the forms"
-        value = getpass.getpass(f"Anthropic API key for the agent [{hint}]: ").strip()
-        value = "" if value == "-" else value or old
-    else:
-        value = old
-    if value and not re.fullmatch(r"[A-Za-z0-9_-]{20,300}", value):
-        sys.exit("This is no API key.")
-    return value
-
-
-def engine_env() -> dict[str, str]:
-    lines = (SHARED / "noesis-engine.env").read_text().splitlines()
-    return dict(line.strip().split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#"))
-
-
-def noesis_token() -> bool:
-    """A token that may read the dossier and the rest of what is not private, and change nothing. Says whether it is new."""
-    path = Path(engine_env().get("NOESIS_MCP_AUTH_TOKENS_FILE", "").strip("\"'"))
-    if not path.is_file():
-        sys.exit("NOESIS_MCP_AUTH_TOKENS_FILE in noesis-engine.env names no file with tokens.")
-    known, mine = json.loads(path.read_text()), HOME / "noesis.token"
-    token = mine.read_text().strip() if mine.exists() else secrets.token_hex(32)
-    entry = {"client_id": "career", "scopes": ["knowledge:read", "noesis:kb:kb_career_dossier:read"]}
-    if known.get(token) == entry:
-        return False
-    write(path, json.dumps({**known, token: entry}, indent=2).encode(), pwd.getpwuid(path.stat().st_uid).pw_name)
-    write(mine, token.encode(), "praxis-career")
-    return True
+def agent(chosen: str | None, token: Path | None, asked: bool, old: dict[str, str]) -> dict[str, str]:
+    """Which program does the work, signed in. What is there already stays, unless another one is chosen."""
+    now, key = Path(old.get("TECHNE_CAREER_AGENT", "none")).stem, old.get("TECHNE_CAREER_MODEL_KEY", "")
+    while chosen is None:
+        if not asked:
+            chosen = now
+            break
+        said = input(f"Who writes the CV and operates the browser: claude, antigravity or none [{now}]: ").strip().lower() or now
+        chosen = said if said in ("claude", "antigravity", "none") else None
+    if chosen == "none":
+        return {}
+    key = login(USER, HOME.parent, chosen, now, key, token, asked)
+    return {"TECHNE_CAREER_AGENT": f"/etc/praxis-career/{chosen}.toml"} | ({"TECHNE_CAREER_MODEL_KEY": key} if key else {})
 
 
 def import_dossier(notes: Path, clients: Path | None) -> str:
@@ -159,84 +127,60 @@ def gate_key() -> str:
         serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
 
 
-def connect_praxis(token: str) -> bool:
-    """Adds the worker and the key of the gate to host.toml. What is there already stays as it is."""
-    from praxis.host.config import load_host_config
-
-    text = HOST.read_text()
-    now, digest = tomllib.loads(text), hashlib.sha256(token.encode()).hexdigest()
-    more = ""
-    if "remote" not in now:
-        more += f'\n[remote]\nleased_executors = ["career_cell"]\n# An application waits while the worker restarts.\nqueue_seconds = 3600\n\n[[remote.workers]]\nid = "career"\ntoken_sha256 = "{digest}"\n'
-    elif "career_cell" not in now["remote"].get("leased_executors", []) or not any(
-            w.get("id") == "career" and w.get("token_sha256") == digest for w in now["remote"].get("workers", [])):
-        sys.exit(f'{HOST} has a [remote] section already. Add "career_cell" to its leased_executors and a [[remote.workers]] with '
-                 f'id = "career" and token_sha256 = "{digest}", then run this again.')
-    if "career" not in now:
-        more += f'\n[career]\ngate_public_key = "{gate_key()}"\n'
-    if not more:
-        return False
-    trial = HOST.with_name("host.toml.trial")
-    try:
-        write(trial, (text.rstrip("\n") + "\n" + more).encode(), "praxis")
-        load_host_config(trial)
-        shutil.copy2(HOST, HOST.with_name("host.toml.before-career"))
-        os.replace(trial, HOST)
-    finally:
-        trial.unlink(missing_ok=True)
-    return True
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(prog="oikos-career-setup", description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--contact", type=Path, help="JSON file with the answers")
-    parser.add_argument("--model-key", type=Path, help="file with the API key for the agent")
+    parser.add_argument("--agent", choices=("claude", "antigravity", "none"), help="who writes the CV and operates the browser")
+    parser.add_argument("--claude-token", type=Path, help="file with the token of `claude setup-token`")
     parser.add_argument("--dossier", type=Path, help="folder with the notes of the career dossier")
     parser.add_argument("--clients", type=Path, help="file with the clients under NDA, one a line, empty for none; with --dossier")
     options = parser.parse_args()
     if options.dossier and not list(options.dossier.glob("*.md")) or options.clients and not (options.dossier and options.clients.is_file()):
         sys.exit("--dossier is a folder with .md files, and --clients a file that is given with it.")
     given = options.contact
+    if options.claude_token and options.agent != "claude":
+        sys.exit("--claude-token belongs to --agent claude.")
     if os.geteuid() != 0:
         sys.exit("Run this with sudo.")
     signer = SHARED / "modulo-approval.pub.der"
     if not signer.exists():
         sys.exit(f"{signer} is missing: Modulo has no key to sign decisions with.")
-    me = contact(given)
+    only_agent = options.agent is not None and given is None and (HOME / "contact.json").exists()
+    me = json.loads((HOME / "contact.json").read_text()) if only_agent else contact(given)
 
-    account = pwd.getpwnam("praxis-career")
-    for directory in (HOME.parent, HOME):
-        directory.mkdir(mode=0o700, exist_ok=True)
-        os.chown(directory, account.pw_uid, account.pw_gid)
-    write(HOME / "contact.json", json.dumps(me, ensure_ascii=False).encode(), "praxis-career")
-    write(HOME / "identity.json", json.dumps(identity(me), ensure_ascii=False).encode(), "praxis-career")
+    for path in (HOME.parent, HOME):
+        directory(path, USER)
+    write(HOME / "contact.json", json.dumps(me, ensure_ascii=False).encode(), USER)
+    write(HOME / "identity.json", json.dumps(identity(me), ensure_ascii=False).encode(), USER)
     if not (HOME / "state.key").exists():
-        write(HOME / "state.key", secrets.token_bytes(32), "praxis-career")
+        write(HOME / "state.key", secrets.token_bytes(32), USER)
 
     shared = SHARED / "career-worker.token"
     if not shared.exists():
         write(shared, secrets.token_hex(32).encode(), "modulo")
-    write(HOME / "modulo.token", shared.read_bytes(), "praxis-career")
+    write(HOME / "modulo.token", shared.read_bytes(), USER)
 
     env = HOME / "worker.env"
-    known = dict(line.split("=", 1) for line in env.read_text().splitlines()) if env.exists() else {}
+    known = settings(env)
     token = known.get("CAREER_WORKER_TOKEN") or secrets.token_hex(32)
     public = base64.b64encode(signer.read_bytes()).decode()
     values = {"CAREER_WORKER_TOKEN": token, "PRAXIS_CAREER_SIGNER": public, "TECHNE_CAREER_SIGNER": public}
-    if key := model_key(options.model_key, given is None, known.get("TECHNE_CAREER_MODEL_KEY", "")):
-        values |= {"TECHNE_CAREER_AGENT": os.environ["CAREER_AGENT_CONFIG"], "TECHNE_CAREER_MODEL_KEY": key}
-    write(env, "".join(f"{name}={value}\n" for name, value in values.items()).encode(), "praxis-career")
+    values |= agent(options.agent, options.claude_token, given is None, known)
+    write(env, "".join(f"{name}={value}\n" for name, value in values.items()).encode(), USER)
 
-    renewed = noesis_token()
-    changed = connect_praxis(token)
-    if changed:
-        subprocess.run(["systemctl", "restart", "praxis-orchestrator.service"], check=True)
-    if changed or renewed:
-        subprocess.run(["systemctl", "restart", "noesis-engine.service"], check=True)
+    # It may read the dossier and the rest of what is not private, and change nothing.
+    renewed = noesis_token(HOME / "noesis.token", USER, {"client_id": "career", "scopes": ["knowledge:read", "noesis:kb:kb_career_dossier:read"]})
+    worker = {"id": "career", "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "url": "http://127.0.0.1:9"}
+    if connect(worker, "career_cell", tables={"career": f'gate_public_key = "{gate_key()}"'}):
+        restart("praxis-orchestrator")
+        renewed = True
+    if renewed:
+        restart("noesis-engine")
     if options.dossier:
         print("Dossier:", import_dossier(options.dossier, options.clients))
-    subprocess.run(["systemctl", "restart", "praxis-career-worker.service"], check=True)
-    print(f"Done. {'An agent' if key else 'A script'} operates the browser. The worker runs: systemctl status praxis-career-worker")
+    restart("praxis-career-worker")
+    who = NAMES.get(Path(values.get("TECHNE_CAREER_AGENT", "")).stem, "A script")
+    print(f"Done. {who} operates the browser. The worker runs: systemctl status praxis-career-worker")
 
 
 if __name__ == "__main__":

@@ -181,15 +181,25 @@ pkgs.testers.runNixOSTest {
           -p PrivateTmp=true -p EnvironmentFile=/root/env -p CapabilityBoundingSet= \
           $(grep ^PATH= /root/env | cut -d= -f2 | cut -d: -f1)/python3 -P ${./career-browser.py}""")
 
-    with subtest("an agent operates the browser when there is a key for its model"):
+    with subtest("Claude Code and Antigravity operate the browser with a login, in a sandbox that starts under the limits of the unit"):
         server.fail("grep -q TECHNE_CAREER_AGENT= /var/lib/praxis-career/keys/worker.env")
-        server.succeed("echo not-a-real-key-0123456789 > /root/key; cp /root/host.toml /var/lib/praxis/host.toml; chown praxis /var/lib/praxis/host.toml")
-        assert "An agent" in server.succeed("oikos-career-setup --contact /root/me --model-key /root/key")
+        server.succeed("cp /root/host.toml /var/lib/praxis/host.toml; chown praxis /var/lib/praxis/host.toml")
+        server.fail("oikos-career-setup --agent claude < /dev/null")
+        server.succeed("echo sk-ant-api03-not-a-real-key-0123456789 > /root/key")
+        server.fail("oikos-career-setup --agent claude --claude-token /root/key")
+        server.succeed("echo sk-ant-oat01-not-a-real-token-0123456789 > /root/token")
+        assert "Claude Code" in server.succeed("oikos-career-setup --agent claude --claude-token /root/token")
+        assert "Claude Code" in server.succeed("oikos-career-setup --contact /root/me")  # it stays
+        server.fail("systemctl show praxis-career-worker | grep oat01")
+        assert "not signed in" in server.fail("oikos-career-setup --agent antigravity < /dev/null 2>&1")
+        server.succeed("grep -q TECHNE_CAREER_AGENT=/etc/praxis-career/claude.toml /var/lib/praxis-career/keys/worker.env")
         server.succeed("""pid=$(systemctl show -P MainPID praxis-career-worker)
         tr '\\0' '\\n' < /proc/$pid/environ | grep -v WORKER_TOKEN= > /root/env
         systemd-run --wait --pipe -p User=praxis-career -p NoNewPrivileges=true -p PrivateDevices=true -p ProtectSystem=strict \
-          -p PrivateTmp=true -p ReadWritePaths=/var/lib/praxis-career -p EnvironmentFile=/root/env -p CapabilityBoundingSet= \
+          -p PrivateTmp=true -p ProtectHome=true -p ReadWritePaths=/var/lib/praxis-career -p EnvironmentFile=/root/env -p CapabilityBoundingSet= \
+          -p RestrictSUIDSGID=true -p LockPersonality=true -p ProtectControlGroups=true -p ProtectClock=true \
           $(grep ^PATH= /root/env | cut -d= -f2 | cut -d: -f1)/python3 -P ${./career-agent.py}""")
+        server.succeed("oikos-career-setup --agent none; ! grep TECHNE_CAREER_AGENT= /var/lib/praxis-career/keys/worker.env")
 
     with subtest("the worker reports to Modulo"):
         events = server.succeed("cat /tmp/events || cat /tmp/systemd-private-*modulo*/tmp/events").strip().splitlines()

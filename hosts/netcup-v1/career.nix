@@ -6,35 +6,7 @@
 let
   cfg = config.oikos.career;
   home = "/var/lib/praxis-career";
-  # The version of Techne's uv.lock: Techne needs mcp 1, nixpkgs has mcp 2, which renamed what the harness imports.
-  mcp1 = ps: ps.buildPythonPackage {
-    pname = "mcp";
-    version = "1.30.0";
-    format = "wheel";
-    src = pkgs.fetchurl {
-      url = "https://files.pythonhosted.org/packages/f5/f4/e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a/mcp-1.30.0-py3-none-any.whl";
-      sha256 = "666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0";
-    };
-    dependencies = with ps; [
-      anyio httpx httpx-sse jsonschema pydantic pydantic-settings pyjwt cryptography python-multipart sse-starlette starlette
-      typing-extensions typing-inspection uvicorn
-    ];
-    pythonImportsCheck = [ "mcp.server.fastmcp" "mcp.client.streamable_http" ];
-  };
-  python = pkgs.python313.withPackages (ps: with ps; [
-    certifi
-    cryptography
-    duckdb
-    h11
-    httpx
-    jsonschema
-    (mcp1 ps)
-    playwright
-    pyyaml
-    starlette
-    tree-sitter
-    uvicorn
-  ]);
+  inherit (import ./agent-programs.nix { inherit pkgs lib; }) python programs;
   sources = "${cfg.praxis}/src:${cfg.techne}/src";
   worker = (pkgs.formats.toml { }).generate "praxis-career-worker.toml" {
     worker_id = "career";
@@ -48,18 +20,23 @@ let
     # Memory is limited by the unit: Praxis limits addresses, which does not work for Chromium.
     sandbox = { cpu_seconds = 3600; open_files = 4096; };
   };
-  # The agent that writes the CV and operates the browser. It is used when `oikos-career-setup` was given a key for its model;
-  # without one a script fills in the forms it knows, and nothing writes a CV. It has no shell and no other server, and its key is not passed to the browser.
-  agent = (pkgs.formats.toml { }).generate "praxis-career-agent.toml" {
+  # Claude Code or Antigravity writes the CV and operates the browser, with the login of the owner. `oikos-career-setup` asks
+  # which; without one a script fills in the forms it knows, and nothing writes a CV. The program only thinks: the harness of
+  # Techne runs its tool calls, with the grants of the career profiles (praxis_harness/providers/login.py).
+  agent = kind: login: (pkgs.formats.toml { }).generate "praxis-career-${kind}.toml" {
     worker_id = "career-agent";
-    default_model = cfg.model;
+    default_model = "login/${if cfg.model == null then "default" else cfg.model}";
     profiles_dir = "${cfg.techne}/profiles";
-    providers.anthropic = { kind = "anthropic"; api_key_env = "TECHNE_CAREER_MODEL_KEY"; max_tokens = 16000; };
+    providers.login = { inherit kind; } // login;
+  };
+  agents = {
+    claude = agent "claude_code" { program = programs.claude; api_key_env = "TECHNE_CAREER_MODEL_KEY"; };
+    antigravity = agent "antigravity" { program = programs.antigravity; login = "${home}/antigravity"; };
   };
   setup = pkgs.writeShellScriptBin "oikos-career-setup" ''
-    export PYTHONPATH="${cfg.praxis}/src"
+    export PYTHONPATH="${cfg.praxis}/src:${./setup}"
+    export OIKOS_ANTIGRAVITY=${programs.antigravity}
     export CAREER_NOESIS_SOURCE="${cfg.noesis}/src" CAREER_NOESIS_PYTHON=${cfg.noesisPython}
-    export CAREER_AGENT_CONFIG=/etc/praxis-career/agent.toml
     exec ${python}/bin/python3 -P ${./career-setup.py} "$@"
   '';
 in
@@ -70,7 +47,7 @@ in
     techne = lib.mkOption { type = lib.types.path; default = inputs.techne; description = "Sources of Techne."; };
     noesis = lib.mkOption { type = lib.types.path; default = inputs.noesis; description = "Sources of Noesis, for the import of the dossier."; };
     noesisPython = lib.mkOption { type = lib.types.str; default = "/var/lib/noesis/venv-engine/bin/python3"; description = "Python of the Noesis engine."; };
-    model = lib.mkOption { type = lib.types.str; default = "anthropic/claude-sonnet-5-6"; description = "Model of the agent that writes the CV and operates the browser."; };
+    model = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Model for Claude Code or Antigravity, in its own spelling; null for its default."; };
   };
 
   config = lib.mkIf cfg.enable {
@@ -86,7 +63,8 @@ in
       inherit home;
     };
     environment.systemPackages = [ setup ];
-    environment.etc."praxis-career/agent.toml".source = agent;
+    # The settings of the worker name these paths, which stay the same after an update.
+    environment.etc = lib.mapAttrs' (name: file: lib.nameValuePair "praxis-career/${name}.toml" { source = file; }) agents;
 
     # The host reads the finished PDFs again itself (career-bundle).
     systemd.services.praxis-orchestrator.path = [ pkgs.poppler-utils ];
