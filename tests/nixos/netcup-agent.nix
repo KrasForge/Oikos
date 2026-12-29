@@ -1,0 +1,217 @@
+# nix build --impure --expr 'import ./tests/nixos/netcup-agent.nix { flake = builtins.getFlake (toString ./.); }'
+# Sets the general worker up beside the one for applications, and gives it work through Praxis. The VM has no internet: the real
+# Claude Code can only say so, and a stand-in then tries what an agent may do and what it may not.
+{ flake, praxis ? flake.inputs.praxis, techne ? flake.inputs.techne }:
+let
+  pkgs = flake.inputs.nixpkgs.legacyPackages.x86_64-linux;
+  token = "m" + pkgs.lib.concatStrings (pkgs.lib.replicate 40 "0");
+  hostPython = pkgs.python313.withPackages (ps: with ps; [ cryptography duckdb httpx pyyaml uvicorn ]);
+  inherit (import ../../hosts/netcup-v1/agent-programs.nix { inherit pkgs; inherit (pkgs) lib; }) python programs;
+  noesis = pkgs.writeText "noesis.py" ''
+    import json, uvicorn
+    from mcp.server.fastmcp import FastMCP
+    server = FastMCP("noesis", stateless_http=True, json_response=True)
+    @server.tool()
+    def search_evidence(query: str) -> str:
+        "Find sentences"
+        return "found " + query
+    @server.tool()
+    def purge_enclave(name: str) -> str:
+        "Destroy"
+        open("/tmp/purged", "w").write(name)
+        return "purged"
+    inner = server.streamable_http_app()
+    async def app(scope, receive, send):
+        if scope["type"] == "http":
+            known = json.load(open("/var/lib/oikos/keys/noesis-tokens.json"))
+            given = dict(scope["headers"]).get(b"authorization", b"").decode().removeprefix("Bearer ")
+            if known.get(given, {}).get("client_id") != "agent":
+                await send({"type": "http.response.start", "status": 401, "headers": []})
+                return await send({"type": "http.response.body", "body": b""})
+        await inner(scope, receive, send)
+    uvicorn.run(app, host="127.0.0.1", port=8100)
+  '';
+  standIn = pkgs.writeScript "stand-in" ''
+    #!${python}/bin/python3
+    import json, os, subprocess, sys
+    (name, server), = json.load(open(os.environ["HOME"] + "/tools.json"))["mcpServers"].items()
+    link = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    def tell(**said): link.stdin.write(json.dumps({"jsonrpc": "2.0", **said}) + "\n"); link.stdin.flush()
+    def ask(n, method, **params):
+        tell(id=n, method=method, params=params)
+        return json.loads(link.stdout.readline())
+    ask(1, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "t", "version": "1"})
+    tell(method="notifications/initialized")
+    shell = lambda text: ("workspace_exec", {"argv": ["/usr/bin/bash", "-c", text]})
+    tool = lambda name, /, **given: ("invoke_capability", {"server": "noesis", "tool": name, "arguments": given})
+    seen = []
+    for n, (name, given) in enumerate([
+        shell("python3 -c 'print(6*7)' | tee answer.txt; git --version; rg -c 42 answer.txt"),
+        shell("ls /var/lib /etc/praxis-agent /run 2>&1; env; (exec 3<>/dev/tcp/127.0.0.1/8443) 2>&1 && echo REACHED"),
+        tool("search_evidence", query="tides"), tool("purge_enclave", name="all"),
+    ]):
+        seen.append(json.dumps(ask(2 + n, "tools/call", name=name, arguments=given)))
+    link.stdin.close()
+    print(json.dumps({"type": "result", "is_error": False, "result": "SEEN " + json.dumps(seen), "usage": {"input_tokens": 1, "output_tokens": 1}}))
+  '';
+  # It would try for minutes to reach its model.
+  impatient = pkgs.writeScript "impatient" "#!${pkgs.runtimeShell}\nCLAUDE_CODE_MAX_RETRIES=0 exec ${programs.claude} \"$@\"\n";
+  work = pkgs.writeText "work.py" ''
+    import json, sys, time, urllib.request
+    def call(method, path, body=None, **headers):
+        request = urllib.request.Request("http://127.0.0.1:8443" + path, None if body is None else json.dumps(body).encode(), method=method,
+            headers={"Authorization": "Bearer ${token}", "Praxis-On-Behalf-Of": "user-1", "Content-Type": "application/json", **headers})
+        try:
+            return json.load(urllib.request.urlopen(request))
+        except urllib.error.HTTPError as error:
+            sys.exit(f"{method} {path}: {error.code} {error.read()}")
+    scopes, key = json.loads(sys.argv[1]), {"Idempotency-Key": sys.argv[2]}
+    spec = {"objective": "Try what you may do", "executor": "harness", "contract": {"required_outputs": ["answer.txt"]}}
+    if scopes is None:  # as Modulo starts one
+        run = call("POST", "/v1/processes", spec, **key)
+        get = lambda: call("GET", "/v1/processes/" + run["process_id"])
+        done = lambda p: p["state"] in ("completed", "failed", "cancelled")
+    else:
+        node = {"node_id": "try", "spec": spec, "authority": {"fs_stage_write": ["."], "mcp_scopes": scopes}}
+        run = call("POST", "/v1/graphs", {"schema": "praxis.process-graph", "schema_version": 2, "nodes": [node]}, **key)
+        get = lambda: call("GET", "/v1/graphs/" + run["graph_id"])
+        done = lambda g: all(n["readiness"] == "finished" for n in g["nodes"].values())
+    for _ in range(120):
+        now = get()
+        if done(now):
+            break
+        time.sleep(0.5)
+    print(json.dumps(now))
+  '';
+  why = pkgs.writeText "why.py" ''
+    import sqlite3
+    db = sqlite3.connect("/var/lib/praxis/runtime.db")
+    for (body,) in db.execute("select body from events"):
+        print(body)
+  '';
+in
+pkgs.testers.runNixOSTest {
+  name = "netcup-agent";
+  node.specialArgs = { inputs = { inherit praxis techne; noesis = pkgs.emptyDirectory; }; };
+  nodes.server = { pkgs, ... }: {
+    imports = [ ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ];
+    virtualisation = { memorySize = 3072; cores = 4; };
+    oikos.career.enable = true;
+    oikos.agent.enable = true;
+    users.groups = { modulo = { }; praxis = { }; };
+    users.users.modulo = { isSystemUser = true; group = "modulo"; };
+    users.users.praxis = { isSystemUser = true; group = "praxis"; };
+    environment.systemPackages = [ pkgs.openssl hostPython ];
+    systemd.tmpfiles.rules = [ "d /var/lib/oikos/keys 0711 root root -" "d /var/lib/praxis 0750 praxis praxis -" ];
+    systemd.services = {
+      praxis-orchestrator.serviceConfig = {
+        User = "praxis";
+        Environment = [ "PYTHONPATH=${praxis}/src" ];
+        ExecStart = "${hostPython}/bin/python3 -m praxis.host serve --config /var/lib/praxis/host.toml";
+      };
+      noesis-engine.serviceConfig = { User = "praxis"; ExecStart = "${python}/bin/python3 ${noesis}"; };
+      modulo-server.serviceConfig = { User = "modulo"; ExecStart = "${pkgs.coreutils}/bin/sleep infinity"; };
+    };
+  };
+  testScript = ''
+    import json, tomllib
+    start_all()
+    server.wait_for_unit("multi-user.target")
+    server.fail("systemctl is-active praxis-agent-worker")
+    server.fail("oikos-agent-setup --agent claude < /dev/null")
+
+    server.succeed(
+        "openssl genpkey -algorithm ed25519 -outform DER -out /root/k && "
+        "openssl pkey -in /root/k -inform DER -pubout -outform DER -out /var/lib/oikos/keys/modulo-approval.pub.der && "
+        "chown modulo /var/lib/oikos/keys/*.der && chmod 600 /var/lib/oikos/keys/*.der")
+    server.succeed("""cat > /var/lib/praxis/host.toml <<X
+    data_dir = "/var/lib/praxis"
+    executors = ["local"]
+    [server]
+    host = "127.0.0.1"
+    port = 8443
+    [[clients]]
+    id = "modulo"
+    token_sha256 = "$(printf %s ${token} | sha256sum | cut -d' ' -f1)"
+    roles = ["submit", "read", "control", "approve", "publish"]
+    delegate = true
+    X
+    chown praxis /var/lib/praxis/host.toml; chmod 600 /var/lib/praxis/host.toml
+    printf 'NOESIS_MCP_AUTH_TOKENS_FILE=/var/lib/oikos/keys/noesis-tokens.json\n' > /var/lib/oikos/keys/noesis-engine.env
+    echo '{"modulo-0123456789abcdef": {"client_id": "modulo", "scopes": ["knowledge:read"]}}' > /var/lib/oikos/keys/noesis-tokens.json
+    chown praxis /var/lib/oikos/keys/noesis-*; chmod 600 /var/lib/oikos/keys/noesis-*
+    echo sk-ant-oat01-not-a-real-token-0123456789 > /root/token
+    echo '{"first_name": "Ada", "last_name": "Example", "email": "ada@example.org"}' > /root/me""")
+
+    def remote():
+        return tomllib.loads(server.succeed("cat /var/lib/praxis/host.toml"))["remote"]
+
+    with subtest("setup, before and after that of the applications"):
+        print(server.succeed("oikos-agent-setup --agent claude --claude-token /root/token"))
+        assert remote()["executors"] == ["harness"] and not remote()["leased_executors"]
+        files = "/var/lib/praxis/host.toml /var/lib/praxis-agent/keys/* /var/lib/oikos/keys/*"
+        before = server.succeed(f"sha256sum {files}")
+        server.succeed("oikos-agent-setup --agent claude < /dev/null")
+        assert before == server.succeed(f"sha256sum {files}")
+        server.succeed("oikos-career-setup --contact /root/me")
+        now = remote()
+        assert (now["executors"], now["leased_executors"], [w["id"] for w in now["workers"]]) == (["harness"], ["career_cell"], ["agent", "career"]), now
+        before = server.succeed(f"sha256sum {files}")
+        server.succeed("oikos-agent-setup --agent claude < /dev/null; oikos-career-setup --contact /root/me")
+        assert before == server.succeed(f"sha256sum {files}")
+        server.fail("find /var/lib/praxis-agent/keys /var/lib/oikos/keys -type f -perm /077 | grep .")
+        server.fail("systemctl show praxis-agent-worker praxis-orchestrator | grep -E 'oat01|DISPATCH_TOKEN='")
+        tokens = json.loads(server.succeed("cat /var/lib/oikos/keys/noesis-tokens.json"))
+        assert [t["scopes"] for t in tokens.values() if t["client_id"] == "agent"] == [["knowledge:read"]], tokens
+        assert "not signed in" in server.fail("oikos-agent-setup --agent antigravity < /dev/null 2>&1")
+
+    server.wait_for_open_port(8443)
+    server.wait_for_open_port(8100)
+    server.wait_for_open_port(8710)
+    server.wait_until_succeeds("systemctl is-active praxis-career-worker")
+
+    def work(scopes, key):
+        said = server.succeed(f"python3 ${work} '{json.dumps(scopes)}' {key}")
+        print(said)
+        print(server.succeed("python3 ${why} | grep -E 'outcome|verif|stderr' | tail -4 | cut -c1-3000; journalctl -u praxis-agent-worker --no-pager | tail -8"))
+        return json.loads(said.splitlines()[-1])
+
+    def thinks(program):
+        server.succeed(f"sed 's|^program = .*|program = \"{program}\"|' /etc/praxis-agent/claude.toml > /var/lib/praxis-agent/t.toml; chown praxis-agent /var/lib/praxis-agent/t.toml; "
+            "sed -i 's|^AGENT_CONFIG=.*|AGENT_CONFIG=/var/lib/praxis-agent/t.toml|' /var/lib/praxis-agent/keys/worker.env; systemctl restart praxis-agent-worker")
+        server.wait_for_open_port(8710)
+
+    with subtest("Claude Code starts in its sandbox under the limits of the unit"):
+        thinks("${impatient}")
+        work(["noesis/search_evidence"], "real")
+        assert "API Error" in server.succeed("python3 ${why}")
+
+    thinks("${standIn}")
+
+    def seen():
+        lines = [x for x in server.succeed("python3 ${why}").splitlines() if "SEEN" in x]
+        print(lines[-1])
+        return lines[-1]
+
+    with subtest("a node gets the tools it asked for, commands without a network, and nothing else"):
+        graph = work(["noesis/search_evidence"], "graph")
+        assert graph["nodes"]["try"]["state"] == "completed", graph
+        said = seen()
+        assert "found tides" in said and "git version" in said and "42" in said
+        for never in ("REACHED", "purged", "oat01", "worker.env", "claude.toml", "DISPATCH"):
+            assert never not in said, never
+        server.fail("ls /tmp/purged /tmp/systemd-private-*/tmp/purged")
+
+    with subtest("a task without grants, as from Modulo, has no tool of Noesis"):
+        done = work(None, "plain")
+        assert done["state"] == "completed", done
+        assert "found tides" not in seen()
+
+    with subtest("a graph cannot ask for more than the host allows"):
+        assert "authority" in server.fail("python3 ${work} '[\"noesis/purge_enclave\"]' more 2>&1")
+
+    with subtest("work waits while the worker restarts"):
+        server.succeed("systemctl stop praxis-agent-worker; (sleep 8; systemctl start praxis-agent-worker) >/dev/null 2>&1 &")
+        assert work(None, "waits")["state"] == "completed"
+  '';
+}

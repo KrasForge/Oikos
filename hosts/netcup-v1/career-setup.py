@@ -15,7 +15,6 @@ application because of an NDA, one a line; an empty file says there are none. Un
 
 import argparse
 import base64
-import getpass
 import hashlib
 import json
 import os
@@ -26,16 +25,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
-from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from oikos_worker import NAMES, SHARED, connect, directory, engine_env, login, noesis_token, restart, settings, write
 
 HOME = Path("/var/lib/praxis-career/keys")
-SHARED = Path("/var/lib/oikos/keys")
-HOST = Path("/var/lib/praxis/host.toml")
+USER = "praxis-career"
 HTTPS = r"https://\S+"
 QUESTIONS = [  # key, question, required, pattern
     ("first_name", "First name", True, r".+"), ("last_name", "Last name", True, r".+"),
@@ -45,19 +42,6 @@ QUESTIONS = [  # key, question, required, pattern
     ("linkedin_url", "LinkedIn (https://…)", False, HTTPS), ("github_url", "GitHub (https://…)", False, HTTPS),
     ("website_url", "Website (https://…)", False, HTTPS),
 ]
-
-
-def write(path: Path, content: bytes, user: str) -> None:
-    """In place in one step, and never readable for anybody else."""
-    account = pwd.getpwnam(user)
-    new = path.with_name(path.name + ".new")
-    new.unlink(missing_ok=True)
-    with os.fdopen(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
-        out.write(content)
-        os.fchown(out.fileno(), account.pw_uid, account.pw_gid)
-        out.flush()
-        os.fsync(out.fileno())
-    os.replace(new, path)
 
 
 def contact(given: Path | None) -> dict[str, str]:
@@ -93,12 +77,6 @@ def identity(me: dict[str, str]) -> dict[str, object]:
             "links": [{"label": label, "url": me[key]} for label, key in links if key in me]}
 
 
-def as_worker(command: list[str], **more: Any) -> subprocess.CompletedProcess[bytes]:
-    env = {"HOME": str(HOME.parent / "antigravity"), "PATH": os.environ["PATH"], "TERM": os.environ.get("TERM", "dumb"),
-           "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "1"}
-    return subprocess.run(command, env=env, cwd=HOME.parent, user="praxis-career", group="praxis-career", extra_groups=[], umask=0o077, **more)
-
-
 def agent(chosen: str | None, token: Path | None, asked: bool, old: dict[str, str]) -> dict[str, str]:
     """Which program does the work, signed in. What is there already stays, unless another one is chosen."""
     now, key = Path(old.get("TECHNE_CAREER_AGENT", "none")).stem, old.get("TECHNE_CAREER_MODEL_KEY", "")
@@ -110,46 +88,8 @@ def agent(chosen: str | None, token: Path | None, asked: bool, old: dict[str, st
         chosen = said if said in ("claude", "antigravity", "none") else None
     if chosen == "none":
         return {}
-    values = {"TECHNE_CAREER_AGENT": f"/etc/praxis-career/{chosen}.toml"}
-    if chosen == "claude":
-        if token:
-            key = token.read_text().strip()
-        elif sys.stdin.isatty() and (asked or not key):
-            key = getpass.getpass(f"Token of `claude setup-token`{' [Enter keeps the present one]' if key else ''}: ").strip() or key
-        if not re.fullmatch(r"sk-ant-oat[A-Za-z0-9_-]{20,300}", key):
-            sys.exit("Claude Code needs the token of `claude setup-token`; it starts with sk-ant-oat.")
-        return values | {"TECHNE_CAREER_MODEL_KEY": key}
-    if chosen == now and not asked:
-        return values
-    account, login = pwd.getpwnam("praxis-career"), HOME.parent / "antigravity"
-    login.mkdir(mode=0o700, exist_ok=True)
-    os.chown(login, account.pw_uid, account.pw_gid)
-    # It asks a short question, and signs in first if it has to: a link, and a code to paste within a minute.
-    command = [os.environ["CAREER_ANTIGRAVITY"], "-p=Reply with the word ready."]
-    while as_worker(command, **({} if sys.stdin.isatty() else {"stdin": subprocess.DEVNULL})).returncode:
-        if not sys.stdin.isatty() or input("Antigravity is not signed in. Enter tries again with a new link, - stops: ").strip() == "-":
-            sys.exit("Antigravity is not signed in. Nothing was changed about who does the work.")
-    return values
-
-
-def engine_env() -> dict[str, str]:
-    lines = (SHARED / "noesis-engine.env").read_text().splitlines()
-    return dict(line.strip().split("=", 1) for line in lines if "=" in line and not line.lstrip().startswith("#"))
-
-
-def noesis_token() -> bool:
-    """A token that may read the dossier and the rest of what is not private, and change nothing. Says whether it is new."""
-    path = Path(engine_env().get("NOESIS_MCP_AUTH_TOKENS_FILE", "").strip("\"'"))
-    if not path.is_file():
-        sys.exit("NOESIS_MCP_AUTH_TOKENS_FILE in noesis-engine.env names no file with tokens.")
-    known, mine = json.loads(path.read_text()), HOME / "noesis.token"
-    token = mine.read_text().strip() if mine.exists() else secrets.token_hex(32)
-    entry = {"client_id": "career", "scopes": ["knowledge:read", "noesis:kb:kb_career_dossier:read"]}
-    if known.get(token) == entry:
-        return False
-    write(path, json.dumps({**known, token: entry}, indent=2).encode(), pwd.getpwuid(path.stat().st_uid).pw_name)
-    write(mine, token.encode(), "praxis-career")
-    return True
+    key = login(USER, HOME.parent, chosen, now, key, token, asked)
+    return {"TECHNE_CAREER_AGENT": f"/etc/praxis-career/{chosen}.toml"} | ({"TECHNE_CAREER_MODEL_KEY": key} if key else {})
 
 
 def import_dossier(notes: Path, clients: Path | None) -> str:
@@ -187,34 +127,6 @@ def gate_key() -> str:
         serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)).decode()
 
 
-def connect_praxis(token: str) -> bool:
-    """Adds the worker and the key of the gate to host.toml. What is there already stays as it is."""
-    from praxis.host.config import load_host_config
-
-    text = HOST.read_text()
-    now, digest = tomllib.loads(text), hashlib.sha256(token.encode()).hexdigest()
-    more = ""
-    if "remote" not in now:
-        more += f'\n[remote]\nleased_executors = ["career_cell"]\n# An application waits while the worker restarts.\nqueue_seconds = 3600\n\n[[remote.workers]]\nid = "career"\ntoken_sha256 = "{digest}"\n'
-    elif "career_cell" not in now["remote"].get("leased_executors", []) or not any(
-            w.get("id") == "career" and w.get("token_sha256") == digest for w in now["remote"].get("workers", [])):
-        sys.exit(f'{HOST} has a [remote] section already. Add "career_cell" to its leased_executors and a [[remote.workers]] with '
-                 f'id = "career" and token_sha256 = "{digest}", then run this again.')
-    if "career" not in now:
-        more += f'\n[career]\ngate_public_key = "{gate_key()}"\n'
-    if not more:
-        return False
-    trial = HOST.with_name("host.toml.trial")
-    try:
-        write(trial, (text.rstrip("\n") + "\n" + more).encode(), "praxis")
-        load_host_config(trial)
-        shutil.copy2(HOST, HOST.with_name("host.toml.before-career"))
-        os.replace(trial, HOST)
-    finally:
-        trial.unlink(missing_ok=True)
-    return True
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(prog="oikos-career-setup", description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--contact", type=Path, help="JSON file with the answers")
@@ -236,38 +148,38 @@ def main() -> None:
     only_agent = options.agent is not None and given is None and (HOME / "contact.json").exists()
     me = json.loads((HOME / "contact.json").read_text()) if only_agent else contact(given)
 
-    account = pwd.getpwnam("praxis-career")
-    for directory in (HOME.parent, HOME):
-        directory.mkdir(mode=0o700, exist_ok=True)
-        os.chown(directory, account.pw_uid, account.pw_gid)
-    write(HOME / "contact.json", json.dumps(me, ensure_ascii=False).encode(), "praxis-career")
-    write(HOME / "identity.json", json.dumps(identity(me), ensure_ascii=False).encode(), "praxis-career")
+    for path in (HOME.parent, HOME):
+        directory(path, USER)
+    write(HOME / "contact.json", json.dumps(me, ensure_ascii=False).encode(), USER)
+    write(HOME / "identity.json", json.dumps(identity(me), ensure_ascii=False).encode(), USER)
     if not (HOME / "state.key").exists():
-        write(HOME / "state.key", secrets.token_bytes(32), "praxis-career")
+        write(HOME / "state.key", secrets.token_bytes(32), USER)
 
     shared = SHARED / "career-worker.token"
     if not shared.exists():
         write(shared, secrets.token_hex(32).encode(), "modulo")
-    write(HOME / "modulo.token", shared.read_bytes(), "praxis-career")
+    write(HOME / "modulo.token", shared.read_bytes(), USER)
 
     env = HOME / "worker.env"
-    known = dict(line.split("=", 1) for line in env.read_text().splitlines()) if env.exists() else {}
+    known = settings(env)
     token = known.get("CAREER_WORKER_TOKEN") or secrets.token_hex(32)
     public = base64.b64encode(signer.read_bytes()).decode()
     values = {"CAREER_WORKER_TOKEN": token, "PRAXIS_CAREER_SIGNER": public, "TECHNE_CAREER_SIGNER": public}
     values |= agent(options.agent, options.claude_token, given is None, known)
-    write(env, "".join(f"{name}={value}\n" for name, value in values.items()).encode(), "praxis-career")
+    write(env, "".join(f"{name}={value}\n" for name, value in values.items()).encode(), USER)
 
-    renewed = noesis_token()
-    changed = connect_praxis(token)
-    if changed:
-        subprocess.run(["systemctl", "restart", "praxis-orchestrator.service"], check=True)
-    if changed or renewed:
-        subprocess.run(["systemctl", "restart", "noesis-engine.service"], check=True)
+    # It may read the dossier and the rest of what is not private, and change nothing.
+    renewed = noesis_token(HOME / "noesis.token", USER, {"client_id": "career", "scopes": ["knowledge:read", "noesis:kb:kb_career_dossier:read"]})
+    worker = {"id": "career", "token_sha256": hashlib.sha256(token.encode()).hexdigest(), "url": "http://127.0.0.1:9"}
+    if connect(worker, "career_cell", tables={"career": f'gate_public_key = "{gate_key()}"'}):
+        restart("praxis-orchestrator")
+        renewed = True
+    if renewed:
+        restart("noesis-engine")
     if options.dossier:
         print("Dossier:", import_dossier(options.dossier, options.clients))
-    subprocess.run(["systemctl", "restart", "praxis-career-worker.service"], check=True)
-    who = {"claude": "Claude Code", "antigravity": "Antigravity"}.get(Path(values.get("TECHNE_CAREER_AGENT", "")).stem, "A script")
+    restart("praxis-career-worker")
+    who = NAMES.get(Path(values.get("TECHNE_CAREER_AGENT", "")).stem, "A script")
     print(f"Done. {who} operates the browser. The worker runs: systemctl status praxis-career-worker")
 
 

@@ -1,0 +1,119 @@
+# The general worker of Techne: Praxis gives it the processes and graph nodes with the executor "harness". Claude Code or
+# Antigravity thinks, with the login of the owner; the harness runs each tool call with the grants of the process.
+#
+# Off until `oikos.agent.enable = true`, and until `sudo oikos-agent-setup` was run. What a process may have at most:
+#   - commands and files in a workspace of its own, in a sandbox without a network and without the rest of this machine
+#   - the tools of Noesis in `noesisTools`, which only read, and only if its graph asks for them
+# No secrets, no contact data, no career dossier, no other tool servers, nothing that sends.
+{ config, pkgs, lib, inputs, ... }:
+let
+  cfg = config.oikos.agent;
+  home = "/var/lib/praxis-agent";
+  port = 8710;
+  inherit (import ./agent-programs.nix { inherit pkgs lib; }) python programs;
+  model = kind: login: (pkgs.formats.toml { }).generate "praxis-agent-${kind}.toml" {
+    worker_id = "agent";
+    data_dir = "${home}/worker";
+    registry_url = "http://127.0.0.1:8443";
+    registry_token_env = "AGENT_REGISTRY_TOKEN";
+    kernel_token_env = "AGENT_DISPATCH_TOKEN";
+    capacity = 2;
+    drain_seconds = 60;
+    default_model = "login/${if cfg.model == null then "default" else cfg.model}";
+    profiles_dir = "${cfg.techne}/profiles";
+    server = { host = "127.0.0.1"; inherit port; };
+    providers.login = { inherit kind; } // login;
+    mcp.noesis = { transport = "http"; url = "http://127.0.0.1:8100/mcp"; bearer_env = "AGENT_NOESIS_TOKEN"; discovery = "live"; };
+    limits = { input_tokens = 5000000; wall_seconds = 3600; unproductive_turns = 10; };
+  };
+  models = {
+    claude = model "claude_code" { program = programs.claude; api_key_env = "AGENT_MODEL_KEY"; };
+    antigravity = model "antigravity" { program = programs.antigravity; login = "${home}/antigravity"; };
+  };
+  # The commands an agent can run: NixOS has none in /usr/bin.
+  commands = pkgs.buildEnv {
+    name = "praxis-agent-commands";
+    paths = map lib.getBin (with pkgs; [ bash coreutils diffutils file findutils gawk git gnugrep gnupatch gnused gnutar gzip jq python313 ripgrep ]);
+    pathsToLink = [ "/bin" ];
+    ignoreCollisions = true;
+  };
+  setup = pkgs.writeShellScriptBin "oikos-agent-setup" ''
+    export PYTHONPATH="${cfg.praxis}/src:${./setup}"
+    export OIKOS_ANTIGRAVITY=${programs.antigravity} AGENT_PORT=${toString port}
+    export AGENT_TOOLS=${lib.escapeShellArg (builtins.toJSON (map (t: "noesis/${t}") cfg.noesisTools))}
+    exec ${python}/bin/python3 -P ${./agent-setup.py} "$@"
+  '';
+in
+{
+  options.oikos.agent = {
+    enable = lib.mkEnableOption "the general worker for agents";
+    praxis = lib.mkOption { type = lib.types.path; default = inputs.praxis; description = "Sources of Praxis."; };
+    techne = lib.mkOption { type = lib.types.path; default = inputs.techne; description = "Sources of Techne."; };
+    model = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Model for Claude Code or Antigravity, in its own spelling; null for its default."; };
+    noesisTools = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [
+        "list_areas" "describe_area_schema" "query_area_tables" "search_evidence" "verify_claim" "verify_quantitative_claim"
+        "get_citation_span" "diff_vintage" "export_evidence_bundle" "route_intake_mode" "preflight_intake_mode"
+        "kg_resolve_entity" "kg_query_subgraph"
+      ];
+      description = "Tools of Noesis that a graph may ask for. Run oikos-agent-setup again after a change.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    users.groups.praxis-agent = { };
+    users.users.praxis-agent = { isSystemUser = true; group = "praxis-agent"; inherit home; };
+    environment.systemPackages = [ setup ];
+    environment.etc = lib.mapAttrs' (name: file: lib.nameValuePair "praxis-agent/${name}.toml" { source = file; }) models;
+
+    # With it the host speaks to the worker.
+    systemd.services.praxis-orchestrator.serviceConfig.EnvironmentFile = "-/var/lib/oikos/keys/praxis-agent-dispatch.env";
+
+    systemd.services.praxis-agent-worker = {
+      description = "Techne worker for agents (127.0.0.1:${toString port})";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network-online.target" "praxis-orchestrator.service" "noesis-engine.service" ];
+      wants = [ "network-online.target" ];
+      unitConfig.ConditionPathExists = "${home}/keys/worker.env";
+      path = [ python pkgs.bubblewrap ];
+      environment = {
+        HOME = home;
+        PYTHONPATH = "${cfg.praxis}/src:${cfg.techne}/src";
+        SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
+      };
+      serviceConfig = {
+        Slice = "praxis-cells.slice";
+        User = "praxis-agent";
+        Group = "praxis-agent";
+        StateDirectory = "praxis-agent";
+        StateDirectoryMode = "0700";
+        UMask = "0077";
+        WorkingDirectory = home;
+        EnvironmentFile = "${home}/keys/worker.env";
+        ExecStart = "${python}/bin/python3 -P -c 'import sys; from praxis_harness.cli import main; sys.exit(main())' serve --config \${AGENT_CONFIG}";
+        # It ends when the host does not know it any more, and then registers again.
+        Restart = "always";
+        RestartSec = "3s";
+        TimeoutStopSec = "75s";
+        KillMode = "mixed";
+        MemoryMax = "4G";
+        TasksMax = 512;
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ProtectClock = true;
+        ProtectControlGroups = true;
+        LockPersonality = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        CapabilityBoundingSet = "";
+        BindReadOnlyPaths = [ "${commands}/bin:/usr/bin" ];
+        InaccessiblePaths = [ "-/var/lib/oikos/keys" "-/var/lib/modulo" "-/var/lib/noesis" "-/var/lib/praxis" "-/var/lib/praxis-career" ];
+        # Not here, because of Bubblewrap: ProtectProc, ProtectHostname and ProtectKernel* (see career.nix).
+      };
+    };
+  };
+}

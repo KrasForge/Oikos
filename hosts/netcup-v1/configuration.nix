@@ -7,6 +7,7 @@
     ./basanos-mcp.nix
     ./backup.nix
     ./career.nix
+    ./agent.nix
   ];
 
   system.stateVersion = "26.11";
@@ -129,6 +130,8 @@
 
   # Waits for `sudo oikos-career-setup`, see career.nix
   oikos.career.enable = true;
+  # Waits for `sudo oikos-agent-setup`, see agent.nix
+  oikos.agent.enable = true;
 
   # The Pi's backup pull: read-only, see backup.nix
   oikos.backup.pullKeys = [
