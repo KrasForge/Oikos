@@ -42,6 +42,18 @@ let
         return json.loads(link.stdout.readline())
     ask(1, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "t", "version": "1"})
     tell(method="notifications/initialized")
+    def finish(said):
+        link.stdin.close()
+        print(json.dumps({"type": "result", "is_error": False, "result": said, "usage": {"input_tokens": 1, "output_tokens": 1}}))
+        sys.exit()
+    task = sys.stdin.read()
+    rules = open(sys.argv[sys.argv.index("--system-prompt-file") + 1]).read()
+    if "Critic of a change" in rules:
+        finish(json.dumps({"approved": "+x = 2" in task, "problems": []}))
+    if "true-check" in task:  # /implement
+        argv = ["/usr/bin/bash", "-c", "echo x = 2 > a.py; true # true-check"]
+        ask(2, "tools/call", name="workspace_exec", arguments={"argv": argv})
+        finish(json.dumps({"summary": "Changed x.", "files": ["a.py"], "patch": "+x = 2", "open": [], "verification": {"argv": argv, "exit_code": 0}}))
     shell = lambda text: ("workspace_exec", {"argv": ["/usr/bin/bash", "-c", text]})
     tool = lambda name, /, **given: ("invoke_capability", {"server": "noesis", "tool": name, "arguments": given})
     seen = []
@@ -82,7 +94,14 @@ let
             sys.exit(f"{method} {path}: {error.code} {error.read()}")
     scopes, key = json.loads(sys.argv[1]), {"Idempotency-Key": sys.argv[2]}
     spec = {"objective": "Try what you may do", "executor": "harness", "contract": {"required_outputs": ["answer.txt"]}}
-    if sys.argv[3:]:
+    if sys.argv[3:] == ["/implement"]:  # as Modulo's launcher starts it, with what the catalogue says
+        known = open("/var/lib/oikos/keys/techne-catalogue.token").read().strip()
+        listed = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8710/v1/playbooks", headers={"Authorization": "Bearer " + known})))
+        entry, = [p for p in listed["playbooks"] if p["command"] == "/implement"]
+        spec = {"objective": "/implement", "executor": "harness", "capabilities": entry["capabilities"], "metadata": entry["submit"]["metadata"],
+                "inputs": {"goal": "Set x to 2", "verify": "true-check"}}
+        spec["metadata"]["harness"] |= {"depth": "recon", "enclave": "internal_eng"}
+    elif sys.argv[3:]:
         spec["metadata"] = {"harness": {"repository": {"name": sys.argv[3]}}}
     if scopes is None:  # as Modulo starts one
         run = call("POST", "/v1/processes", spec, **key)
@@ -230,6 +249,7 @@ pkgs.testers.runNixOSTest {
         assert server.succeed(f"runuser -u modulo -- bash -c '{read.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}/v1/playbooks'") == "200"
         workflows = {p["command"]: p for p in json.loads(server.succeed("cat /tmp/said"))["playbooks"]}
         assert (workflows["/implement"]["missing"], workflows["/implement"]["repositories"]) == ([], ["KrasForge/*"]), workflows["/implement"]
+        assert workflows["/doc-repo"]["missing"] == ["noesis"], workflows["/doc-repo"]  # connected, but without these tools
         assert "chora" in workflows["/audit"]["missing"] + workflows["/co-design"]["missing"]
         server.succeed("rm /tmp/said")
         assert server.succeed(read + "/v1/worker -X POST -d '{}'") == "403", server.succeed("cat /tmp/said")
@@ -262,6 +282,9 @@ pkgs.testers.runNixOSTest {
         done = work(None, "pools")
         assert done["state"] == "completed", done
         assert "claude_max/sonnet" in server.succeed("grep -haom1 'claude_max/sonnet' /var/lib/praxis-agent/worker/worker.db*")
+        done = work(None, "workflow", "/implement")
+        assert done["state"] == "completed", done
+        assert json.loads(done["result"]["outcome"]["stdout"])["patch"] == "+x = 2", done
         ask = "curl -sf -H 'Authorization: Bearer ${token}' -H 'X-Praxis-On-Behalf-Of: user-1' http://127.0.0.1:8443/v1/quota"
         server.wait_until_succeeds(ask + " | grep -q ultra_gemini", timeout=60)
         quota = json.loads(server.succeed(ask))

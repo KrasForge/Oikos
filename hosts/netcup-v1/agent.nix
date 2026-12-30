@@ -16,6 +16,7 @@ let
   port = 8710;
   inherit (import ./agent-programs.nix { inherit pkgs lib; }) python programs;
   toml = pkgs.formats.toml { };
+  scopes = map (t: "noesis/${t}") cfg.noesisTools;
   router = toml.generate "praxis-subscription-router.toml" (import ./subscription-router.nix { inherit programs home; });
   worker = kind: more: toml.generate "praxis-agent-${kind}.toml" ({
     worker_id = "agent";
@@ -25,7 +26,8 @@ let
     kernel_token_env = "AGENT_DISPATCH_TOKEN";
     catalogue_token_env = "AGENT_CATALOGUE_TOKEN";
     repositories.allow = cfg.repositories;
-    capacity = 2;
+    granted_scopes = scopes;
+    capacity = 4; # a workflow waits while its reviewer runs, and both take a place
     drain_seconds = 60;
     profiles_dir = "${cfg.techne}/profiles";
     server = { host = "127.0.0.1"; inherit port; };
@@ -59,7 +61,7 @@ let
   setup = pkgs.writeShellScriptBin "oikos-agent-setup" ''
     export PYTHONPATH="${cfg.praxis}/src:${./setup}"
     export OIKOS_ANTIGRAVITY=${programs.antigravity} OIKOS_CLAUDE=${programs.claude} AGENT_PORT=${toString port}
-    export AGENT_TOOLS=${lib.escapeShellArg (builtins.toJSON (map (t: "noesis/${t}") cfg.noesisTools))}
+    export AGENT_TOOLS=${lib.escapeShellArg (builtins.toJSON scopes)}
     exec ${python}/bin/python3 -P ${./agent-setup.py} "$@"
   '';
 in
