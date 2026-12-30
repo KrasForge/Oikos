@@ -370,6 +370,15 @@ class TestOikos102And108SolverGovernor(unittest.TestCase):
 class TestOikos103And106And109OtlpScrubberAndLenses(unittest.TestCase):
     """OIKOS-103, OIKOS-106, OIKOS-109 & SAB-OPS-04: zero-content OTLP scrubber, lenses & fleet gate."""
 
+    def test_quota_numbers_of_the_agent_worker_are_kept(self):
+        quota = {
+            "aristoteles.quota.pool_id": "ultra_gemini", "aristoteles.quota.model_id": "gemini-helium-high",
+            "aristoteles.quota.remaining_5h_pct": 84.0, "aristoteles.quota.remaining_weekly_pct": 61.5,
+            "aristoteles.quota.spillover_triggered": True, "aristoteles.quota.parked_until_epoch_sec": 1798618200,
+        }
+        kept = otlp_scrubber.scrub_otlp_span({"name": "gen_ai.chat", "attributes": {**quota, "aristoteles.quota.account": "ada"}})
+        self.assertEqual(kept["span"]["attributes"], quota)
+
     def test_sab_ops_04_drops_non_allowlisted_attrs_and_increments_scorecard(self):
         with tempfile.TemporaryDirectory() as tmp:
             scorecard_path = pathlib.Path(tmp) / "scorecard.json"

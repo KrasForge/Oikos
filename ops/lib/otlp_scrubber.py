@@ -98,6 +98,13 @@ ALLOWED_SPAN_ATTRIBUTES: frozenset[str] = frozenset({
     "aristoteles.praxis.worktree_count",
     "aristoteles.praxis.duration_ms",
     "aristoteles.praxis.status",
+    # Subscription pools of the agent worker (praxis.quota): names and numbers only
+    "aristoteles.quota.pool_id",
+    "aristoteles.quota.model_id",
+    "aristoteles.quota.remaining_5h_pct",
+    "aristoteles.quota.remaining_weekly_pct",
+    "aristoteles.quota.spillover_triggered",
+    "aristoteles.quota.parked_until_epoch_sec",
     # Morphe / Domain IV zero-content hardware EDA metrics (ADR-0018 MORPHE-116)
     "aristoteles.morphe.stage",
     "aristoteles.morphe.cell_count",

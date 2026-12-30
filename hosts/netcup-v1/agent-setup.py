@@ -2,6 +2,7 @@
 
 Claude Code or Antigravity does the thinking, with your login and no API key. For Claude Code run `claude setup-token` on any
 computer and paste the token here; if job applications have one already, Enter takes that. Antigravity shows a link to sign in.
+"pools" signs both in: work goes to the subscription that has quota left, and the last 20% of each stay for you.
 Run it as root, and again to change the program: keys that exist stay, and no value is printed.
 """
 
@@ -15,17 +16,19 @@ from pathlib import Path
 
 from oikos_worker import HOST, NAMES, SHARED, connect, directory, login, noesis_token, restart, settings, write
 
+CONFIGS = Path("/etc/praxis-agent")
 USER, HOME = "praxis-agent", Path("/var/lib/praxis-agent")
 CAREER = Path("/var/lib/praxis-career/keys/worker.env")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="oikos-agent-setup", description=(__doc__ or "").split("\n\n")[0])
-    parser.add_argument("--agent", choices=tuple(NAMES), help="the program that thinks")
+    modes = [*NAMES, *(["pools"] if (CONFIGS / "pools.toml").exists() else [])]
+    parser.add_argument("--agent", choices=modes, help="the program that thinks")
     parser.add_argument("--claude-token", type=Path, help="file with the token of `claude setup-token`")
     options = parser.parse_args()
-    if options.claude_token and options.agent != "claude":
-        sys.exit("--claude-token belongs to --agent claude.")
+    if options.claude_token and options.agent not in ("claude", "pools"):
+        sys.exit("--claude-token belongs to --agent claude or pools.")
     if os.geteuid() != 0:
         sys.exit("Run this with sudo.")
     if not HOST.exists():
@@ -34,17 +37,19 @@ def main() -> None:
     known = settings(keys / "worker.env")
     now, chosen = Path(known.get("AGENT_CONFIG", "none")).stem, options.agent
     while chosen is None:
-        said = input(f"Who thinks: claude or antigravity [{now if now in NAMES else 'claude'}]: ").strip().lower()
-        said = said or (now if now in NAMES else "claude")
-        chosen = said if said in NAMES else None
+        said = input(f"Who thinks: {', '.join(modes)} [{now if now in modes else 'claude'}]: ").strip().lower()
+        said = said or (now if now in modes else "claude")
+        chosen = said if said in modes else None
     for path in (HOME, keys):
         directory(path, USER)
     key = known.get("AGENT_MODEL_KEY") or settings(CAREER).get("TECHNE_CAREER_MODEL_KEY", "")
-    key = login(USER, HOME, chosen, now, key, options.claude_token, options.agent is None)
+    for program in NAMES if chosen == "pools" else (chosen,):
+        # Neither program is asked again if it already works for this mode.
+        key = login(USER, HOME, program, program if now == chosen else now, key, options.claude_token, options.agent is None) or key
 
     registry, dispatch = (known.get(name) or secrets.token_hex(32) for name in ("AGENT_REGISTRY_TOKEN", "AGENT_DISPATCH_TOKEN"))
     renewed = noesis_token(keys / "noesis.token", USER, {"client_id": "agent", "scopes": ["knowledge:read"]})
-    values = {"AGENT_CONFIG": f"/etc/praxis-agent/{chosen}.toml", "AGENT_REGISTRY_TOKEN": registry, "AGENT_DISPATCH_TOKEN": dispatch,
+    values = {"AGENT_CONFIG": f"{CONFIGS}/{chosen}.toml", "AGENT_REGISTRY_TOKEN": registry, "AGENT_DISPATCH_TOKEN": dispatch,
               "AGENT_NOESIS_TOKEN": (keys / "noesis.token").read_text().strip()} | ({"AGENT_MODEL_KEY": key} if key else {})
     write(keys / "worker.env", "".join(f"{name}={value}\n" for name, value in values.items()).encode(), USER)
 
@@ -60,7 +65,7 @@ def main() -> None:
     if renewed:
         restart("noesis-engine")
     restart("praxis-agent-worker")
-    print(f"Done. {NAMES[chosen]} thinks for the executor \"harness\". The worker runs: systemctl status praxis-agent-worker")
+    print(f"Done. {NAMES.get(chosen, 'Whichever subscription has quota left')} thinks for the executor \"harness\". The worker runs: systemctl status praxis-agent-worker")
 
 
 if __name__ == "__main__":
