@@ -42,6 +42,18 @@ let
         return json.loads(link.stdout.readline())
     ask(1, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "t", "version": "1"})
     tell(method="notifications/initialized")
+    def finish(said):
+        link.stdin.close()
+        print(json.dumps({"type": "result", "is_error": False, "result": said, "usage": {"input_tokens": 1, "output_tokens": 1}}))
+        sys.exit()
+    task = sys.stdin.read()
+    rules = open(sys.argv[sys.argv.index("--system-prompt-file") + 1]).read()
+    if "Critic of a change" in rules:
+        finish(json.dumps({"approved": "+x = 2" in task, "problems": []}))
+    if "true-check" in task:  # /implement
+        argv = ["/usr/bin/bash", "-c", "echo x = 2 > a.py; true # true-check"]
+        ask(2, "tools/call", name="workspace_exec", arguments={"argv": argv})
+        finish(json.dumps({"summary": "Changed x.", "files": ["a.py"], "patch": "+x = 2", "open": [], "verification": {"argv": argv, "exit_code": 0}}))
     shell = lambda text: ("workspace_exec", {"argv": ["/usr/bin/bash", "-c", text]})
     tool = lambda name, /, **given: ("invoke_capability", {"server": "noesis", "tool": name, "arguments": given})
     seen = []
@@ -82,6 +94,15 @@ let
             sys.exit(f"{method} {path}: {error.code} {error.read()}")
     scopes, key = json.loads(sys.argv[1]), {"Idempotency-Key": sys.argv[2]}
     spec = {"objective": "Try what you may do", "executor": "harness", "contract": {"required_outputs": ["answer.txt"]}}
+    if sys.argv[3:] == ["/implement"]:  # as Modulo's launcher starts it, with what the catalogue says
+        known = open("/var/lib/oikos/keys/techne-catalogue.token").read().strip()
+        listed = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8710/v1/playbooks", headers={"Authorization": "Bearer " + known})))
+        entry, = [p for p in listed["playbooks"] if p["command"] == "/implement"]
+        spec = {"objective": "/implement", "executor": "harness", "capabilities": entry["capabilities"], "metadata": entry["submit"]["metadata"],
+                "inputs": {"goal": "Set x to 2", "verify": "true-check"}}
+        spec["metadata"]["harness"] |= {"depth": "recon", "enclave": "internal_eng"}
+    elif sys.argv[3:]:
+        spec["metadata"] = {"harness": {"repository": {"name": sys.argv[3]}}}
     if scopes is None:  # as Modulo starts one
         run = call("POST", "/v1/processes", spec, **key)
         get = lambda: call("GET", "/v1/processes/" + run["process_id"])
@@ -185,8 +206,8 @@ pkgs.testers.runNixOSTest {
     server.wait_for_open_port(8710)
     server.wait_until_succeeds("systemctl is-active praxis-career-worker")
 
-    def work(scopes, key):
-        said = server.succeed(f"python3 ${work} '{json.dumps(scopes)}' {key}")
+    def work(scopes, key, repository=""):
+        said = server.succeed(f"python3 ${work} '{json.dumps(scopes)}' {key} {repository}")
         print(said)
         print(server.succeed("python3 ${why} | grep -E 'outcome|verif|stderr' | tail -4 | cut -c1-3000; journalctl -u praxis-agent-worker --no-pager | tail -8"))
         return json.loads(said.splitlines()[-1])
@@ -222,6 +243,28 @@ pkgs.testers.runNixOSTest {
         assert done["state"] == "completed", done
         assert "found tides" not in seen()
 
+    with subtest("Modulo can read the workflows, and its token opens nothing else"):
+        where = dict(x.split("=", 1) for x in server.succeed("systemctl show modulo-server -p Environment --value").split() if x.startswith("MODULO_TECHNE"))
+        read = f"curl -s -o /tmp/said -w '%{{http_code}}' -H \"Authorization: Bearer $(cat {where['MODULO_TECHNE_TOKEN_FILE']})\" {where['MODULO_TECHNE_URL']}"
+        assert server.succeed(f"runuser -u modulo -- bash -c '{read.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}/v1/playbooks'") == "200"
+        workflows = {p["command"]: p for p in json.loads(server.succeed("cat /tmp/said"))["playbooks"]}
+        assert (workflows["/implement"]["missing"], workflows["/implement"]["repositories"]) == ([], ["KrasForge/*"]), workflows["/implement"]
+        assert workflows["/doc-repo"]["missing"] == ["noesis"], workflows["/doc-repo"]  # connected, but without these tools
+        assert "chora" in workflows["/audit"]["missing"] + workflows["/co-design"]["missing"]
+        server.succeed("rm /tmp/said")
+        assert server.succeed(read + "/v1/worker -X POST -d '{}'") == "403", server.succeed("cat /tmp/said")
+        token = server.succeed(f"cat {where['MODULO_TECHNE_TOKEN_FILE']}")
+        server.succeed("systemctl restart oikos-techne-catalogue; systemctl is-active praxis-agent-worker || systemctl start praxis-agent-worker")
+        server.wait_for_open_port(8710)
+        assert token == server.succeed(f"cat {where['MODULO_TECHNE_TOKEN_FILE']}")
+        server.fail("find /var/lib/oikos/keys -type f -perm /077 | grep .")
+
+    with subtest("a run may only ask for repositories on the list"):
+        assert work(None, "other", "Other/tool")["state"] == "failed"
+        assert "repository_not_allowed" in server.succeed("python3 ${why}")
+        assert work(None, "ours", "KrasForge/Praxis")["state"] == "failed"  # git starts, but this machine has no network
+        assert "not_found_or_not_public" in server.succeed("python3 ${why}")
+
     with subtest("a graph cannot ask for more than the host allows"):
         assert "authority" in server.fail("python3 ${work} '[\"noesis/purge_enclave\"]' more 2>&1")
 
@@ -239,6 +282,9 @@ pkgs.testers.runNixOSTest {
         done = work(None, "pools")
         assert done["state"] == "completed", done
         assert "claude_max/sonnet" in server.succeed("grep -haom1 'claude_max/sonnet' /var/lib/praxis-agent/worker/worker.db*")
+        done = work(None, "workflow", "/implement")
+        assert done["state"] == "completed", done
+        assert json.loads(done["result"]["outcome"]["stdout"])["patch"] == "+x = 2", done
         ask = "curl -sf -H 'Authorization: Bearer ${token}' -H 'X-Praxis-On-Behalf-Of: user-1' http://127.0.0.1:8443/v1/quota"
         server.wait_until_succeeds(ask + " | grep -q ultra_gemini", timeout=60)
         quota = json.loads(server.succeed(ask))
