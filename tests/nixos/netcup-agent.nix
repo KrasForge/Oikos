@@ -172,7 +172,7 @@ pkgs.testers.runNixOSTest {
     networking.interfaces.eth1.ipv4.addresses = [ { address = far; prefixLength = 24; } ];
   };
   nodes.server = { pkgs, ... }: {
-    imports = [ web ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ../../hosts/netcup-v1/server-status.nix ../../hosts/netcup-v1/server-actions.nix ];
+    imports = [ web ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ../../hosts/netcup-v1/agent-devices.nix ../../hosts/netcup-v1/server-status.nix ../../hosts/netcup-v1/server-actions.nix ];
     networking.interfaces.eth1.ipv4.addresses = [ { address = own; prefixLength = 24; } ];
     networking.hosts = { ${far} = [ "far.example" ]; ${own} = [ "own.example" ]; };
     virtualisation = { memorySize = 2048; cores = 4; };
@@ -339,6 +339,16 @@ pkgs.testers.runNixOSTest {
         assert "REACHED" not in first, first
         assert "praxis-orchestrator" in state and "generation" in state, state
         server.fail("runuser -u praxis-agent -- sh -c 'echo x > /run/oikos-server-status/status.json'")
+
+    with subtest("a run gets the devices of the owner or a way out, never both"):
+        server.wait_for_open_port(8361)
+        assert "device/device_run" in authority()["mcp_scopes"]
+        for scopes, how in ((["device/list_devices"], "reach"), (["device/list_devices"], "change"), (["device/list_devices", "server/server_status"], "")):
+            done = work(scopes, f"mixed-{how or 'tools'}", how)
+            assert done["nodes"]["try"]["state"] == "failed", done
+        assert server.succeed("python3 ${why}").count("isolated_tools_with_a_way_out") >= 3
+        assert work(["device/list_devices"], "devices")["nodes"]["try"]["state"] == "completed"
+        server.fail("runuser -u praxis-agent -- cat /var/lib/agent-devices/key")
 
     results = "/var/lib/oikos-server-actions/results"
 
