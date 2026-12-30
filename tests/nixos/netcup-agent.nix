@@ -54,6 +54,14 @@ let
         argv = ["/usr/bin/bash", "-c", "echo x = 2 > a.py; true # true-check"]
         ask(2, "tools/call", name="workspace_exec", arguments={"argv": argv})
         finish(json.dumps({"summary": "Changed x.", "files": ["a.py"], "patch": "+x = 2", "open": [], "verification": {"argv": argv, "exit_code": 0}}))
+    if "Reach out" in task:
+        fetch = "curl -sk -m 10 -o /dev/null -w '%{http_connect} %{http_code}' https://"
+        out = "; ".join(f"echo {name} $({fetch}{host}/)" for name, host in (
+            ("far", "far.example"), ("own", "own.example"), ("local", "localhost"), ("loop", "127.0.0.1"), ("private", "192.168.1.1")))
+        first = ask(2, "tools/call", name="workspace_exec", arguments={"argv": ["/usr/bin/bash", "-c", out
+            + "; (exec 3<>/dev/tcp/127.0.0.1/8443) 2>/dev/null && echo REACHED; git config --get core.symlinks"]})
+        state = ask(3, "tools/call", name="invoke_capability", arguments={"server": "server", "tool": "server_status", "arguments": {}})
+        finish(json.dumps([first["result"]["content"][0]["text"], state["result"]["content"][0]["text"], task]))
     shell = lambda text: ("workspace_exec", {"argv": ["/usr/bin/bash", "-c", text]})
     tool = lambda name, /, **given: ("invoke_capability", {"server": "noesis", "tool": name, "arguments": given})
     seen = []
@@ -101,6 +109,9 @@ let
         spec = {"objective": "/implement", "executor": "harness", "capabilities": entry["capabilities"], "metadata": entry["submit"]["metadata"],
                 "inputs": {"goal": "Set x to 2", "verify": "true-check"}}
         spec["metadata"]["harness"] |= {"depth": "recon", "enclave": "internal_eng"}
+    elif sys.argv[3:] == ["reach"]:  # as Modulo starts the agent of a task
+        spec = {"objective": "Reach out", "executor": "harness", "metadata": {"harness": {"enclave": "internal_eng"}},
+                "contract": {"required_outputs": ["result.json"]}}
     elif sys.argv[3:]:
         spec["metadata"] = {"harness": {"repository": {"name": sys.argv[3]}}}
     if scopes is None:  # as Modulo starts one
@@ -109,6 +120,8 @@ let
         done = lambda p: p["state"] in ("completed", "failed", "cancelled")
     else:
         node = {"node_id": "try", "spec": spec, "authority": {"fs_stage_write": ["."], "mcp_scopes": scopes}}
+        if sys.argv[3:] == ["reach"]:
+            node["authority"]["net_egress_fqdns"] = ["*"]
         run = call("POST", "/v1/graphs", {"schema": "praxis.process-graph", "schema_version": 2, "nodes": [node]}, **key)
         get = lambda: call("GET", "/v1/graphs/" + run["graph_id"])
         done = lambda g: all(n["readiness"] == "finished" for n in g["nodes"].values())
@@ -125,12 +138,30 @@ let
     for (body,) in db.execute("select body from events"):
         print(body)
   '';
+  # An address on the internet, as far as anybody here can tell.
+  far = "93.184.216.34";
+  own = "93.184.216.35";
+  certificate = pkgs.runCommand "certificate" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+    mkdir $out
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=far.example -keyout $out/key.pem -out $out/cert.pem
+  '';
+  web = { ... }: {
+    networking.firewall.allowedTCPPorts = [ 443 ];
+    services.nginx = { enable = true; virtualHosts.default = { default = true; onlySSL = true; locations."/".return = "200 hello";
+      sslCertificate = "${certificate}/cert.pem"; sslCertificateKey = "${certificate}/key.pem"; }; };
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "netcup-agent";
   node.specialArgs = { inputs = { inherit praxis techne; noesis = pkgs.emptyDirectory; }; };
+  nodes.far = { ... }: {
+    imports = [ web ];
+    networking.interfaces.eth1.ipv4.addresses = [ { address = far; prefixLength = 24; } ];
+  };
   nodes.server = { pkgs, ... }: {
-    imports = [ ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ];
+    imports = [ web ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ../../hosts/netcup-v1/server-status.nix ];
+    networking.interfaces.eth1.ipv4.addresses = [ { address = own; prefixLength = 24; } ];
+    networking.hosts = { ${far} = [ "far.example" ]; ${own} = [ "own.example" ]; };
     virtualisation = { memorySize = 3072; cores = 4; };
     oikos.career.enable = true;
     oikos.agent.enable = true;
@@ -201,8 +232,19 @@ pkgs.testers.runNixOSTest {
         assert [t["scopes"] for t in tokens.values() if t["client_id"] == "agent"] == [["knowledge:read"]], tokens
         assert "not signed in" in server.fail("oikos-agent-setup --agent antigravity < /dev/null 2>&1")
 
+    with subtest("setup again gives an older installation the new authority"):
+        def authority():
+            return tomllib.loads(server.succeed("cat /var/lib/praxis/host.toml"))["authority"]
+        wanted = authority()
+        assert wanted["net_egress_fqdns"] == ["*"] and "server/server_status" in wanted["mcp_scopes"], wanted
+        server.succeed("""sed -i '/^net_egress_fqdns/d; s|, "server/server_status"||' /var/lib/praxis/host.toml""")
+        assert authority() != wanted
+        server.succeed("oikos-agent-setup --agent claude < /dev/null")
+        assert authority() == wanted
+
     server.wait_for_open_port(8443)
     server.wait_for_open_port(8100)
+    server.wait_for_open_port(8360)
     server.wait_for_open_port(8710)
     server.wait_until_succeeds("systemctl is-active praxis-career-worker")
 
@@ -237,6 +279,22 @@ pkgs.testers.runNixOSTest {
         for never in ("REACHED", "purged", "oat01", "worker.env", "claude.toml", "DISPATCH"):
             assert never not in said, never
         server.fail("ls /tmp/purged /tmp/systemd-private-*/tmp/purged")
+
+    with subtest("the agent of a task reaches the internet and the state of the server, but not the server itself"):
+        far.wait_for_open_port(443)
+        server.wait_for_open_port(443)
+        server.succeed("curl -skf https://far.example/ && curl -skf https://own.example/ && curl -skf https://localhost/")
+        done = work(["server/server_status"], "reach", "reach")
+        assert done["nodes"]["try"]["state"] == "completed", done
+        events = [json.loads(x) for x in server.succeed("python3 ${why}").splitlines() if "far 200" in x]
+        text = next(e["payload"]["stdout"] for e in events if e["type"] == "process.outcome")
+        first, state, _ = json.loads(text)
+        print(first, state)
+        for line in ("far 200 200", "own 403 000", "local 403 000", "loop 403 000", "private 403 000", "false"):
+            assert line in first, (line, first)
+        assert "REACHED" not in first, first
+        assert "praxis-orchestrator" in state and "generation" in state, state
+        server.fail("runuser -u praxis-agent -- sh -c 'echo x > /run/oikos-server-status/status.json'")
 
     with subtest("a task without grants, as from Modulo, has no tool of Noesis"):
         done = work(None, "plain")

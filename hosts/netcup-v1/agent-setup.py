@@ -60,9 +60,11 @@ def main() -> None:
     if shared:
         write(dispatch_file, f"PRAXIS_AGENT_DISPATCH_TOKEN={dispatch}\n".encode(), "praxis")
     worker = {"id": "agent", "token_sha256": hashlib.sha256(registry.encode()).hexdigest(), "url": f"http://127.0.0.1:{os.environ['AGENT_PORT']}"}
-    # The most that a node of a graph may ask for: to write its own output, and to read in Noesis.
+    # The most that a node of a graph may ask for: to write its own output, to read in Noesis and the state of this server,
+    # and the internet, which the worker narrows to public addresses.
     tools = json.loads(os.environ["AGENT_TOOLS"])
     authority = f'fs_stage_write = ["."]\nmcp_scopes = {json.dumps(tools)}'
+    authority += f'\nnet_egress_fqdns = {json.dumps(["*"] if os.environ["AGENT_INTERNET"] == "1" else [])}'
     if connect(worker, "harness", "PRAXIS_AGENT_DISPATCH_TOKEN", {"authority": authority}) or shared:
         restart("praxis-orchestrator")
     if renewed:
