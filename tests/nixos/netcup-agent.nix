@@ -231,7 +231,7 @@ pkgs.testers.runNixOSTest {
   '' + pkgs.lib.optionalString pools ''
 
     with subtest("with both logins, work goes to the subscription that has quota left"):
-        server.succeed("install -d -m 700 -o praxis-agent -g praxis-agent /var/lib/praxis-agent/antigravity; "
+        server.succeed("install -d -m 700 -o praxis-agent -g praxis-agent /var/lib/praxis-agent/{antigravity,claude}; "
             "sed 's|^binary = .*|binary = \"${poolStandIn}\"|' /etc/oikos/praxis-subscription-router.toml > /var/lib/praxis-agent/router.toml; "
             "sed 's|/etc/oikos/praxis-subscription-router.toml|/var/lib/praxis-agent/router.toml|' /etc/praxis-agent/pools.toml > /var/lib/praxis-agent/t.toml; "
             "chown praxis-agent /var/lib/praxis-agent/*.toml; systemctl restart praxis-agent-worker")
@@ -246,5 +246,9 @@ pkgs.testers.runNixOSTest {
         assert {p["id"]: p["state"] for p in quota["pools"]} == {
             "claude_max": "ready", "ultra_gemini": "reserved", "ultra_partner": "ready", "local_llama": "unavailable"}, quota
         assert "pools" in server.succeed("oikos-agent-setup --help")
+        # The stand-in answers `usage`; the real program has to know it too.
+        said = server.fail("oikos-agent-setup --agent pools < /dev/null 2>&1")
+        assert "Claude Code is not signed in" in said, said
+        assert "Show account quota usage" in server.succeed("HOME=/tmp ${programs.antigravity} --help 2>&1")
   '';
 }

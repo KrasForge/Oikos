@@ -47,10 +47,23 @@ def restart(*units: str) -> None:
         subprocess.run(["systemctl", "restart", f"{unit}.service"], check=True)
 
 
-def as_user(user: str, home: Path, command: list[str], **more: Any) -> subprocess.CompletedProcess[bytes]:
-    env = {"HOME": str(home / "antigravity"), "PATH": os.environ["PATH"], "TERM": os.environ.get("TERM", "dumb"),
+def as_user(user: str, home: Path, command: list[str], login: str = "antigravity", **more: Any) -> subprocess.CompletedProcess[bytes]:
+    env = {"HOME": str(home / login), "PATH": os.environ["PATH"], "TERM": os.environ.get("TERM", "dumb"),
            "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "1"}
     return subprocess.run(command, env=env, cwd=home, user=user, group=user, extra_groups=[], umask=0o077, **more)
+
+
+def claude_account(user: str, home: Path) -> None:
+    """Signs Claude Code in with the account itself. Only then does it say what is left of its limits; a token does not."""
+    directory(home / "claude", user)
+    claude = os.environ["OIKOS_CLAUDE"]
+    while as_user(user, home, [claude, "auth", "status"], "claude", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL).returncode:
+        if not sys.stdin.isatty():
+            sys.exit("Claude Code is not signed in. Nothing was changed about who does the work.")
+        # A link, and a code to paste.
+        if as_user(user, home, [claude, "auth", "login", "--claudeai"], "claude").returncode \
+                and input("Claude Code is not signed in. Enter tries again with a new link, - stops: ").strip() == "-":
+            sys.exit("Claude Code is not signed in. Nothing was changed about who does the work.")
 
 
 def login(user: str, home: Path, chosen: str, now: str, key: str, token: Path | None, asked: bool) -> str:
