@@ -8,6 +8,7 @@
 #   - commands and files in a workspace of its own, in a sandbox without a network and without the rest of this machine
 #   - a copy of a public repository on the list `repositories`, which the worker fetches without a login; nothing is pushed
 #   - the tools of Noesis in `noesisTools`, which only read, and only if its graph asks for them
+#   - likewise the tools of Chora and Logos in `tools` (agent-tools.nix), which calculate
 # No secrets, no contact data, no career dossier, no other tool servers, nothing that sends.
 { config, pkgs, lib, inputs, ... }:
 let
@@ -16,7 +17,7 @@ let
   port = 8710;
   inherit (import ./agent-programs.nix { inherit pkgs lib; }) python programs;
   toml = pkgs.formats.toml { };
-  scopes = map (t: "noesis/${t}") cfg.noesisTools;
+  scopes = map (t: "noesis/${t}") cfg.noesisTools ++ lib.concatLists (lib.mapAttrsToList (server: map (t: "${server}/${t}")) cfg.tools);
   router = toml.generate "praxis-subscription-router.toml" (import ./subscription-router.nix { inherit programs home; });
   worker = kind: more: toml.generate "praxis-agent-${kind}.toml" ({
     worker_id = "agent";
@@ -32,6 +33,8 @@ let
     profiles_dir = "${cfg.techne}/profiles";
     server = { host = "127.0.0.1"; inherit port; };
     mcp.noesis = { transport = "http"; url = "http://127.0.0.1:8100/mcp"; bearer_env = "AGENT_NOESIS_TOKEN"; discovery = "live"; };
+    mcp.chora = { transport = "http"; url = "http://127.0.0.1:8210/mcp"; bearer_env = "AGENT_CHORA_TOKEN"; discovery = "live"; };
+    mcp.logos = { transport = "http"; url = "http://127.0.0.1:8310/mcp"; bearer_env = "AGENT_LOGOS_TOKEN"; discovery = "live"; };
     limits = { input_tokens = 5000000; wall_seconds = 3600; unproductive_turns = 10; };
   } // more);
   model = kind: login: worker kind {
@@ -125,7 +128,7 @@ in
     systemd.services.praxis-agent-worker = {
       description = "Techne worker for agents (127.0.0.1:${toString port})";
       wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" "praxis-orchestrator.service" "noesis-engine.service" ];
+      after = [ "network-online.target" "praxis-orchestrator.service" "noesis-engine.service" "agent-chora.service" "agent-logos.service" ];
       wants = [ "network-online.target" ];
       unitConfig.ConditionPathExists = "${home}/keys/worker.env";
       path = [ python pkgs.bubblewrap pkgs.git ];
@@ -142,7 +145,7 @@ in
         StateDirectoryMode = "0700";
         UMask = "0077";
         WorkingDirectory = home;
-        EnvironmentFile = [ "${home}/keys/worker.env" "${catalogue}.env" ];
+        EnvironmentFile = [ "${home}/keys/worker.env" "${catalogue}.env" "/var/lib/oikos/keys/agent-tools.env" ];
         ExecStart = "${python}/bin/python3 -P -c 'import sys; from praxis_harness.cli import main; sys.exit(main())' serve --config \${AGENT_CONFIG}";
         # It ends when the host does not know it any more, and then registers again.
         Restart = "always";
