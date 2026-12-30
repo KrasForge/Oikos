@@ -34,6 +34,14 @@ let
     inherit (pkgs.stdenv.hostPlatform) system;
     config.allowUnfreePredicate = p: builtins.elem (lib.getName p) [ "claude-code" "antigravity-cli" ];
   };
-  programs = { claude = lib.getExe unfree.claude-code; antigravity = lib.getExe unfree.antigravity-cli; };
+  # The quota governor asks `agy usage`, which the version of nixpkgs does not have yet. Drop this when nixpkgs has 1.6 or later.
+  antigravity = unfree.antigravity-cli.overrideAttrs {
+    version = "1.6.5";
+    src = pkgs.fetchurl {
+      url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6320729260687360/linux-x64/cli_linux_x64.tar.gz";
+      hash = "sha256-MI8ZIeMUjmvQo0FMAzsuEx7KUwAWxjO7OgKDx8LVEws=";
+    };
+  };
+  programs = { claude = lib.getExe unfree.claude-code; antigravity = lib.getExe antigravity; };
 in
 { inherit python programs; }

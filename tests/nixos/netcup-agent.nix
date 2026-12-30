@@ -246,5 +246,7 @@ pkgs.testers.runNixOSTest {
         assert {p["id"]: p["state"] for p in quota["pools"]} == {
             "claude_max": "ready", "ultra_gemini": "reserved", "ultra_partner": "ready", "local_llama": "unavailable"}, quota
         assert "pools" in server.succeed("oikos-agent-setup --help")
+        # The stand-in answers `usage`; the real program has to know it too.
+        assert "Show account quota usage" in server.succeed("HOME=/tmp ${programs.antigravity} --help 2>&1")
   '';
 }
