@@ -41,7 +41,10 @@ let
     server = { host = "127.0.0.1"; inherit port; };
     mcp.noesis = { transport = "http"; url = "http://127.0.0.1:8100/mcp"; bearer_env = "AGENT_NOESIS_TOKEN"; discovery = "live"; };
     mcp.server = { transport = "http"; url = "http://127.0.0.1:8360/mcp"; bearer_env = "AGENT_SERVER_TOKEN"; discovery = "live"; };
-    limits = { input_tokens = 5000000; wall_seconds = 3600; unproductive_turns = 10; };
+    # Each turn sends the conversation again, so the tokens grow much faster than the turns; most come from the cache of the
+    # model. The router keeps the owner's share of each subscription whatever stands here.
+    max_turns = 500;
+    limits = { input_tokens = 50000000; wall_seconds = 4 * 3600; unproductive_turns = 10; };
   } // lib.optionalAttrs cfg.internet { network = "public"; } // lib.optionalAttrs cfg.github {
     # Commands get a handle, and the proxy of the worker checks each request that uses it. Without a token, runs go on without it.
     secrets = {

@@ -22,7 +22,7 @@ let
     modulo_repository = "https://github.com/KrasForge/Modulo.git";
     system_build = [ "nix" "--extra-experimental-features" "nix-command flakes" "build" "--no-link" "--print-out-paths"
       "github:KrasForge/Oikos/REV#nixosConfigurations.aristoteles-netcup.config.system.build.toplevel" ];
-    patience_seconds = 7200;
+    patience_seconds = 5 * 3600; # longer than a run may take
     quiet_seconds = 5;
     health_seconds = 240;
   } // cfg.settings));
