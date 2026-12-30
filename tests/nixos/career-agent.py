@@ -16,7 +16,7 @@ from techne.browser_cell.cell import Store
 
 STAND_IN = """#!%s
 import json, os, subprocess, sys
-(name, server), = json.load(open(os.environ["HOME"] + "/tools.json"))["mcpServers"].items()
+(name, server), = json.load(open(sys.argv[sys.argv.index("--mcp-config") + 1]))["mcpServers"].items()
 link = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 def tell(**said): link.stdin.write(json.dumps({"jsonrpc": "2.0", **said}) + "\\n"); link.stdin.flush()
 def ask(n, method, **params):
