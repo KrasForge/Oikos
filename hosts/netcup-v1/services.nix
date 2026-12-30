@@ -66,6 +66,7 @@ let
         "aristoteles.morphe.",
         "aristoteles.basanos.",
         "aristoteles.noesis.",
+        "aristoteles.quota.",
     )
     FORBIDDEN_SUBSTRINGS = ("prompt", "body", "content", "secret", "password", "token", "journal", "raw_text", "sql")
 

@@ -158,11 +158,11 @@
     "praxis": {
       "flake": false,
       "locked": {
-        "lastModified": 1798499056,
-        "narHash": "sha256-MeOd4jnAutTv3zY20zGijWgWJsQ7CsmjQwgu2BbmJa8=",
+        "lastModified": 1798604892,
+        "narHash": "sha256-REIibfxmS2E7LzCAiT7FqVcr5lP7VwfkoIVv8rrsT3M=",
         "owner": "KrasForge",
         "repo": "Praxis",
-        "rev": "69e0d6309d782f5a45bbdcb19cd0996b58ae99d6",
+        "rev": "3e4b61a82455752f0d6dbac5cd511e813d2f44cf",
         "type": "github"
       },
       "original": {
@@ -190,11 +190,11 @@
     "techne": {
       "flake": false,
       "locked": {
-        "lastModified": 1798509946,
-        "narHash": "sha256-/Uqaf9srelP3JUjGES+lWM5d/JbUYlvfJqMeLniHRQ8=",
+        "lastModified": 1798605540,
+        "narHash": "sha256-4MsLj7nk60HKl1mx59iIy6TMZeLxEzYM7UpflWDyP00=",
         "owner": "KrasForge",
         "repo": "Techne",
-        "rev": "15b234849d485dc0d95feb3e79fdcf1cb31cd05f",
+        "rev": "62e9d14f5bfe093181f12d9afadf7503f2d4d524",
         "type": "github"
       },
       "original": {

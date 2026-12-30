@@ -34,7 +34,7 @@ let
   standIn = pkgs.writeScript "stand-in" ''
     #!${python}/bin/python3
     import json, os, subprocess, sys
-    (name, server), = json.load(open(os.environ["HOME"] + "/tools.json"))["mcpServers"].items()
+    (name, server), = json.load(open(sys.argv[sys.argv.index("--mcp-config") + 1]))["mcpServers"].items()
     link = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     def tell(**said): link.stdin.write(json.dumps({"jsonrpc": "2.0", **said}) + "\n"); link.stdin.flush()
     def ask(n, method, **params):
@@ -54,6 +54,21 @@ let
     link.stdin.close()
     print(json.dumps({"type": "result", "is_error": False, "result": "SEEN " + json.dumps(seen), "usage": {"input_tokens": 1, "output_tokens": 1}}))
   '';
+  # Stands for both programs where the worker has pools: Claude has room, Gemini is down to the share of the owner.
+  poolStandIn = pkgs.writeScript "pool-stand-in" ''
+    #!${python}/bin/python3
+    import json, os, sys, time
+    if "/usage" in sys.argv:
+        print(json.dumps({"type": "result", "result": "Current session: 12% used · resets in 2h\nCurrent week (all models): 30% used · resets in 3d"}))
+    elif "usage" in sys.argv:
+        later = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 7200))
+        print(json.dumps({"command": {"data": {"groups": [{"buckets": [
+            {"id": f"{g}-{w}", "window": w, "remaining_fraction": left, "reset_time": later} for w in ("5h", "weekly")]}
+            for g, left in (("gemini", 0.15), ("3p", 0.9))]}}}))
+    else:
+        os.execv("${standIn}", ["${standIn}", *sys.argv[1:]])
+  '';
+  pools = builtins.pathExists "${praxis}/src/praxis/quota/governor.py";
   # It would try for minutes to reach its model.
   impatient = pkgs.writeScript "impatient" "#!${pkgs.runtimeShell}\nCLAUDE_CODE_MAX_RETRIES=0 exec ${programs.claude} \"$@\"\n";
   work = pkgs.writeText "work.py" ''
@@ -213,5 +228,23 @@ pkgs.testers.runNixOSTest {
     with subtest("work waits while the worker restarts"):
         server.succeed("systemctl stop praxis-agent-worker; (sleep 8; systemctl start praxis-agent-worker) >/dev/null 2>&1 &")
         assert work(None, "waits")["state"] == "completed"
+  '' + pkgs.lib.optionalString pools ''
+
+    with subtest("with both logins, work goes to the subscription that has quota left"):
+        server.succeed("install -d -m 700 -o praxis-agent -g praxis-agent /var/lib/praxis-agent/antigravity; "
+            "sed 's|^binary = .*|binary = \"${poolStandIn}\"|' /etc/oikos/praxis-subscription-router.toml > /var/lib/praxis-agent/router.toml; "
+            "sed 's|/etc/oikos/praxis-subscription-router.toml|/var/lib/praxis-agent/router.toml|' /etc/praxis-agent/pools.toml > /var/lib/praxis-agent/t.toml; "
+            "chown praxis-agent /var/lib/praxis-agent/*.toml; systemctl restart praxis-agent-worker")
+        server.wait_for_open_port(8710)
+        done = work(None, "pools")
+        assert done["state"] == "completed", done
+        assert "claude_max/sonnet" in server.succeed("grep -haom1 'claude_max/sonnet' /var/lib/praxis-agent/worker/worker.db*")
+        ask = "curl -sf -H 'Authorization: Bearer ${token}' -H 'X-Praxis-On-Behalf-Of: user-1' http://127.0.0.1:8443/v1/quota"
+        server.wait_until_succeeds(ask + " | grep -q ultra_gemini", timeout=60)
+        quota = json.loads(server.succeed(ask))
+        print(quota)
+        assert {p["id"]: p["state"] for p in quota["pools"]} == {
+            "claude_max": "ready", "ultra_gemini": "reserved", "ultra_partner": "ready", "local_llama": "unavailable"}, quota
+        assert "pools" in server.succeed("oikos-agent-setup --help")
   '';
 }

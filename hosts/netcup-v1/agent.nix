@@ -1,6 +1,9 @@
 # The general worker of Techne: Praxis gives it the processes and graph nodes with the executor "harness". Claude Code or
 # Antigravity thinks, with the login of the owner; the harness runs each tool call with the grants of the process.
 #
+# With both logins (`oikos-agent-setup --agent pools`) the worker takes whichever subscription has quota left, by
+# subscription-router.nix, and work waits for the next reset if none has.
+#
 # Off until `oikos.agent.enable = true`, and until `sudo oikos-agent-setup` was run. What a process may have at most:
 #   - commands and files in a workspace of its own, in a sandbox without a network and without the rest of this machine
 #   - the tools of Noesis in `noesisTools`, which only read, and only if its graph asks for them
@@ -11,7 +14,9 @@ let
   home = "/var/lib/praxis-agent";
   port = 8710;
   inherit (import ./agent-programs.nix { inherit pkgs lib; }) python programs;
-  model = kind: login: (pkgs.formats.toml { }).generate "praxis-agent-${kind}.toml" {
+  toml = pkgs.formats.toml { };
+  router = toml.generate "praxis-subscription-router.toml" (import ./subscription-router.nix { inherit programs home; });
+  worker = kind: more: toml.generate "praxis-agent-${kind}.toml" ({
     worker_id = "agent";
     data_dir = "${home}/worker";
     registry_url = "http://127.0.0.1:8443";
@@ -19,17 +24,25 @@ let
     kernel_token_env = "AGENT_DISPATCH_TOKEN";
     capacity = 2;
     drain_seconds = 60;
-    default_model = "login/${if cfg.model == null then "default" else cfg.model}";
     profiles_dir = "${cfg.techne}/profiles";
     server = { host = "127.0.0.1"; inherit port; };
-    providers.login = { inherit kind; } // login;
     mcp.noesis = { transport = "http"; url = "http://127.0.0.1:8100/mcp"; bearer_env = "AGENT_NOESIS_TOKEN"; discovery = "live"; };
     limits = { input_tokens = 5000000; wall_seconds = 3600; unproductive_turns = 10; };
+  } // more);
+  model = kind: login: worker kind {
+    default_model = "login/${if cfg.model == null then "default" else cfg.model}";
+    providers.login = { inherit kind; } // login;
   };
   models = {
     claude = model "claude_code" { program = programs.claude; api_key_env = "AGENT_MODEL_KEY"; };
     antigravity = model "antigravity" { program = programs.antigravity; login = "${home}/antigravity"; };
+  } // lib.optionalAttrs pools {
+    pools = worker "pools" {
+      quota = { policy = "/etc/oikos/praxis-subscription-router.toml"; default_task_class = "swe_implement"; claude_token_env = "AGENT_MODEL_KEY"; };
+    };
   };
+  # Praxis has the governor only in later versions than some that a lock file may name.
+  pools = builtins.pathExists "${cfg.praxis}/src/praxis/quota/governor.py";
   # The commands an agent can run: NixOS has none in /usr/bin.
   commands = pkgs.buildEnv {
     name = "praxis-agent-commands";
@@ -65,7 +78,8 @@ in
     users.groups.praxis-agent = { };
     users.users.praxis-agent = { isSystemUser = true; group = "praxis-agent"; inherit home; };
     environment.systemPackages = [ setup ];
-    environment.etc = lib.mapAttrs' (name: file: lib.nameValuePair "praxis-agent/${name}.toml" { source = file; }) models;
+    environment.etc = lib.mapAttrs' (name: file: lib.nameValuePair "praxis-agent/${name}.toml" { source = file; }) models
+      // lib.optionalAttrs pools { "oikos/praxis-subscription-router.toml".source = router; };
 
     # With it the host speaks to the worker.
     systemd.services.praxis-orchestrator.serviceConfig.EnvironmentFile = "-/var/lib/oikos/keys/praxis-agent-dispatch.env";
