@@ -8,6 +8,8 @@
     ./backup.nix
     ./career.nix
     ./agent.nix
+    ./server-status.nix
+    ./server-actions.nix
   ];
 
   system.stateVersion = "26.11";

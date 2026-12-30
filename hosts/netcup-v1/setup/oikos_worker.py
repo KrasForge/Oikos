@@ -128,7 +128,8 @@ def _workers(text: str, worker: dict[str, str], executor: str, dispatch_env: str
 
 
 def connect(worker: dict[str, str], executor: str, dispatch_env: str | None = None, tables: dict[str, str] | None = None) -> bool:
-    """Adds the worker to host.toml, and each table that is not there yet. Says whether the host has to restart.
+    """Adds the worker to host.toml, and each table that is not there yet. A table without other keys gets the new values.
+    Says whether the host has to restart.
 
     A worker that leases is never called, but as soon as one other worker is, the host wants an address of each."""
     from praxis.host.config import load_host_config
@@ -136,8 +137,13 @@ def connect(worker: dict[str, str], executor: str, dispatch_env: str | None = No
     text = HOST.read_text()
     new = _workers(text, worker, executor, dispatch_env)
     for name, content in (tables or {}).items():
-        if name not in tomllib.loads(text):
+        there, wanted = tomllib.loads(text).get(name), tomllib.loads(content)
+        if there is None:
             new = new.rstrip("\n") + f"\n\n[{name}]\n{content}\n"
+        elif there != wanted and set(there) <= set(wanted):
+            new = re.sub(rf"(?ms)^\[{re.escape(name)}\]\n.*?(?=^\s*$|^\[|\Z)", lambda _: f"[{name}]\n{content}\n", new, count=1)
+            if tomllib.loads(new).get(name) != wanted:
+                sys.exit(f"[{name}] in {HOST} is not in the form that this command writes. Set it to:\n{content}")
     if new == text:
         return False
     trial = HOST.with_name("host.toml.trial")
