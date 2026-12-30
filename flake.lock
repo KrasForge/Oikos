@@ -190,11 +190,11 @@
     "techne": {
       "flake": false,
       "locked": {
-        "lastModified": 1798605540,
-        "narHash": "sha256-4MsLj7nk60HKl1mx59iIy6TMZeLxEzYM7UpflWDyP00=",
+        "lastModified": 1798612651,
+        "narHash": "sha256-skWWI8ccJyH21X5TebLcpZTTvx5cNhKGrjeuX1qG61c=",
         "owner": "KrasForge",
         "repo": "Techne",
-        "rev": "62e9d14f5bfe093181f12d9afadf7503f2d4d524",
+        "rev": "8f9fde824218b803a23ece30e9dc574c1b253f2a",
         "type": "github"
       },
       "original": {
