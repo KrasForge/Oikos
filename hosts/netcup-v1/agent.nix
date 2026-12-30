@@ -6,6 +6,7 @@
 #
 # Off until `oikos.agent.enable = true`, and until `sudo oikos-agent-setup` was run. What a process may have at most:
 #   - commands and files in a workspace of its own, in a sandbox without a network and without the rest of this machine
+#   - a copy of a public repository on the list `repositories`, which the worker fetches without a login; nothing is pushed
 #   - the tools of Noesis in `noesisTools`, which only read, and only if its graph asks for them
 # No secrets, no contact data, no career dossier, no other tool servers, nothing that sends.
 { config, pkgs, lib, inputs, ... }:
@@ -22,6 +23,8 @@ let
     registry_url = "http://127.0.0.1:8443";
     registry_token_env = "AGENT_REGISTRY_TOKEN";
     kernel_token_env = "AGENT_DISPATCH_TOKEN";
+    catalogue_token_env = "AGENT_CATALOGUE_TOKEN";
+    repositories.allow = cfg.repositories;
     capacity = 2;
     drain_seconds = 60;
     profiles_dir = "${cfg.techne}/profiles";
@@ -42,6 +45,8 @@ let
       quota = { policy = "/etc/oikos/praxis-subscription-router.toml"; default_task_class = "swe_implement"; };
     };
   };
+  # Opens the list of workflows on the worker, and nothing else: one half for Modulo, one for the worker.
+  catalogue = "/var/lib/oikos/keys/techne-catalogue";
   # Praxis has the governor only in later versions than some that a lock file may name.
   pools = builtins.pathExists "${cfg.praxis}/src/praxis/quota/governor.py";
   # The commands an agent can run: NixOS has none in /usr/bin.
@@ -64,6 +69,11 @@ in
     praxis = lib.mkOption { type = lib.types.path; default = inputs.praxis; description = "Sources of Praxis."; };
     techne = lib.mkOption { type = lib.types.path; default = inputs.techne; description = "Sources of Techne."; };
     model = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Model for Claude Code or Antigravity, in its own spelling; null for its default."; };
+    repositories = lib.mkOption {
+      type = lib.types.nonEmptyListOf lib.types.str;
+      default = [ "KrasForge/*" ];
+      description = "Public repositories on GitHub that a run may work on.";
+    };
     noesisTools = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
@@ -85,13 +95,38 @@ in
     # With it the host speaks to the worker.
     systemd.services.praxis-orchestrator.serviceConfig.EnvironmentFile = "-/var/lib/oikos/keys/praxis-agent-dispatch.env";
 
+    # Modulo lists the workflows from here. It makes the token itself, so that no setup has to run again.
+    systemd.services.modulo-server.environment = {
+      MODULO_TECHNE_URL = "http://127.0.0.1:${toString port}";
+      MODULO_TECHNE_TOKEN_FILE = "${catalogue}.token";
+    };
+    systemd.services.oikos-techne-catalogue = {
+      description = "Token with which Modulo reads the workflows of Techne";
+      requiredBy = [ "praxis-agent-worker.service" ];
+      wantedBy = [ "modulo-server.service" ];
+      before = [ "praxis-agent-worker.service" "modulo-server.service" ];
+      unitConfig.ConditionPathIsDirectory = "/var/lib/oikos/keys";
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; UMask = "0077"; };
+      script = ''
+        token=$(cat ${catalogue}.token 2>/dev/null || true)
+        if [ -z "$token" ]; then
+          token=$(head -c 32 /dev/urandom | od -An -vtx1 | tr -d ' \n')
+          printf '%s\n' "$token" > ${catalogue}.token.new
+          chown modulo:modulo ${catalogue}.token.new
+          mv ${catalogue}.token.new ${catalogue}.token
+        fi
+        printf 'AGENT_CATALOGUE_TOKEN=%s\n' "$token" > ${catalogue}.env.new
+        mv ${catalogue}.env.new ${catalogue}.env
+      '';
+    };
+
     systemd.services.praxis-agent-worker = {
       description = "Techne worker for agents (127.0.0.1:${toString port})";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "praxis-orchestrator.service" "noesis-engine.service" ];
       wants = [ "network-online.target" ];
       unitConfig.ConditionPathExists = "${home}/keys/worker.env";
-      path = [ python pkgs.bubblewrap ];
+      path = [ python pkgs.bubblewrap pkgs.git ];
       environment = {
         HOME = home;
         PYTHONPATH = "${cfg.praxis}/src:${cfg.techne}/src";
@@ -105,7 +140,7 @@ in
         StateDirectoryMode = "0700";
         UMask = "0077";
         WorkingDirectory = home;
-        EnvironmentFile = "${home}/keys/worker.env";
+        EnvironmentFile = [ "${home}/keys/worker.env" "${catalogue}.env" ];
         ExecStart = "${python}/bin/python3 -P -c 'import sys; from praxis_harness.cli import main; sys.exit(main())' serve --config \${AGENT_CONFIG}";
         # It ends when the host does not know it any more, and then registers again.
         Restart = "always";

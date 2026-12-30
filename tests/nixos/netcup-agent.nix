@@ -82,6 +82,8 @@ let
             sys.exit(f"{method} {path}: {error.code} {error.read()}")
     scopes, key = json.loads(sys.argv[1]), {"Idempotency-Key": sys.argv[2]}
     spec = {"objective": "Try what you may do", "executor": "harness", "contract": {"required_outputs": ["answer.txt"]}}
+    if sys.argv[3:]:
+        spec["metadata"] = {"harness": {"repository": {"name": sys.argv[3]}}}
     if scopes is None:  # as Modulo starts one
         run = call("POST", "/v1/processes", spec, **key)
         get = lambda: call("GET", "/v1/processes/" + run["process_id"])
@@ -185,8 +187,8 @@ pkgs.testers.runNixOSTest {
     server.wait_for_open_port(8710)
     server.wait_until_succeeds("systemctl is-active praxis-career-worker")
 
-    def work(scopes, key):
-        said = server.succeed(f"python3 ${work} '{json.dumps(scopes)}' {key}")
+    def work(scopes, key, repository=""):
+        said = server.succeed(f"python3 ${work} '{json.dumps(scopes)}' {key} {repository}")
         print(said)
         print(server.succeed("python3 ${why} | grep -E 'outcome|verif|stderr' | tail -4 | cut -c1-3000; journalctl -u praxis-agent-worker --no-pager | tail -8"))
         return json.loads(said.splitlines()[-1])
@@ -221,6 +223,27 @@ pkgs.testers.runNixOSTest {
         done = work(None, "plain")
         assert done["state"] == "completed", done
         assert "found tides" not in seen()
+
+    with subtest("Modulo can read the workflows, and its token opens nothing else"):
+        where = dict(x.split("=", 1) for x in server.succeed("systemctl show modulo-server -p Environment --value").split() if x.startswith("MODULO_TECHNE"))
+        read = f"curl -s -o /tmp/said -w '%{{http_code}}' -H \"Authorization: Bearer $(cat {where['MODULO_TECHNE_TOKEN_FILE']})\" {where['MODULO_TECHNE_URL']}"
+        assert server.succeed(f"runuser -u modulo -- bash -c '{read.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}/v1/playbooks'") == "200"
+        workflows = {p["command"]: p for p in json.loads(server.succeed("cat /tmp/said"))["playbooks"]}
+        assert (workflows["/implement"]["missing"], workflows["/implement"]["repositories"]) == ([], ["KrasForge/*"]), workflows["/implement"]
+        assert "chora" in workflows["/audit"]["missing"] + workflows["/co-design"]["missing"]
+        server.succeed("rm /tmp/said")
+        assert server.succeed(read + "/v1/worker -X POST -d '{}'") == "403", server.succeed("cat /tmp/said")
+        token = server.succeed(f"cat {where['MODULO_TECHNE_TOKEN_FILE']}")
+        server.succeed("systemctl restart oikos-techne-catalogue; systemctl is-active praxis-agent-worker || systemctl start praxis-agent-worker")
+        server.wait_for_open_port(8710)
+        assert token == server.succeed(f"cat {where['MODULO_TECHNE_TOKEN_FILE']}")
+        server.fail("find /var/lib/oikos/keys -type f -perm /077 | grep .")
+
+    with subtest("a run may only ask for repositories on the list"):
+        assert work(None, "other", "Other/tool")["state"] == "failed"
+        assert "repository_not_allowed" in server.succeed("python3 ${why}")
+        assert work(None, "ours", "KrasForge/Praxis")["state"] == "failed"  # git starts, but this machine has no network
+        assert "not_found_or_not_public" in server.succeed("python3 ${why}")
 
     with subtest("a graph cannot ask for more than the host allows"):
         assert "authority" in server.fail("python3 ${work} '[\"noesis/purge_enclave\"]' more 2>&1")
