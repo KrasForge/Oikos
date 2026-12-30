@@ -62,6 +62,14 @@ let
             + "; (exec 3<>/dev/tcp/127.0.0.1/8443) 2>/dev/null && echo REACHED; git config --get core.symlinks"]})
         state = ask(3, "tools/call", name="invoke_capability", arguments={"server": "server", "tool": "server_status", "arguments": {}})
         finish(json.dumps([first["result"]["content"][0]["text"], state["result"]["content"][0]["text"], task]))
+    if "Change the server" in task:
+        def server(n, tool, **given):
+            said = ask(n, "tools/call", name="invoke_capability", arguments={"server": "server", "tool": tool, "arguments": given})
+            return said["result"]["content"][0]["text"]
+        finish(json.dumps([server(2, "restart_service", service="nats"), server(3, "restart_service", service="postgresql"),
+            server(4, "restart_service", service="praxis-agent-worker"), server(5, "action_status", id="../../x"),
+            ask(6, "tools/call", name="workspace_exec", arguments={"argv": ["/usr/bin/bash", "-c",
+                "echo \"token=''${GITHUB_TOKEN:-none}\"; git config --get-regexp credential; sleep 6"]})["result"]["content"][0]["text"]]))
     shell = lambda text: ("workspace_exec", {"argv": ["/usr/bin/bash", "-c", text]})
     tool = lambda name, /, **given: ("invoke_capability", {"server": "noesis", "tool": name, "arguments": given})
     seen = []
@@ -109,6 +117,8 @@ let
         spec = {"objective": "/implement", "executor": "harness", "capabilities": entry["capabilities"], "metadata": entry["submit"]["metadata"],
                 "inputs": {"goal": "Set x to 2", "verify": "true-check"}}
         spec["metadata"]["harness"] |= {"depth": "recon", "enclave": "internal_eng"}
+    elif sys.argv[3:] == ["change"]:
+        spec = {"objective": "Change the server", "executor": "harness", "contract": {"required_outputs": ["result.json"]}}
     elif sys.argv[3:] == ["reach"]:  # as Modulo starts the agent of a task
         spec = {"objective": "Reach out", "executor": "harness", "metadata": {"harness": {"enclave": "internal_eng"}},
                 "contract": {"required_outputs": ["result.json"]}}
@@ -120,6 +130,8 @@ let
         done = lambda p: p["state"] in ("completed", "failed", "cancelled")
     else:
         node = {"node_id": "try", "spec": spec, "authority": {"fs_stage_write": ["."], "mcp_scopes": scopes}}
+        if sys.argv[3:] == ["change"]:
+            node["authority"]["net_egress_fqdns"], node["authority"]["secret_handles"] = ["*"], ["github/agent"]
         if sys.argv[3:] == ["reach"]:
             node["authority"]["net_egress_fqdns"] = ["*"]
         run = call("POST", "/v1/graphs", {"schema": "praxis.process-graph", "schema_version": 2, "nodes": [node]}, **key)
@@ -156,20 +168,47 @@ pkgs.testers.runNixOSTest {
   node.specialArgs = { inputs = { inherit praxis techne; noesis = pkgs.emptyDirectory; }; };
   nodes.far = { ... }: {
     imports = [ web ];
+    virtualisation.memorySize = 512;
     networking.interfaces.eth1.ipv4.addresses = [ { address = far; prefixLength = 24; } ];
   };
   nodes.server = { pkgs, ... }: {
-    imports = [ web ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ../../hosts/netcup-v1/server-status.nix ];
+    imports = [ web ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ../../hosts/netcup-v1/server-status.nix ../../hosts/netcup-v1/server-actions.nix ];
     networking.interfaces.eth1.ipv4.addresses = [ { address = own; prefixLength = 24; } ];
     networking.hosts = { ${far} = [ "far.example" ]; ${own} = [ "own.example" ]; };
-    virtualisation = { memorySize = 3072; cores = 4; };
+    virtualisation = { memorySize = 2048; cores = 4; };
     oikos.career.enable = true;
     oikos.agent.enable = true;
+    # What a deploy switches to: one that works, and one that breaks Praxis.
+    specialisation.good.configuration.environment.etc."version".text = "good";
+    specialisation.bad.configuration = { environment.etc."version".text = "bad"; systemd.services.praxis-orchestrator.serviceConfig.ExecStart = pkgs.lib.mkForce "${pkgs.coreutils}/bin/false"; };
+    system.switch.enable = true;
+    # This disk takes no boot loader. The script stands for one, and fails while /root/no-boot-loader exists.
+    boot.loader.grub.enable = pkgs.lib.mkForce false;
+    system.build.installBootLoader = pkgs.lib.mkForce (pkgs.writeShellScript "boot-loader" "[ ! -e /root/no-boot-loader ]");
+    virtualisation.writableStore = true;
+    services.postgresql = { enable = true; ensureDatabases = [ "modulodb" ]; };
+    oikos.agent.actions.settings = {
+      critical = [ "modulo-server" "praxis-orchestrator" "praxis-agent-worker" "postgresql" ];
+      checks = { "http://127.0.0.1:8443/v1/quota" = 401; "http://127.0.0.1:8080/" = 200; };
+      system_repository = "/root/repo"; modulo_repository = "/root/repo";
+      system_build = [ "/run/current-system/sw/bin/cat" "/root/next" ];
+      patience_seconds = 60; quiet_seconds = 1; health_seconds = 25;
+    };
+    systemd.services.oikos-modulo-build.serviceConfig.ExecStart = "${pkgs.writeShellScript "build" ''
+      cd "$STATE_DIRECTORY"; ${pkgs.coreutils}/bin/rm -rf out; ${pkgs.coreutils}/bin/mkdir -p out/frontend
+      ${pkgs.coreutils}/bin/cat /run/oikos-modulo-build.rev > out/revision
+      ${pkgs.coreutils}/bin/cat /etc/next-jar > out/backend.jar; echo page > out/frontend/index.html
+      ${pkgs.coreutils}/bin/cat /var/lib/modulo/app/secret > out/frontend/leak 2>&1 || true
+    ''}";
+    systemd.services.nats = { wantedBy = [ "multi-user.target" ]; serviceConfig.ExecStart = "${pkgs.coreutils}/bin/sleep infinity"; };
     users.groups = { modulo = { }; praxis = { }; };
     users.users.modulo = { isSystemUser = true; group = "modulo"; };
     users.users.praxis = { isSystemUser = true; group = "praxis"; };
-    environment.systemPackages = [ pkgs.openssl hostPython ];
-    systemd.tmpfiles.rules = [ "d /var/lib/oikos/keys 0711 root root -" "d /var/lib/praxis 0750 praxis praxis -" ];
+    environment.systemPackages = [ pkgs.openssl pkgs.git hostPython ];
+    systemd.tmpfiles.rules = [ "d /var/lib/oikos/keys 0711 root root -" "d /var/lib/praxis 0750 praxis praxis -"
+      "d /var/lib/modulo/app 0750 modulo modulo -" "d /var/lib/modulo/frontend 0755 modulo modulo -"
+      "f /var/lib/modulo/app/backend-1.0-SNAPSHOT.jar 0640 modulo modulo - exec python3 -m http.server -d /var/lib/modulo/frontend 8080"
+      "f /var/lib/modulo/frontend/runtime-config.js 0644 modulo modulo - mine" "f /var/lib/modulo/app/secret 0600 modulo modulo - geheim" ];
     systemd.services = {
       praxis-orchestrator.serviceConfig = {
         User = "praxis";
@@ -177,7 +216,12 @@ pkgs.testers.runNixOSTest {
         ExecStart = "${hostPython}/bin/python3 -m praxis.host serve --config /var/lib/praxis/host.toml";
       };
       noesis-engine.serviceConfig = { User = "praxis"; ExecStart = "${python}/bin/python3 ${noesis}"; };
-      modulo-server.serviceConfig = { User = "modulo"; ExecStart = "${pkgs.coreutils}/bin/sleep infinity"; };
+      modulo-server = {
+        wantedBy = [ "multi-user.target" ];
+        # Stands for the JAR: it runs what is in the file.
+        serviceConfig = { User = "modulo"; ExecStart = "${pkgs.bash}/bin/bash /var/lib/modulo/app/backend-1.0-SNAPSHOT.jar"; };
+        path = [ pkgs.python313 ];
+      };
     };
   };
   testScript = ''
@@ -295,6 +339,88 @@ pkgs.testers.runNixOSTest {
         assert "REACHED" not in first, first
         assert "praxis-orchestrator" in state and "generation" in state, state
         server.fail("runuser -u praxis-agent -- sh -c 'echo x > /run/oikos-server-status/status.json'")
+
+    results = "/var/lib/oikos-server-actions/results"
+
+    def actions():
+        return [json.loads(x) for x in server.succeed(f"cd {results} 2>/dev/null && for f in $(ls -tr); do cat $f; echo; done || true").splitlines() if x]
+
+    def request(action, target, wait=90):
+        name = server.succeed("od -An -N16 -tx1 /dev/urandom | tr -d ' \\n'").strip()
+        server.succeed(f"echo '{json.dumps(dict(action=action, target=target))}' > /run/x.json; mv /run/x.json /run/oikos-server-actions/{name}.json")
+        server.wait_until_succeeds(f"grep -qE '\"state\": \"(done|failed)\"' {results}/{name}.json", timeout=wait)
+        said = json.loads(server.succeed(f"cat {results}/{name}.json"))
+        print(said)
+        return said
+
+    with subtest("an agent changes the server only through the fixed actions, and has no GitHub login before the owner gave one"):
+        assert server.succeed("curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8360/mcp") == "401"
+        tools = [f"server/{t}" for t in ("restart_service", "action_status")]
+        before = server.succeed("systemctl show nats praxis-agent-worker -p MainPID --value")
+        done = work(tools, "change", "change")
+        assert done["nodes"]["try"]["state"] == "completed", done
+        server.wait_until_succeeds(f"! grep -lE 'running|waiting' {results}/*.json && [ $(ls {results} | wc -l) = 3 ]", timeout=60)
+        said = {a["target"]: a for a in actions()}
+        assert said["nats"]["state"] == said["praxis-agent-worker"]["state"] == "done", said  # the second only after the run
+        assert (said["postgresql"]["state"], said["postgresql"]["detail"]) == ("failed", "unknown action"), said
+        after = server.succeed("systemctl show nats praxis-agent-worker -p MainPID --value")
+        assert not set(before.split()) & set(after.split()), (before, after)
+        events = server.succeed("python3 ${why}")
+        assert "token=none" in events and "unknown id" in events
+
+    with subtest("with a token, a command gets a handle and never the token"):
+        server.succeed("echo AGENT_GITHUB_TOKEN=github_pat_not_a_real_one_0123456789 >> /var/lib/praxis-agent/keys/worker.env; systemctl restart praxis-agent-worker")
+        server.wait_for_open_port(8710)
+        assert work(["server/restart_service", "server/action_status"], "handle", "change")["nodes"]["try"]["state"] == "completed"
+        events = server.succeed("python3 ${why}")
+        assert "token=phantom_" in events and "credential.https://github.com.helper" in events and "not_a_real_one" not in events
+        server.wait_until_succeeds(f"! grep -lE 'running|waiting' {results}/*.json && [ $(ls {results} | wc -l) = 6 ]", timeout=60)
+        server.succeed("oikos-agent-setup --agent claude < /dev/null; grep -q not_a_real_one /var/lib/praxis-agent/keys/worker.env")
+        assert "not a fine-grained token" in server.fail("echo ghp_old | setsid oikos-agent-setup --github 2>&1")
+        thinks("${standIn}")
+        server.succeed("rm -f /var/lib/oikos-server-actions/times.json")
+
+    with subtest("forged requests do nothing"):
+        server.succeed("cd /run/oikos-server-actions; ln -s /etc/shadow $(printf 'a%.0s' {1..32}).json; mkdir $(printf 'b%.0s' {1..32}).json; echo '{\"action\": 1}' > x.json; echo no > $(printf 'c%.0s' {1..32}).json")
+        server.wait_until_succeeds("! ls /run/oikos-server-actions/*.json", timeout=20)
+        server.succeed("test -s /etc/shadow")
+        for action, target in (("restart", "x; reboot"), ("deploy", "/root/other"), ("shell", "id"), ("restart", "sshd")):
+            said = request(action, target)
+            assert said["state"] == "failed" and said["detail"] in ("unknown action", "too many in the last hour"), said
+        server.succeed("rm -f /var/lib/oikos-server-actions/times.json")
+
+    with subtest("deploy of the system: a good one stays, a bad one goes back by itself"):
+        server.succeed("cd /root; git init -qb main repo; git -C repo -c user.name=a -c user.email=a@b commit -q --allow-empty -m a; readlink -f /run/current-system > /root/first")
+        first = server.succeed("cat /root/first").strip()
+        server.succeed("nix-env -p /nix/var/nix/profiles/system --set $(cat /root/first)")
+        server.succeed(f"echo {first}/specialisation/bad | xargs readlink -f > /root/next")
+        said = request("deploy", "system", 200)
+        assert said["state"] == "failed" and "went back" in said["detail"] and "Still wrong" not in said["detail"], said
+        assert server.succeed("readlink -f /run/current-system").strip() == first
+        server.succeed(f"readlink -f {first}/specialisation/good > /root/next")
+        assert request("deploy", "system", 120)["state"] == "done"
+        assert server.succeed("cat /etc/version") == "good"
+        server.succeed("touch /root/no-boot-loader")
+        assert request("rollback", "system", 120)["state"] == "done"
+        server.succeed("rm /root/no-boot-loader")
+        assert server.succeed("readlink -f /run/current-system /nix/var/nix/profiles/system").split() == [first, first]
+        server.succeed("rm -f /var/lib/oikos-server-actions/times.json; for d in /srv/backups/agent-*; do test -s $d/modulodb.dump || exit 1; done; mkdir -p /srv/backups/of-the-owner")
+
+    with subtest("deploy of Modulo: a broken one goes back, a good one can be rolled back, and its build sees no secrets"):
+        old = server.succeed("sha256sum < /var/lib/modulo/app/backend-1.0-SNAPSHOT.jar")
+        server.succeed("echo 'exit 1' > /etc/next-jar")
+        said = request("deploy", "modulo", 150)
+        assert said["state"] == "failed" and "went back" in said["detail"] and "Still wrong" not in said["detail"], said
+        assert old == server.succeed("sha256sum < /var/lib/modulo/app/backend-1.0-SNAPSHOT.jar")
+        server.succeed("echo 'exec python3 -m http.server -d /var/lib/modulo/frontend 8080 # new' > /etc/next-jar")
+        assert request("deploy", "modulo", 120)["state"] == "done"
+        server.succeed("grep -q new /var/lib/modulo/app/backend-1.0-SNAPSHOT.jar; grep -q page /var/lib/modulo/frontend/index.html; grep -q mine /var/lib/modulo/frontend/runtime-config.js")
+        server.fail("grep -r geheim /var/lib/modulo/frontend /var/lib/private/oikos-modulo-build")
+        assert request("deploy", "modulo")["detail"] == "this revision already runs"
+        assert request("rollback", "modulo")["state"] == "done"
+        assert old == server.succeed("sha256sum < /var/lib/modulo/app/backend-1.0-SNAPSHOT.jar")
+        assert request("deploy", "modulo")["detail"] == "too many in the last hour"
+        server.succeed("test -d /srv/backups/of-the-owner; [ $(ls -d /srv/backups/agent-* | wc -l) -le 5 ]")
 
     with subtest("a task without grants, as from Modulo, has no tool of Noesis"):
         done = work(None, "plain")

@@ -1,11 +1,15 @@
-# The state of this server for agents, to read only: `server_status` of the tool server "server" on 127.0.0.1:8360.
+# The tool server "server" on 127.0.0.1:8360, for agents: the state of this server, and requests for the few actions of
+# server-actions.nix.
 #
-# A timer collects it as root and writes one file. The tool server can read that file and nothing else, so that no question
-# can start anything here. There are no logs in it: they can hold personal data, and an agent also reaches the internet.
+# A timer collects the state as root and writes one file. The tool server has no rights: it can read that file and leave a
+# request, and only the worker for agents has its token. There are no logs in the state: they can hold personal data, and
+# an agent also reaches the internet.
 { config, pkgs, lib, ... }:
 let
   inherit (import ./agent-programs.nix { inherit pkgs lib; }) python;
   file = "/run/oikos-server-status/status.json";
+  actions = config.oikos.agent.actions;
+  token = "/var/lib/oikos/keys/agent-server";
   collect = pkgs.writeText "collect.py" ''
     import hashlib, json, os, shutil, subprocess, sys, time
     from pathlib import Path
@@ -39,14 +43,59 @@ let
     new.replace(out)
   '';
   serve = pkgs.writeText "serve.py" ''
+    import hmac, json, os, re, uuid
+    from pathlib import Path
     import uvicorn
     from mcp.server.fastmcp import FastMCP
+    TOKEN = Path(os.environ["CREDENTIALS_DIRECTORY"], "token").read_text().strip()
+    REQUESTS, RESULTS = Path("${actions.requests}"), Path("${actions.state}/results")
     server = FastMCP("server", stateless_http=True, json_response=True)
     @server.tool()
     def server_status() -> str:
         "The state of the server that runs Modulo, Praxis and Noesis: services, failed units, deployed versions with digests, disk, memory. At most two minutes old."
-        return open("${file}").read()
-    uvicorn.run(server.streamable_http_app(), host="127.0.0.1", port=8360, log_level="warning")
+        said = json.loads(open("${file}").read())
+        newest = sorted(RESULTS.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:5] if RESULTS.is_dir() else []
+        return json.dumps(said | {"latest_actions": [json.loads(p.read_text()) for p in newest]})
+    def ask(action, target):
+        if len(list(REQUESTS.glob("*.json"))) >= 10:
+            return json.dumps({"error": "too many requests are waiting"})
+        name = uuid.uuid4().hex
+        new = REQUESTS / f".{name}"
+        new.write_text(json.dumps({"action": action, "target": target}))
+        new.rename(REQUESTS / f"{name}.json")
+        return json.dumps({"id": name, "state": "asked", "next": "action_status says what became of it"})
+    ${lib.optionalString actions.enable ''
+    @server.tool()
+    def restart_service(service: str) -> str:
+        "Restart a service of the user's server: one of ${lib.concatStringsSep ", " actions.restartable}. Those that agents need restart when no agent is working, so after your own run."
+        return ask("restart", service)
+    @server.tool()
+    def deploy(target: str) -> str:
+        "Deploy what is on the main branch: target `modulo` (KrasForge/Modulo) or `system` (KrasForge/Oikos: all other services). Makes a backup first and goes back by itself if a service does not come up. `modulo` takes about five minutes. `system` starts when no agent is working, so after your own run: say that it is waiting, do not wait for it."
+        return ask("deploy", target)
+    @server.tool()
+    def rollback(target: str) -> str:
+        "Go back to what ran before the last deploy by an agent: target `modulo` or `system`. The database stays as it is."
+        return ask("rollback", target)
+    @server.tool()
+    def action_status(id: str) -> str:
+        "What became of a restart, deploy or rollback."
+        if not re.fullmatch("[0-9a-f]{32}", id):
+            return json.dumps({"error": "unknown id"})
+        file = RESULTS / f"{id}.json"
+        if file.is_file():
+            return file.read_text()
+        return json.dumps({"id": id, "state": "asked"} if (REQUESTS / f"{id}.json").exists() else {"error": "unknown id"})
+    ''}
+    inner = server.streamable_http_app()
+    async def app(scope, receive, send):
+        if scope["type"] == "http":
+            given = dict(scope["headers"]).get(b"authorization", b"")
+            if not hmac.compare_digest(given, b"Bearer " + TOKEN.encode()):
+                await send({"type": "http.response.start", "status": 401, "headers": []})
+                return await send({"type": "http.response.body", "body": b""})
+        await inner(scope, receive, send)
+    uvicorn.run(app, host="127.0.0.1", port=8360, log_level="warning")
   '';
 in
 {
@@ -75,11 +124,35 @@ in
       wantedBy = [ "timers.target" ];
       timerConfig = { OnBootSec = "10s"; OnActiveSec = "1s"; OnUnitActiveSec = "2min"; AccuracySec = "10s"; };
     };
+    # Every program on this server can reach the port, so the worker for agents shows a token.
+    systemd.services.agent-server-token = {
+      description = "Token with which the worker for agents reaches the tool server of this server";
+      requiredBy = [ "praxis-agent-worker.service" ];
+      before = [ "praxis-agent-worker.service" ];
+      unitConfig.ConditionPathIsDirectory = "/var/lib/oikos/keys";
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; UMask = "0077"; };
+      script = ''
+        if [ ! -s ${token}.token ]; then
+          head -c 32 /dev/urandom | od -An -vtx1 | tr -d ' \n' > ${token}.token.new
+          mv ${token}.token.new ${token}.token
+        fi
+        printf 'AGENT_SERVER_TOKEN=%s\n' "$(cat ${token}.token)" > ${token}.env.new
+        mv ${token}.env.new ${token}.env
+      '';
+    };
+    systemd.services.praxis-agent-worker.serviceConfig.EnvironmentFile = [ "${token}.env" ];
     systemd.services.agent-server-status = {
       description = "Tool server with the state of this server (127.0.0.1:8360)";
       wantedBy = [ "multi-user.target" ];
+      requires = [ "agent-server-token.service" ];
+      after = [ "agent-server-token.service" ];
+      unitConfig.ConditionPathExists = "${token}.token";
       serviceConfig = {
         ExecStart = "${python}/bin/python3 -I ${serve}";
+        LoadCredential = "token:${token}.token";
+        SupplementaryGroups = lib.optional actions.enable "oikos-server-actions";
+        ReadWritePaths = lib.optional actions.enable actions.requests;
+        UMask = "0027";
         DynamicUser = true;
         Restart = "on-failure";
         RestartSec = "3s";
