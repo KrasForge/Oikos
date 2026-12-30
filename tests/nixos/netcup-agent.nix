@@ -1,7 +1,7 @@
 # nix build --impure --expr 'import ./tests/nixos/netcup-agent.nix { flake = builtins.getFlake (toString ./.); }'
 # Sets the general worker up beside the one for applications, and gives it work through Praxis. The VM has no internet: the real
 # Claude Code can only say so, and a stand-in then tries what an agent may do and what it may not.
-{ flake, praxis ? flake.inputs.praxis, techne ? flake.inputs.techne }:
+{ flake, praxis ? flake.inputs.praxis, techne ? flake.inputs.techne, chora ? flake.inputs.chora, logos ? flake.inputs.logos }:
 let
   pkgs = flake.inputs.nixpkgs.legacyPackages.x86_64-linux;
   token = "m" + pkgs.lib.concatStrings (pkgs.lib.replicate 40 "0");
@@ -33,7 +33,7 @@ let
   '';
   standIn = pkgs.writeScript "stand-in" ''
     #!${python}/bin/python3
-    import json, os, subprocess, sys
+    import json, os, re, subprocess, sys
     (name, server), = json.load(open(sys.argv[sys.argv.index("--mcp-config") + 1]))["mcpServers"].items()
     link = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     def tell(**said): link.stdin.write(json.dumps({"jsonrpc": "2.0", **said}) + "\n"); link.stdin.flush()
@@ -56,6 +56,25 @@ let
         finish(json.dumps({"summary": "Changed x.", "files": ["a.py"], "patch": "+x = 2", "open": [], "verification": {"argv": argv, "exit_code": 0}}))
     shell = lambda text: ("workspace_exec", {"argv": ["/usr/bin/bash", "-c", text]})
     tool = lambda name, /, **given: ("invoke_capability", {"server": "noesis", "tool": name, "arguments": given})
+    if "calculate" in task:
+        def use(n, server, name, **given):
+            answer = json.dumps(ask(n, "tools/call", name="invoke_capability", arguments={"server": server, "tool": name, "arguments": given}))
+            return answer.replace(chr(92), "")
+        model = json.load(open("${chora}/examples/models/coupled_tanks.json"))
+        seeds = {"schema": "chora.sweep-v2", "seeds": {"first": 0, "count": 20}}
+        checked = use(2, "chora", "chora_validate_model", model_uri=model)
+        swept = use(3, "chora", "chora_run_sweep", model_uri=model, sweep_spec=seeds)
+        run = re.search("run://[0-9a-f]{64}", swept)
+        drawn = use(4, "chora", "chora_render_frame", trace_or_graph_uri=run.group() + "#seed=1", camera_preset="timeline") if run else "NO RUN"
+        solved = use(5, "logos", "run_z3_check", smt2="(declare-const violation Bool)(assert (not violation))")
+        tla = "---- MODULE S ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x\nP == x < 2\n===="
+        explored = use(6, "logos", "run_model_check", tla=tla, cfg="INIT Init\nNEXT Next\nINVARIANT P", module="S", backend="tlc")
+        proven = use(7, "logos", "run_lean_proof", modules={"M": "theorem x : 1 = 1 := rfl"}, main="M")
+        # Lean runs what a module says while it compiles: it must not see the machine.
+        spy = use(8, "logos", "run_lean_proof", modules={"M": "#eval (do throw (IO.userError s!\"SPY {(← System.FilePath.readDir \"/\").map (·.fileName)}\") : IO Unit)\ntheorem x : 1 = 1 := rfl"}, main="M")
+        other = use(9, "chora", "personalized_pagerank", arrow_edges_uri="x", seed_weights={"a": 1})
+        said = zip("checked swept drawn solved explored proven spy other".split(), [checked, swept, drawn, solved, explored, proven, spy, other])
+        finish(json.dumps({"summary": "Tried it.", "rules": [{"rule": name, "status": "open", "evidence": text[:3900]} for name, text in said], "open": []}))
     seen = []
     for n, (name, given) in enumerate([
         shell("python3 -c 'print(6*7)' | tee answer.txt; git --version; rg -c 42 answer.txt"),
@@ -94,10 +113,19 @@ let
             sys.exit(f"{method} {path}: {error.code} {error.read()}")
     scopes, key = json.loads(sys.argv[1]), {"Idempotency-Key": sys.argv[2]}
     spec = {"objective": "Try what you may do", "executor": "harness", "contract": {"required_outputs": ["answer.txt"]}}
-    if sys.argv[3:] == ["/implement"]:  # as Modulo's launcher starts it, with what the catalogue says
+    def listed(command):
         known = open("/var/lib/oikos/keys/techne-catalogue.token").read().strip()
         listed = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8710/v1/playbooks", headers={"Authorization": "Bearer " + known})))
-        entry, = [p for p in listed["playbooks"] if p["command"] == "/implement"]
+        entry, = [p for p in listed["playbooks"] if p["command"] == command]
+        return entry
+    if sys.argv[3:] == ["/stress-test"]:  # as Modulo's launcher starts a workflow with tools: a graph with one node
+        entry = listed("/stress-test")
+        scopes = [c["scope"].removeprefix("mcp:") for c in entry["capabilities"]]
+        spec = {"objective": "/stress-test", "executor": "harness", "metadata": entry["submit"]["metadata"],
+                "inputs": {"target": "calculate"}, "contract": {"required_outputs": ["result.json"]}}
+        spec["metadata"]["harness"] |= {"depth": "recon", "enclave": "internal_eng"}
+    elif sys.argv[3:] == ["/implement"]:  # as Modulo's launcher starts it, with what the catalogue says
+        entry = listed("/implement")
         spec = {"objective": "/implement", "executor": "harness", "capabilities": entry["capabilities"], "metadata": entry["submit"]["metadata"],
                 "inputs": {"goal": "Set x to 2", "verify": "true-check"}}
         spec["metadata"]["harness"] |= {"depth": "recon", "enclave": "internal_eng"}
@@ -125,13 +153,19 @@ let
     for (body,) in db.execute("select body from events"):
         print(body)
   '';
+  last = pkgs.writeText "last.py" ''
+    import json, sqlite3
+    db = sqlite3.connect("/var/lib/praxis/runtime.db")
+    said = [e["payload"]["stdout"] for (body,) in db.execute("select body from events") if (e := json.loads(body))["type"] == "process.outcome" and e["payload"].get("stdout")]
+    print(json.dumps(said[-1]))
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "netcup-agent";
-  node.specialArgs = { inputs = { inherit praxis techne; noesis = pkgs.emptyDirectory; }; };
+  node.specialArgs = { inputs = { inherit praxis techne chora logos; noesis = pkgs.emptyDirectory; }; };
   nodes.server = { pkgs, ... }: {
-    imports = [ ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ];
-    virtualisation = { memorySize = 3072; cores = 4; };
+    imports = [ ../../hosts/netcup-v1/career.nix ../../hosts/netcup-v1/agent.nix ../../hosts/netcup-v1/agent-tools.nix ];
+    virtualisation = { memorySize = 6144; cores = 4; };
     oikos.career.enable = true;
     oikos.agent.enable = true;
     users.groups = { modulo = { }; praxis = { }; };
@@ -189,6 +223,10 @@ pkgs.testers.runNixOSTest {
         before = server.succeed(f"sha256sum {files}")
         server.succeed("oikos-agent-setup --agent claude < /dev/null")
         assert before == server.succeed(f"sha256sum {files}")
+        # A list of tools from an earlier version gets the new ones.
+        server.succeed("sed -i 's|^mcp_scopes = .*|mcp_scopes = [\"noesis/search_evidence\"]|' /var/lib/praxis/host.toml && oikos-agent-setup --agent claude < /dev/null")
+        assert "chora/chora_run_sweep" in tomllib.loads(server.succeed("cat /var/lib/praxis/host.toml"))["authority"]["mcp_scopes"]
+        assert before == server.succeed(f"sha256sum {files}")
         server.succeed("oikos-career-setup --contact /root/me")
         now = remote()
         assert (now["executors"], now["leased_executors"], [w["id"] for w in now["workers"]]) == (["harness"], ["career_cell"], ["agent", "career"]), now
@@ -238,6 +276,25 @@ pkgs.testers.runNixOSTest {
             assert never not in said, never
         server.fail("ls /tmp/purged /tmp/systemd-private-*/tmp/purged")
 
+    with subtest("Chora simulates and Logos proves, each solver in a sandbox"):
+        server.wait_for_open_port(8210)
+        server.wait_for_open_port(8310)
+        done = work(None, "tools", "/stress-test")
+        assert done["nodes"]["try"]["state"] == "completed", done
+        result = json.loads(json.loads(server.succeed("python3 ${last}")))
+        checked, swept, drawn, solved, explored, proven, spy, other = [r["evidence"] for r in result["rules"]]
+        for answer in (checked, swept, drawn, solved, explored, proven, spy, other):
+            print(answer[:1500])
+        assert '"ok":true' in checked.replace(" ", "") and '"approved":true' in swept.replace(" ", "")
+        assert ".png" in drawn
+        assert "PROVEN_UNBOUNDED" in solved and "VERIFIED_BOUNDED" in explored and "PROVEN_UNBOUNDED" in proven
+        assert "SPY" in spy and "root" not in spy and "var" not in spy, spy
+        assert "capability_not" in other, other
+        assert "solvers run in bwrap" in server.succeed("journalctl -u agent-logos --no-pager")
+        # Nobody gets in without the token, and the tokens are of no use to the agent.
+        for port in (8210, 8310):
+            assert server.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' -X POST http://127.0.0.1:{port}/mcp -H 'Content-Type: application/json' -d '{{}}'") == "401"
+
     with subtest("a task without grants, as from Modulo, has no tool of Noesis"):
         done = work(None, "plain")
         assert done["state"] == "completed", done
@@ -250,7 +307,8 @@ pkgs.testers.runNixOSTest {
         workflows = {p["command"]: p for p in json.loads(server.succeed("cat /tmp/said"))["playbooks"]}
         assert (workflows["/implement"]["missing"], workflows["/implement"]["repositories"]) == ([], ["KrasForge/*"]), workflows["/implement"]
         assert workflows["/doc-repo"]["missing"] == ["noesis"], workflows["/doc-repo"]  # connected, but without these tools
-        assert "chora" in workflows["/audit"]["missing"] + workflows["/co-design"]["missing"]
+        assert [workflows[c]["missing"] for c in ("/capacity-tune", "/stress-test")] == [[], []], workflows
+        assert "basanos-mcp" in workflows["/audit"]["missing"], workflows["/audit"]
         server.succeed("rm /tmp/said")
         assert server.succeed(read + "/v1/worker -X POST -d '{}'") == "403", server.succeed("cat /tmp/said")
         token = server.succeed(f"cat {where['MODULO_TECHNE_TOKEN_FILE']}")
