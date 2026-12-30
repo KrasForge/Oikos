@@ -18,7 +18,7 @@
     claude_max = {
       adapter = "claude_cli";
       binary = programs.claude;
-      cred_dir = "${home}/claude"; # unused: the worker has the token of `claude setup-token`
+      cred_dir = "${home}/claude";
       window_5h_turn_budget_est = 220; # only where Claude Code gives no figures; it learns from the limits it meets
       weekly_opus_share_cap_pct = 65;
       models = { deep = "opus"; fast = "sonnet"; };

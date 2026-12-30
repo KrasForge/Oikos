@@ -2,7 +2,8 @@
 
 Claude Code or Antigravity does the thinking, with your login and no API key. For Claude Code run `claude setup-token` on any
 computer and paste the token here; if job applications have one already, Enter takes that. Antigravity shows a link to sign in.
-"pools" signs both in: work goes to the subscription that has quota left, and the last 20% of each stay for you.
+"pools" signs both in: work goes to the subscription that has quota left, and the last 20% of each stay for you. There Claude Code
+shows a link too, because with a token it does not say how much is left.
 Run it as root, and again to change the program: keys that exist stay, and no value is printed.
 """
 
@@ -14,7 +15,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from oikos_worker import HOST, NAMES, SHARED, connect, directory, login, noesis_token, restart, settings, write
+from oikos_worker import HOST, NAMES, SHARED, claude_account, connect, directory, login, noesis_token, restart, settings, write
 
 CONFIGS = Path("/etc/praxis-agent")
 USER, HOME = "praxis-agent", Path("/var/lib/praxis-agent")
@@ -27,8 +28,8 @@ def main() -> None:
     parser.add_argument("--agent", choices=modes, help="the program that thinks")
     parser.add_argument("--claude-token", type=Path, help="file with the token of `claude setup-token`")
     options = parser.parse_args()
-    if options.claude_token and options.agent not in ("claude", "pools"):
-        sys.exit("--claude-token belongs to --agent claude or pools.")
+    if options.claude_token and options.agent != "claude":
+        sys.exit("--claude-token belongs to --agent claude.")
     if os.geteuid() != 0:
         sys.exit("Run this with sudo.")
     if not HOST.exists():
@@ -43,7 +44,9 @@ def main() -> None:
     for path in (HOME, keys):
         directory(path, USER)
     key = known.get("AGENT_MODEL_KEY") or settings(CAREER).get("TECHNE_CAREER_MODEL_KEY", "")
-    for program in NAMES if chosen == "pools" else (chosen,):
+    if chosen == "pools":
+        claude_account(USER, HOME)
+    for program in ("antigravity",) if chosen == "pools" else (chosen,):
         # Neither program is asked again if it already works for this mode.
         key = login(USER, HOME, program, program if now == chosen else now, key, options.claude_token, options.agent is None) or key
 

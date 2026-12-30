@@ -38,7 +38,8 @@ let
     antigravity = model "antigravity" { program = programs.antigravity; login = "${home}/antigravity"; };
   } // lib.optionalAttrs pools {
     pools = worker "pools" {
-      quota = { policy = "/etc/oikos/praxis-subscription-router.toml"; default_task_class = "swe_implement"; claude_token_env = "AGENT_MODEL_KEY"; };
+      # No token of `claude setup-token` here: with one, Claude Code does not say what is left of its limits.
+      quota = { policy = "/etc/oikos/praxis-subscription-router.toml"; default_task_class = "swe_implement"; };
     };
   };
   # Praxis has the governor only in later versions than some that a lock file may name.
@@ -52,7 +53,7 @@ let
   };
   setup = pkgs.writeShellScriptBin "oikos-agent-setup" ''
     export PYTHONPATH="${cfg.praxis}/src:${./setup}"
-    export OIKOS_ANTIGRAVITY=${programs.antigravity} AGENT_PORT=${toString port}
+    export OIKOS_ANTIGRAVITY=${programs.antigravity} OIKOS_CLAUDE=${programs.claude} AGENT_PORT=${toString port}
     export AGENT_TOOLS=${lib.escapeShellArg (builtins.toJSON (map (t: "noesis/${t}") cfg.noesisTools))}
     exec ${python}/bin/python3 -P ${./agent-setup.py} "$@"
   '';
