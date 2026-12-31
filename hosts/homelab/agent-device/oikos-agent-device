@@ -1,0 +1,156 @@
+#!/usr/bin/python3 -I
+"""What an agent may do on this device. sshd runs it for the key of the server, through sudo, and it reads one JSON request.
+
+  status   the state of the device and of its containers
+  run      a command that sees the system files below, but no data, no network and no other process, and that leaves nothing
+  logs     the last lines of a container named in "logs" of the settings; none unless the owner named it
+  restart  a container, except databases and those named in "never_restart"
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import syslog
+import time
+from pathlib import Path
+
+SETTINGS, STATE = Path("/etc/oikos-agent-device.json"), Path("/var/lib/oikos-agent-device")
+# All that a command sees. Whatever else is on the disk does not exist for it, also what comes later.
+SHOWN = ("/usr", "/bin", "-/sbin", "-/lib", "-/lib64", "/etc", "-/boot", "-/var/lib/dpkg", "-/var/log/dpkg.log", "-/var/log/apt", "-/nix/store")
+DATABASE = re.compile(r"postgres|mysql|mariadb|mongo|redis|valkey|influx|clickhouse|(^|[-_/])db([-_:]|$)", re.IGNORECASE)
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,80}")
+MOST_OUTPUT, MOST_SECONDS, RESTARTS_PER_HOUR = 200_000, 300, 10
+
+
+class Refused(Exception):
+    pass
+
+
+def said(*argv, timeout=60):
+    done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=timeout)
+    if done.returncode:
+        raise Refused(f"{argv[0]} failed")  # its words may hold more than an agent should read
+    return done.stdout
+
+
+def containers():
+    names = said("docker", "ps", "-aq").split() if shutil.which("docker") else []
+    return {c["Name"].lstrip("/"): c for c in json.loads(said("docker", "inspect", *names))} if names else {}
+
+
+def one(request, known):
+    name = request.get("container")
+    if not isinstance(name, str) or not NAME.fullmatch(name) or name not in known:
+        raise Refused("no such container")
+    return name
+
+
+def database(name, container):
+    return bool(DATABASE.search(name) or DATABASE.search(str(container["Config"].get("Image", ""))))
+
+
+def status(settings, request):
+    memory = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+    disks = {}
+    for line in Path("/proc/mounts").read_text().splitlines():
+        device, target, kind = line.split()[:3]
+        if device.startswith("/dev/") and kind in ("ext4", "btrfs", "xfs", "vfat") and device not in disks:
+            use = shutil.disk_usage(target)
+            disks[device] = {"mounted_at": target, "total_gb": round(use.total / 2**30, 1), "free_gb": round(use.free / 2**30, 1)}
+    warm = [int(p.read_text()) / 1000 for p in Path("/sys/class/thermal").glob("thermal_zone*/temp")]
+    found = {}
+    for name, c in sorted(containers().items()):
+        state = c["State"]
+        found[name] = {"image": c["Config"].get("Image"), "state": state["Status"], "health": (state.get("Health") or {}).get("Status"),
+                       "started_at": state["StartedAt"], "exit_code": state["ExitCode"], "out_of_memory": state["OOMKilled"],
+                       "restarts": c["RestartCount"], "may_restart": may_restart(settings, name, c), "logs": name in settings["logs"]}
+    return {"host": os.uname().nodename, "kernel": os.uname().release, "up_seconds": int(float(Path("/proc/uptime").read_text().split()[0])),
+            "load": os.getloadavg(), "temperature_c": max(warm, default=None), "disks": disks,
+            "memory_mb": {n: int(memory[n].split()[0]) // 1024 for n in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree")},
+            "failed_units": [line.split()[0] for line in said("systemctl", "list-units", "--failed", "--plain", "--no-legend").splitlines() if line],
+            "containers": found}
+
+
+def may_restart(settings, name, container):
+    return name not in settings["never_restart"] and not database(name, container)
+
+
+def run(settings, request):
+    command, seconds = request.get("command"), request.get("seconds", 60)
+    if not isinstance(command, str) or not 0 < len(command) <= 20_000 or "\0" in command:
+        raise Refused("command is a text for the shell")
+    if type(seconds) is not int or not 1 <= seconds <= MOST_SECONDS:
+        raise Refused(f"seconds is a number from 1 to {MOST_SECONDS}")
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    root = STATE / "root"
+    root.mkdir(mode=0o755, exist_ok=True)
+    limits = {"DynamicUser": "yes", "PrivateNetwork": "yes", "PrivateDevices": "yes", "PrivateIPC": "yes", "ProtectProc": "invisible",
+              "ProtectKernelTunables": "yes", "ProtectKernelModules": "yes", "ProtectKernelLogs": "yes", "ProtectControlGroups": "yes",
+              "ProtectClock": "yes", "ProtectHostname": "yes", "NoNewPrivileges": "yes", "RestrictNamespaces": "yes", "RestrictSUIDSGID": "yes",
+              "LockPersonality": "yes", "RestrictRealtime": "yes", "CapabilityBoundingSet": "", "AmbientCapabilities": "",
+              "RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6", "SystemCallFilter": "@system-service", "KeyringMode": "private",
+              # An empty directory as the root, with nothing in it but this. (`TemporaryFileSystem=/` hides nothing.)
+              "RootDirectory": str(root), "MountAPIVFS": "yes", "ReadOnlyPaths": "/", "BindReadOnlyPaths": " ".join(SHOWN),
+              "TemporaryFileSystem": "/work:rw,mode=1777,size=64M", "WorkingDirectory": "/work",
+              "MemoryMax": "512M", "MemorySwapMax": "0", "TasksMax": "64", "CPUQuota": "100%", "Nice": "10", "LimitCORE": "0",
+              "RuntimeMaxSec": str(seconds)}
+    argv = ["systemd-run", "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--setenv=HOME=/work",
+            "--setenv=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", "--setenv=LANG=C.UTF-8",
+            *(f"--property={k}={v}" for k, v in limits.items()), "--", "/bin/sh", "-c", 'exec 2>&1; ' + command]
+    # Only the first part is kept, so a command that never stops writing does not fill the memory.
+    with subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as work:
+        kept = b""
+        while part := work.stdout.read1(65536):
+            kept += part[:max(0, MOST_OUTPUT - len(kept))]
+        code = work.wait()
+    return {"exit_code": code, "output": kept.decode(errors="replace"), "cut_off": len(kept) >= MOST_OUTPUT}
+
+
+def logs(settings, request):
+    name, lines = one(request, containers()), request.get("lines", 200)
+    if name not in settings["logs"]:
+        raise Refused("the owner has not opened the logs of this container: they can hold personal data")
+    if type(lines) is not int or not 1 <= lines <= 2000:
+        raise Refused("lines is a number from 1 to 2000")
+    done = subprocess.run(["docker", "logs", "--timestamps", "--tail", str(lines), name], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=60)
+    return {"log": done.stdout[-MOST_OUTPUT:].decode(errors="replace")}
+
+
+def restart(settings, request):
+    known = containers()
+    name = one(request, known)
+    if not may_restart(settings, name, known[name]):
+        raise Refused("this container is a database, or the owner has excluded it")
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    times, now = STATE / "restarts.json", time.time()
+    recent = [t for t in (json.loads(times.read_text()) if times.exists() else []) if now - 3600 < t <= now]
+    if len(recent) >= RESTARTS_PER_HOUR:
+        raise Refused("too many restarts in the last hour")
+    times.write_text(json.dumps([*recent, now]))
+    said("docker", "restart", name, timeout=180)
+    time.sleep(5)
+    state = json.loads(said("docker", "inspect", name))[0]["State"]
+    return {"container": name, "state": state["Status"], "health": (state.get("Health") or {}).get("Status")}
+
+
+def main():
+    try:
+        settings = {"logs": [], "never_restart": [], **json.loads(SETTINGS.read_text())}
+        request = json.loads(sys.stdin.read(100_000))
+        does = {"status": status, "run": run, "logs": logs, "restart": restart}.get(request.get("do")) if isinstance(request, dict) else None
+        if does is None:
+            raise Refused("unknown request")
+        syslog.openlog("oikos-agent-device")
+        syslog.syslog(json.dumps({k: str(request[k])[:500] for k in ("do", "container", "command") if k in request}))
+        answer = does(settings, request)
+    except Refused as error:
+        answer = {"error": str(error)}
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
+        answer = {"error": type(error).__name__}
+    print(json.dumps(answer))
+
+
+main()

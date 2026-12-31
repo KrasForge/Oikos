@@ -8,6 +8,7 @@
     ./backup.nix
     ./career.nix
     ./agent.nix
+    ./agent-devices.nix
     ./server-status.nix
     ./server-actions.nix
   ];
