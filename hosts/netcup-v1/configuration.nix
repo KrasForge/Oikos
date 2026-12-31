@@ -11,6 +11,7 @@
     ./agent-devices.nix
     ./server-status.nix
     ./server-actions.nix
+    ./homelab.nix
   ];
 
   system.stateVersion = "26.11";

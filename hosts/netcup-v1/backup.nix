@@ -82,6 +82,8 @@ let
 
   # Forced command: whatever the client asks for, it gets one of these two or nothing.
   serve = pkgs.writeShellScript "netcup-backup-serve" ''
+    # When the Pi was last here, for homelab-status.py. A backup never fails because of it.
+    ${pkgs.coreutils}/bin/touch /var/lib/oikos-homelab/last-pull 2>/dev/null || true
     if [ "''${SSH_ORIGINAL_COMMAND:-}" = export ]; then exec ${lib.getExe exporter}; fi
     exec ${pkgs.rrsync}/bin/rrsync -ro ${root}
   '';
