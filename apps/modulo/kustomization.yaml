@@ -8,6 +8,6 @@ resources:
 - ../../policies/cilium/modulo
 images:
 - name: ghcr.io/krasforge/modulo-frontend
-  digest: sha256:439d7b5e6ef6e61f011a4be0d3ab744bf018253c4237fe062310d5b00114e517
+  digest: sha256:8f0dbe75e9a9a18b05df852de93d61a19009c0a0d8a6dc9902f9837dad24d66d
 - name: ghcr.io/krasforge/modulo-backend
-  digest: sha256:77ecefa79b9a50582610515b5fa0f030cf943ac56fef5609759bb5858cfdd1c5
+  digest: sha256:b09bc7102f177cf3c8f3ffe972164ec3e6357467d95228f17c1b39d2803e0225
