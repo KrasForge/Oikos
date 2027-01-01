@@ -7,4 +7,4 @@ resources:
 - ../../policies/cilium/laplace
 images:
 - name: ghcr.io/krasforge/laplace-runner
-  digest: sha256:32268247465b65c8e6131f6cdc37cba8edb09d1d78f20010a651895c58c85c10
+  digest: sha256:116875e1c15a5877ccab09601b4a48ff5cea639d8b9e265cdd473fd096c63e65
