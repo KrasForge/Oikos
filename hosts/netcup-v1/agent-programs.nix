@@ -29,7 +29,7 @@ let
     starlette
     tree-sitter
     uvicorn
-  ]);
+  ] ++ map (language: tree-sitter-grammars."tree-sitter-${language}") [ "c" "cpp" "java" "python" "rust" "solidity" ]);
   unfree = import pkgs.path {
     inherit (pkgs.stdenv.hostPlatform) system;
     config.allowUnfreePredicate = p: builtins.elem (lib.getName p) [ "claude-code" "antigravity-cli" ];
